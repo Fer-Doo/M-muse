@@ -1,0 +1,102 @@
+package com.museai.container
+
+import android.content.Context
+import com.museai.container.ui.LocalGroup
+import com.museai.container.ui.LocalGroupMessage
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+class GroupRepository(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun loadGroups(): List<LocalGroup> {
+        val raw = prefs.getString(KEY_GROUPS, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val membersArray = obj.optJSONArray("memberIds") ?: JSONArray()
+                    val members = buildList(membersArray.length()) {
+                        for (j in 0 until membersArray.length()) {
+                            add(membersArray.getString(j))
+                        }
+                    }
+                    add(
+                        LocalGroup(
+                            id = obj.getString("id"),
+                            name = obj.optString("name", "Grup"),
+                            memberIds = members,
+                            createdAtEpochMs = obj.optLong("createdAtEpochMs", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveGroups(groups: List<LocalGroup>) {
+        val array = JSONArray()
+        groups.forEach { group ->
+            val members = JSONArray()
+            group.memberIds.forEach { members.put(it) }
+            array.put(
+                JSONObject()
+                    .put("id", group.id)
+                    .put("name", group.name)
+                    .put("memberIds", members)
+                    .put("createdAtEpochMs", group.createdAtEpochMs)
+            )
+        }
+        prefs.edit().putString(KEY_GROUPS, array.toString()).apply()
+    }
+
+    fun loadMessages(): List<LocalGroupMessage> {
+        val raw = prefs.getString(KEY_MESSAGES, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    add(
+                        LocalGroupMessage(
+                            id = obj.getString("id"),
+                            groupId = obj.getString("groupId"),
+                            senderLabel = obj.optString("senderLabel", "Kamu"),
+                            text = obj.optString("text", ""),
+                            epochMs = obj.optLong("epochMs", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveMessages(messages: List<LocalGroupMessage>) {
+        val array = JSONArray()
+        messages.forEach { message ->
+            array.put(
+                JSONObject()
+                    .put("id", message.id)
+                    .put("groupId", message.groupId)
+                    .put("senderLabel", message.senderLabel)
+                    .put("text", message.text)
+                    .put("epochMs", message.epochMs)
+            )
+        }
+        prefs.edit().putString(KEY_MESSAGES, array.toString()).apply()
+    }
+
+    fun newGroupId(): String =
+        "group_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+
+    fun newMessageId(): String =
+        "msg_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+
+    companion object {
+        private const val PREFS_NAME = "muse_multi_groups"
+        private const val KEY_GROUPS = "groups_json"
+        private const val KEY_MESSAGES = "group_messages_json"
+    }
+}

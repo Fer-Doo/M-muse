@@ -29,6 +29,8 @@ import com.museai.container.ui.AccountSwitcherScreen
 import com.museai.container.ui.AddAccountSheet
 import com.museai.container.ui.DailyActivityPoint
 import com.museai.container.ui.HomeTab
+import com.museai.container.ui.LocalGroup
+import com.museai.container.ui.LocalGroupMessage
 import com.museai.container.ui.HomeTelemetry
 import com.museai.container.ui.MuseAccount
 import com.museai.container.ui.MuseUsageQuota
@@ -41,6 +43,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
+    private lateinit var groupRepository: GroupRepository
     private lateinit var telemetryCollector: TelemetryCollector
     private val webViewManager = MuseWebViewManager()
 
@@ -63,6 +66,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private var accounts by mutableStateOf<List<MuseAccount>>(emptyList())
+    private var groups by mutableStateOf<List<LocalGroup>>(emptyList())
+    private var groupMessages by mutableStateOf<List<LocalGroupMessage>>(emptyList())
     private var selectedHomeTab by mutableStateOf(HomeTab.ACCOUNTS)
     private var selectedFilter by mutableStateOf(AccountFilter.ALL)
     private var activeAccountId by mutableStateOf<String?>(null)
@@ -81,6 +86,9 @@ class MainActivity : ComponentActivity() {
         configureSystemBars(isHome = true)
 
         accountRepository = AccountRepository(this)
+        groupRepository = GroupRepository(this)
+        groups = groupRepository.loadGroups()
+        groupMessages = groupRepository.loadMessages()
         telemetryCollector = TelemetryCollector(this)
         accounts = accountRepository.loadAccounts()
         dailyActivity = accountRepository.loadRecentDailyActivity()
@@ -117,6 +125,8 @@ class MainActivity : ComponentActivity() {
                 if (activeAccount == null) {
                     AccountSwitcherScreen(
                         accounts = accounts,
+                        groups = groups,
+                        groupMessages = groupMessages,
                         selectedHomeTab = selectedHomeTab,
                         selectedFilter = selectedFilter,
                         telemetry = telemetry,
@@ -132,7 +142,10 @@ class MainActivity : ComponentActivity() {
                         onResetSession = { target -> resetAccountSession(target) },
                         onDeleteAccount = { target -> deleteAccount(target) },
                         onCloseWarmTab = { target -> closeWarmTab(target) },
-                        onCloseAllWarmTabs = { closeAllWarmTabs() }
+                        onCloseAllWarmTabs = { closeAllWarmTabs() },
+                        onCreateGroup = { name, memberIds -> createGroup(name, memberIds) },
+                        onDeleteGroup = { target -> deleteGroup(target) },
+                        onSendGroupMessage = { target, text -> sendGroupMessage(target, text) }
                     )
 
                     if (showAddSheet) {
@@ -313,6 +326,44 @@ class MainActivity : ComponentActivity() {
                 isAppearanceLightNavigationBars = false
             }
         }
+    }
+
+    private fun createGroup(name: String, memberIds: List<String>) {
+        val group = LocalGroup(
+            id = groupRepository.newGroupId(),
+            name = name.trim(),
+            memberIds = memberIds,
+            createdAtEpochMs = System.currentTimeMillis()
+        )
+        groups = groups + group
+        groupRepository.saveGroups(groups)
+        val memberNames = accounts.filter { it.id in memberIds }
+            .joinToString(", ") { it.label }
+        appendGroupMessage(group, "Sistem", "Grup dibuat • Anggota: $memberNames")
+    }
+
+    private fun deleteGroup(group: LocalGroup) {
+        groups = groups.filterNot { it.id == group.id }
+        groupRepository.saveGroups(groups)
+        groupMessages = groupMessages.filterNot { it.groupId == group.id }
+        groupRepository.saveMessages(groupMessages)
+    }
+
+    private fun sendGroupMessage(group: LocalGroup, text: String) {
+        appendGroupMessage(group, "Kamu", text.trim())
+    }
+
+    private fun appendGroupMessage(group: LocalGroup, senderLabel: String, text: String) {
+        if (text.isBlank()) return
+        val message = LocalGroupMessage(
+            id = groupRepository.newMessageId(),
+            groupId = group.id,
+            senderLabel = senderLabel,
+            text = text,
+            epochMs = System.currentTimeMillis()
+        )
+        groupMessages = groupMessages + message
+        groupRepository.saveMessages(groupMessages)
     }
 
     private fun returnToHome() {
