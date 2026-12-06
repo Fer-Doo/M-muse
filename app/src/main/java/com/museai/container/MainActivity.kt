@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.view.Display
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -37,6 +38,7 @@ import com.museai.container.ui.MuseUsageQuota
 import com.museai.container.ui.MuseVaultTheme
 import com.museai.container.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +80,13 @@ class MainActivity : ComponentActivity() {
     private var warmAccountIds by mutableStateOf<Set<String>>(emptySet())
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
+
+    // --- Estafet grup (akun saling membalas lewat sesi muse.ai masing-masing) ---
+    private var relayJob: Job? = null
+    private var relayStopRequested = false
+    private var relayRunningGroupId by mutableStateOf<String?>(null)
+    private var relayStatusText by mutableStateOf("")
+    private var relayStageAccountId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -145,7 +154,32 @@ class MainActivity : ComponentActivity() {
                         onCloseAllWarmTabs = { closeAllWarmTabs() },
                         onCreateGroup = { name, memberIds -> createGroup(name, memberIds) },
                         onDeleteGroup = { target -> deleteGroup(target) },
-                        onSendGroupMessage = { target, text -> sendGroupMessage(target, text) }
+                        onSendGroupMessage = { target, text -> sendGroupMessage(target, text) },
+                        relayRunningGroupId = relayRunningGroupId,
+                        relayStatusText = relayStatusText,
+                        relayStageAccountId = relayStageAccountId,
+                        relayWebViewFactory = { context, account ->
+                            registerAccountEventCallbacks(account)
+                            webViewManager.getOrCreateWebView(
+                                context = context,
+                                account = account,
+                                onProgressChanged = {},
+                                onUsageCaptured = { captured, isManual ->
+                                    handleUsageCaptured(account.id, captured, showToast = isManual)
+                                },
+                                onUsageSyncFailed = {},
+                                onRendererGone = {
+                                    warmAccountIds = webViewManager.warmAccountIds
+                                },
+                                onShowFileChooser = ::launchFileChooser
+                            ).also {
+                                warmAccountIds = webViewManager.warmAccountIds
+                            }
+                        },
+                        onToggleGroupRelay = { target, enabled, rounds ->
+                            setGroupRelay(target, enabled, rounds)
+                        },
+                        onStopRelay = { stopRelay() }
                     )
 
                     if (showAddSheet) {
@@ -164,35 +198,7 @@ class MainActivity : ComponentActivity() {
                         allAccounts = accounts,
                         renderEpoch = webViewRenderEpoch,
                         webViewFactory = { context, account, onProgressChanged ->
-                            webViewManager.setAccountEventCallbacks(
-                                accountId = account.id,
-                                onIdentityDetected = { name ->
-                                    updateAccountField(account.id) { it.copy(detectedName = name) }
-                                },
-                                onSessionStatus = { vmState, vmName, expired ->
-                                    updateAccountField(account.id) {
-                                        it.copy(
-                                            vmState = vmState ?: it.vmState,
-                                            vmName = vmName ?: it.vmName,
-                                            sessionExpired = expired
-                                        )
-                                    }
-                                },
-                                onIncomingMessage = { preview ->
-                                    val isForegroundAccount = activeAccountId == account.id
-                                    if (!isForegroundAccount) {
-                                        updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
-                                        val label = accounts.firstOrNull { it.id == account.id }?.label ?: account.label
-                                        MuseNotificationHelper.showIncomingMessage(this@MainActivity, account.id, label, preview)
-                                    }
-                                },
-                                onApprovalsUpdated = { count ->
-                                    updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
-                                },
-                                onScheduledTasksUpdated = { tasks ->
-                                    updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
-                                }
-                            )
+                            registerAccountEventCallbacks(account)
                             webViewManager.getOrCreateWebView(
                                 context = context,
                                 account = account,
@@ -350,20 +356,264 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendGroupMessage(group: LocalGroup, text: String) {
-        appendGroupMessage(group, "Kamu", text.trim())
+        val clean = text.trim()
+        appendGroupMessage(group, "Kamu", clean)
+        if (group.relayEnabled && relayJob?.isActive != true) {
+            startRelay(group, clean)
+        }
     }
 
-    private fun appendGroupMessage(group: LocalGroup, senderLabel: String, text: String) {
+    private fun appendGroupMessage(
+        group: LocalGroup,
+        senderLabel: String,
+        text: String,
+        senderId: String = when (senderLabel) {
+            "Kamu" -> "user"
+            "Sistem" -> "system"
+            else -> "user"
+        }
+    ) {
         if (text.isBlank()) return
         val message = LocalGroupMessage(
             id = groupRepository.newMessageId(),
             groupId = group.id,
             senderLabel = senderLabel,
             text = text,
-            epochMs = System.currentTimeMillis()
+            epochMs = System.currentTimeMillis(),
+            senderId = senderId
         )
         groupMessages = groupMessages + message
         groupRepository.saveMessages(groupMessages)
+    }
+
+    private fun registerAccountEventCallbacks(account: MuseAccount) {
+        webViewManager.setAccountEventCallbacks(
+            accountId = account.id,
+            onIdentityDetected = { name ->
+                updateAccountField(account.id) { it.copy(detectedName = name) }
+            },
+            onSessionStatus = { vmState, vmName, expired ->
+                updateAccountField(account.id) {
+                    it.copy(
+                        vmState = vmState ?: it.vmState,
+                        vmName = vmName ?: it.vmName,
+                        sessionExpired = expired
+                    )
+                }
+            },
+            onIncomingMessage = { preview ->
+                val isForegroundAccount = activeAccountId == account.id
+                if (!isForegroundAccount) {
+                    updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
+                    val label = accounts.firstOrNull { it.id == account.id }?.label ?: account.label
+                    MuseNotificationHelper.showIncomingMessage(this@MainActivity, account.id, label, preview)
+                }
+            },
+            onApprovalsUpdated = { count ->
+                updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
+            },
+            onScheduledTasksUpdated = { tasks ->
+                updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
+            }
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // Estafet grup: pesan diteruskan bergiliran ke sesi muse.ai tiap akun.
+    // ------------------------------------------------------------------
+
+    private class RelayException(message: String) : Exception(message)
+
+    private fun setGroupRelay(group: LocalGroup, enabled: Boolean, rounds: Int) {
+        val updated = groups.map { item ->
+            if (item.id == group.id) {
+                item.copy(relayEnabled = enabled, relayRounds = rounds.coerceIn(1, 3))
+            } else {
+                item
+            }
+        }
+        groups = updated
+        groupRepository.saveGroups(updated)
+        val fresh = updated.firstOrNull { it.id == group.id } ?: return
+        if (enabled) {
+            appendGroupMessage(
+                fresh,
+                "Sistem",
+                "⚡ Mode estafet aktif • ${fresh.relayRounds} putaran. Pesan yang kamu kirim " +
+                    "akan diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, dan " +
+                    "balasan mereka muncul di sini. Tetap di halaman grup ini selama estafet berjalan."
+            )
+        } else {
+            appendGroupMessage(fresh, "Sistem", "Mode estafet dimatikan. Grup kembali lokal.")
+        }
+    }
+
+    private fun stopRelay() {
+        if (relayJob?.isActive == true) {
+            relayStopRequested = true
+            relayStatusText = "Menghentikan estafet…"
+        }
+    }
+
+    private fun startRelay(group: LocalGroup, triggerText: String) {
+        val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
+        if (members.size < 2) {
+            appendGroupMessage(group, "Sistem", "Estafet butuh minimal 2 akun anggota di grup ini.")
+            return
+        }
+        relayStopRequested = false
+        relayJob = lifecycleScope.launch {
+            relayRunningGroupId = group.id
+            val rounds = group.relayRounds.coerceIn(1, 3)
+            val transcript = mutableListOf<Pair<String, String>>()
+            transcript.add("Kamu" to triggerText)
+            val seenCount = HashMap<String, Int>()
+            try {
+                appendGroupMessage(group, "Sistem", "⚡ Estafet dimulai • $rounds putaran • ${members.size} akun")
+                var stopped = false
+                for (round in 1..rounds) {
+                    if (stopped) break
+                    for (member in members) {
+                        if (relayStopRequested) {
+                            stopped = true
+                            break
+                        }
+                        val fromIndex = seenCount[member.id] ?: 0
+                        val newEntries = transcript
+                            .subList(fromIndex, transcript.size)
+                            .filter { it.first != member.label }
+                        if (newEntries.isEmpty()) continue
+                        relayStageAccountId = member.id
+                        relayStatusText = "Giliran ${member.label} • putaran $round/$rounds…"
+                        val prompt = GroupRelay.buildPrompt(
+                            groupName = group.name,
+                            memberLabel = member.label,
+                            memberNames = members.map { it.label },
+                            entries = newEntries
+                        )
+                        val reply = runRelayTurn(member, prompt)
+                        appendGroupMessage(group, member.label, reply, senderId = member.id)
+                        transcript.add(member.label to reply)
+                        seenCount[member.id] = transcript.size
+                    }
+                }
+                appendGroupMessage(
+                    group,
+                    "Sistem",
+                    if (stopped) "⚡ Estafet dihentikan." else "⚡ Estafet selesai • $rounds putaran."
+                )
+            } catch (e: RelayException) {
+                appendGroupMessage(group, "Sistem", "⚡ Estafet berhenti: ${e.message}")
+            } catch (e: Exception) {
+                appendGroupMessage(group, "Sistem", "⚡ Estafet berhenti: ${e.message ?: "gangguan tak terduga"}")
+            } finally {
+                relayRunningGroupId = null
+                relayStageAccountId = null
+                relayStatusText = ""
+                webViewManager.pauseAllWebViews()
+            }
+        }
+    }
+
+    private suspend fun obtainRelayWebView(account: MuseAccount): WebView {
+        webViewManager.peekWebView(account.id)?.let { return it }
+        return withContext(Dispatchers.Main) {
+            registerAccountEventCallbacks(account)
+            webViewManager.getOrCreateWebView(
+                context = this@MainActivity,
+                account = account,
+                onProgressChanged = {},
+                onUsageCaptured = { captured, isManual ->
+                    handleUsageCaptured(account.id, captured, showToast = isManual)
+                },
+                onUsageSyncFailed = {},
+                onRendererGone = { warmAccountIds = webViewManager.warmAccountIds },
+                onShowFileChooser = ::launchFileChooser
+            ).also { warmAccountIds = webViewManager.warmAccountIds }
+        }
+    }
+
+    private suspend fun runRelayTurn(account: MuseAccount, prompt: String): String {
+        val webView = obtainRelayWebView(account)
+        webViewManager.resumeActiveWebView(account.id)
+
+        val currentUrl = withContext(Dispatchers.Main) { webView.url }
+        if (currentUrl.isNullOrBlank() || currentUrl == "about:blank") {
+            withContext(Dispatchers.Main) { webView.loadUrl(account.targetUrl) }
+        }
+
+        // Tunggu kolom chat muncul (halaman selesai dimuat & akun sudah login).
+        var composerState = "no-composer"
+        val waitStart = System.currentTimeMillis()
+        while (System.currentTimeMillis() - waitStart < 45_000L) {
+            if (relayStopRequested) throw RelayException("dihentikan pengguna.")
+            composerState = GroupRelay.checkComposer(webView)
+            if (composerState == "ready") break
+            if (composerState == "login") {
+                throw RelayException(
+                    "akun ${account.label} belum login di muse.ai. Buka akunnya di tab Akun, login dulu, lalu coba lagi."
+                )
+            }
+            delay(1_200L)
+        }
+        if (composerState != "ready") {
+            throw RelayException(
+                "kolom chat muse.ai untuk akun ${account.label} tidak ditemukan (halaman belum siap / tampilan berubah)."
+            )
+        }
+        delay(800L)
+
+        val baseline = GroupRelay.pollAssistant(webView)
+        val baseCount = baseline?.assistantCount ?: 0
+
+        var fillResult = GroupRelay.fillComposer(webView, prompt)
+        if (fillResult == "no-composer") {
+            delay(1_000L)
+            fillResult = GroupRelay.fillComposer(webView, prompt)
+        }
+        if (fillResult == "no-composer") {
+            throw RelayException("kolom chat akun ${account.label} hilang saat akan diisi.")
+        }
+        delay(900L)
+
+        val sendResult = GroupRelay.clickSend(webView)
+        if (sendResult == "no-send") {
+            throw RelayException("tombol kirim untuk akun ${account.label} tidak ditemukan.")
+        }
+
+        // Tunggu balasan baru selesai ditulis.
+        val deadline = System.currentTimeMillis() + 240_000L
+        var stableText: String? = null
+        var stablePolls = 0
+        while (System.currentTimeMillis() < deadline) {
+            if (relayStopRequested) throw RelayException("dihentikan pengguna.")
+            delay(1_500L)
+            val poll = GroupRelay.pollAssistant(webView) ?: continue
+            if (poll.assistantCount <= baseCount) {
+                stableText = null
+                stablePolls = 0
+                continue
+            }
+            val text = poll.lastText.trim()
+            if (text.isEmpty()) {
+                stableText = null
+                stablePolls = 0
+                continue
+            }
+            if (!poll.generating && text == stableText) {
+                stablePolls++
+                if (stablePolls >= 3) {
+                    return text.take(6_000)
+                }
+            } else {
+                stableText = text
+                stablePolls = 0
+            }
+        }
+        throw RelayException(
+            "akun ${account.label} tidak selesai membalas dalam 4 menit " +
+                "(mungkin menunggu persetujuan di sesinya — buka akun itu di tab Akun untuk menyetujui, lalu kirim pesan lagi)."
+        )
     }
 
     private fun returnToHome() {

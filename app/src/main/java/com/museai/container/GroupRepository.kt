@@ -28,7 +28,9 @@ class GroupRepository(context: Context) {
                             id = obj.getString("id"),
                             name = obj.optString("name", "Grup"),
                             memberIds = members,
-                            createdAtEpochMs = obj.optLong("createdAtEpochMs", 0L)
+                            createdAtEpochMs = obj.optLong("createdAtEpochMs", 0L),
+                            relayEnabled = obj.optBoolean("relayEnabled", false),
+                            relayRounds = obj.optInt("relayRounds", 1).coerceIn(1, 3)
                         )
                     )
                 }
@@ -47,6 +49,8 @@ class GroupRepository(context: Context) {
                     .put("name", group.name)
                     .put("memberIds", members)
                     .put("createdAtEpochMs", group.createdAtEpochMs)
+                    .put("relayEnabled", group.relayEnabled)
+                    .put("relayRounds", group.relayRounds)
             )
         }
         prefs.edit().putString(KEY_GROUPS, array.toString()).apply()
@@ -65,7 +69,11 @@ class GroupRepository(context: Context) {
                             groupId = obj.getString("groupId"),
                             senderLabel = obj.optString("senderLabel", "Kamu"),
                             text = obj.optString("text", ""),
-                            epochMs = obj.optLong("epochMs", 0L)
+                            epochMs = obj.optLong("epochMs", 0L),
+                            senderId = obj.optString(
+                                "senderId",
+                                if (obj.optString("senderLabel") == "Sistem") "system" else "user"
+                            )
                         )
                     )
                 }
@@ -83,6 +91,7 @@ class GroupRepository(context: Context) {
                     .put("senderLabel", message.senderLabel)
                     .put("text", message.text)
                     .put("epochMs", message.epochMs)
+                    .put("senderId", message.senderId)
             )
         }
         prefs.edit().putString(KEY_MESSAGES, array.toString()).apply()

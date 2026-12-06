@@ -72,6 +72,9 @@ class MuseWebViewManager {
     val warmAccountIds: Set<String>
         get() = cachedWebViews.keys.toSet()
 
+    /** WebView yang sedang tersimpan untuk akun ini, tanpa membuat baru. */
+    fun peekWebView(accountId: String): WebView? = cachedWebViews[accountId]
+
     val warmCount: Int
         get() = cachedWebViews.size
 
