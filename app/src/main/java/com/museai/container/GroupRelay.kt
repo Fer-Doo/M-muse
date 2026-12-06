@@ -332,9 +332,9 @@ object GroupRelay {
         })()
     """.trimIndent()
 
-    private const val PAGE_TEXT_JS = "(function(){try{return (document.body?document.body.innerText:'')||''}catch(e){return ''}})()"
+    private val PAGE_TEXT_JS = "(function(){try{return (document.body?document.body.innerText:'')||''}catch(e){return ''}})()"
 
-    private const val CENSUS_JS = """
+    private val CENSUS_JS = """
         (function () {
           try {
             var tids = {}, labels = {}, shadow = 0;
