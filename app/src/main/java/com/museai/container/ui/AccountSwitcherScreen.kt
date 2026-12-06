@@ -1,5 +1,7 @@
 package com.museai.container.ui
 
+import android.content.Context
+import android.webkit.WebView
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -100,6 +102,12 @@ fun AccountSwitcherScreen(
     onCreateGroup: (String, List<String>) -> Unit,
     onDeleteGroup: (LocalGroup) -> Unit,
     onSendGroupMessage: (LocalGroup, String) -> Unit,
+    relayRunningGroupId: String?,
+    relayStatusText: String,
+    relayStageAccountId: String?,
+    relayWebViewFactory: (Context, MuseAccount) -> WebView,
+    onToggleGroupRelay: (LocalGroup, Boolean, Int) -> Unit,
+    onStopRelay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var renamingAccount by remember { mutableStateOf<MuseAccount?>(null) }
@@ -135,7 +143,13 @@ fun AccountSwitcherScreen(
                         messages = groupMessages,
                         onCreateGroup = onCreateGroup,
                         onDeleteGroup = onDeleteGroup,
-                        onSendMessage = onSendGroupMessage
+                        onSendMessage = onSendGroupMessage,
+                        relayRunningGroupId = relayRunningGroupId,
+                        relayStatusText = relayStatusText,
+                        relayStageAccountId = relayStageAccountId,
+                        relayWebViewFactory = relayWebViewFactory,
+                        onToggleGroupRelay = onToggleGroupRelay,
+                        onStopRelay = onStopRelay
                     )
 
                     HomeTab.MONITOR -> MonitorPage(

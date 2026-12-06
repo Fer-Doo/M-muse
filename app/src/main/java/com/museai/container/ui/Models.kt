@@ -119,7 +119,9 @@ data class LocalGroup(
     val id: String,
     val name: String,
     val memberIds: List<String> = emptyList(),
-    val createdAtEpochMs: Long = 0L
+    val createdAtEpochMs: Long = 0L,
+    val relayEnabled: Boolean = false,
+    val relayRounds: Int = 1
 )
 
 @Immutable
@@ -128,5 +130,7 @@ data class LocalGroupMessage(
     val groupId: String,
     val senderLabel: String,
     val text: String,
-    val epochMs: Long = 0L
+    val epochMs: Long = 0L,
+    /** "user" untuk pemilik, "system" untuk pesan sistem, selain itu id akun pengirim. */
+    val senderId: String = "user"
 )

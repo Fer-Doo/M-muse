@@ -1,5 +1,7 @@
 package com.museai.container.ui
 
+import android.content.Context
+import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,11 +37,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,6 +68,12 @@ fun GroupsPage(
     onCreateGroup: (String, List<String>) -> Unit,
     onDeleteGroup: (LocalGroup) -> Unit,
     onSendMessage: (LocalGroup, String) -> Unit,
+    relayRunningGroupId: String?,
+    relayStatusText: String,
+    relayStageAccountId: String?,
+    relayWebViewFactory: (Context, MuseAccount) -> WebView,
+    onToggleGroupRelay: (LocalGroup, Boolean, Int) -> Unit,
+    onStopRelay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var openGroupId by remember { mutableStateOf<String?>(null) }
@@ -80,6 +91,12 @@ fun GroupsPage(
                 openGroupId = null
             },
             onSend = { text -> onSendMessage(openGroup, text) },
+            relayRunning = relayRunningGroupId == openGroup.id,
+            relayStatusText = relayStatusText,
+            relayStageAccount = accounts.firstOrNull { it.id == relayStageAccountId },
+            relayWebViewFactory = relayWebViewFactory,
+            onToggleRelay = { enabled, rounds -> onToggleGroupRelay(openGroup, enabled, rounds) },
+            onStopRelay = onStopRelay,
             modifier = modifier
         )
     } else {
@@ -184,7 +201,7 @@ private fun GroupListView(
                     border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                 ) {
                     Text(
-                        text = "Grup ini lokal di HP kamu: pesan tersimpan di perangkat dan tidak terkirim ke muse.ai. Cocok buat catatan & koordinasi per kelompok akun.",
+                        text = "Pesan grup tersimpan lokal di HP kamu. Buka grup lalu aktifkan ⚡ Estafet antar-akun supaya akun-akun anggotanya benar-benar saling membalas lewat sesi muse.ai mereka.",
                         modifier = Modifier.padding(12.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextSecondary
@@ -353,6 +370,12 @@ private fun GroupChatView(
     onBack: () -> Unit,
     onDelete: () -> Unit,
     onSend: (String) -> Unit,
+    relayRunning: Boolean,
+    relayStatusText: String,
+    relayStageAccount: MuseAccount?,
+    relayWebViewFactory: (Context, MuseAccount) -> WebView,
+    onToggleRelay: (Boolean, Int) -> Unit,
+    onStopRelay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val members = accounts.filter { it.id in group.memberIds }
@@ -395,7 +418,8 @@ private fun GroupChatView(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${members.size} anggota • grup lokal",
+                    text = "${members.size} anggota • " +
+                        (if (group.relayEnabled) "⚡ mode estafet" else "grup lokal"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MuseColors.TextMuted
                 )
@@ -451,6 +475,136 @@ private fun GroupChatView(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = if (group.relayEnabled) MuseColors.YellowBg else MuseColors.SurfaceWhite,
+            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "⚡ Estafet antar-akun",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MuseColors.TextPrimary
+                        )
+                        Text(
+                            text = if (group.relayEnabled) {
+                                "Pesan diteruskan ke sesi muse.ai tiap anggota bergiliran"
+                            } else {
+                                "Akun anggota saling membalas beneran, bukan cuma papan lokal"
+                            },
+                            fontSize = 11.sp,
+                            color = MuseColors.TextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = group.relayEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!relayRunning) onToggleRelay(enabled, group.relayRounds)
+                        }
+                    )
+                }
+                if (group.relayEnabled) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Putaran:",
+                            fontSize = 11.sp,
+                            color = MuseColors.TextSecondary
+                        )
+                        (1..3).forEach { rounds ->
+                            val selected = group.relayRounds == rounds
+                            Surface(
+                                onClick = {
+                                    if (!relayRunning) onToggleRelay(true, rounds)
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) MuseColors.Teal else MuseColors.SurfaceWhite,
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                            ) {
+                                Text(
+                                    text = "$rounds",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else MuseColors.TextPrimary
+                                )
+                            }
+                        }
+                        if (relayRunning) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            TextButton(onClick = onStopRelay) {
+                                Text("Berhenti", color = MuseColors.DangerInk, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (relayRunning) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = MuseColors.TealBg
+            ) {
+                Text(
+                    text = relayStatusText.ifBlank { "⚡ Estafet berjalan…" },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    fontSize = 12.sp,
+                    color = MuseColors.TealInk,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        if (relayStageAccount != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "Sesi ${relayStageAccount.label} sedang bekerja — tampil langsung:",
+                    fontSize = 11.sp,
+                    color = MuseColors.TextMuted,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                ) {
+                    key(relayStageAccount.id) {
+                        AndroidView(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(210.dp),
+                            factory = { ctx ->
+                                relayWebViewFactory(ctx, relayStageAccount).apply {
+                                    if (url.isNullOrBlank() || url == "about:blank") {
+                                        loadUrl(relayStageAccount.targetUrl)
+                                    }
+                                }
+                            },
+                            update = { webView ->
+                                webView.resumeTimers()
+                                webView.onResume()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -470,7 +624,10 @@ private fun GroupChatView(
                 }
             }
             items(messages, key = { it.id }, contentType = { "group_message" }) { message ->
-                MessageBubble(message = message)
+                MessageBubble(
+                    message = message,
+                    member = members.firstOrNull { it.id == message.senderId }
+                )
             }
         }
 
@@ -484,21 +641,24 @@ private fun GroupChatView(
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
-                placeholder = { Text("Tulis pesan grup...") },
+                placeholder = {
+                    Text(if (relayRunning) "Estafet berjalan…" else "Tulis pesan grup...")
+                },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(24.dp),
-                maxLines = 4
+                maxLines = 4,
+                enabled = !relayRunning
             )
             Surface(
                 onClick = {
                     val text = draft.trim()
-                    if (text.isNotEmpty()) {
+                    if (!relayRunning && text.isNotEmpty()) {
                         onSend(text)
                         draft = ""
                     }
                 },
                 shape = CircleShape,
-                color = MuseColors.Teal,
+                color = if (relayRunning) MuseColors.TextMuted else MuseColors.Teal,
                 shadowElevation = 3.dp
             ) {
                 Box(
@@ -539,8 +699,8 @@ private fun GroupChatView(
 }
 
 @Composable
-private fun MessageBubble(message: LocalGroupMessage) {
-    if (message.senderLabel == "Sistem") {
+private fun MessageBubble(message: LocalGroupMessage, member: MuseAccount?) {
+    if (message.senderId == "system" || message.senderLabel == "Sistem") {
         Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
@@ -556,6 +716,56 @@ private fun MessageBubble(message: LocalGroupMessage) {
                     color = MuseColors.TextSecondary
                 )
             }
+        }
+        return
+    }
+
+    if (message.senderId != "user" || member != null) {
+        // Balasan akun anggota estafet: rata kiri dengan identitas akun.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(member?.accentColor ?: MuseColors.Teal),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = member?.initials ?: "?",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${message.senderLabel} • ${formatTime(message.epochMs)}",
+                    fontSize = 10.sp,
+                    color = MuseColors.TextMuted,
+                    modifier = Modifier.padding(bottom = 2.dp, start = 2.dp)
+                )
+                Surface(
+                    shape = RoundedCornerShape(
+                        topStart = 4.dp,
+                        topEnd = 18.dp,
+                        bottomStart = 18.dp,
+                        bottomEnd = 18.dp
+                    ),
+                    color = MuseColors.SurfaceWhite,
+                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                ) {
+                    Text(
+                        text = message.text,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = MuseColors.TextPrimary,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(32.dp))
         }
         return
     }
