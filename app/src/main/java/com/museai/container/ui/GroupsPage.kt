@@ -74,6 +74,10 @@ fun GroupsPage(
     relayWebViewFactory: (Context, MuseAccount) -> WebView,
     onToggleGroupRelay: (LocalGroup, Boolean, Int) -> Unit,
     onStopRelay: () -> Unit,
+    onDownloadGroupTranscript: (LocalGroup) -> Unit,
+    onShareGroupTranscript: (LocalGroup) -> Unit,
+    onDownloadTechLog: () -> Unit,
+    onShareTechLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var openGroupId by remember { mutableStateOf<String?>(null) }
@@ -97,6 +101,10 @@ fun GroupsPage(
             relayWebViewFactory = relayWebViewFactory,
             onToggleRelay = { enabled, rounds -> onToggleGroupRelay(openGroup, enabled, rounds) },
             onStopRelay = onStopRelay,
+            onDownloadTranscript = { onDownloadGroupTranscript(openGroup) },
+            onShareTranscript = { onShareGroupTranscript(openGroup) },
+            onDownloadTechLog = onDownloadTechLog,
+            onShareTechLog = onShareTechLog,
             modifier = modifier
         )
     } else {
@@ -376,6 +384,10 @@ private fun GroupChatView(
     relayWebViewFactory: (Context, MuseAccount) -> WebView,
     onToggleRelay: (Boolean, Int) -> Unit,
     onStopRelay: () -> Unit,
+    onDownloadTranscript: () -> Unit,
+    onShareTranscript: () -> Unit,
+    onDownloadTechLog: () -> Unit,
+    onShareTechLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val members = accounts.filter { it.id in group.memberIds }
@@ -544,6 +556,34 @@ private fun GroupChatView(
                                 Text("Berhenti", color = MuseColors.DangerInk, fontSize = 12.sp)
                             }
                         }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "📄 Log percakapan (log.txt)",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDownloadTranscript) {
+                        Text("Unduh", fontSize = 12.sp)
+                    }
+                    TextButton(onClick = onShareTranscript) {
+                        Text("Bagikan", fontSize = 12.sp)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "🔧 Log teknis estafet",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDownloadTechLog) {
+                        Text("Unduh", fontSize = 12.sp)
+                    }
+                    TextButton(onClick = onShareTechLog) {
+                        Text("Bagikan", fontSize = 12.sp)
                     }
                 }
             }

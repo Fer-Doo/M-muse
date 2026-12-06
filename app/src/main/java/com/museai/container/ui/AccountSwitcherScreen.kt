@@ -108,6 +108,10 @@ fun AccountSwitcherScreen(
     relayWebViewFactory: (Context, MuseAccount) -> WebView,
     onToggleGroupRelay: (LocalGroup, Boolean, Int) -> Unit,
     onStopRelay: () -> Unit,
+    onDownloadGroupTranscript: (LocalGroup) -> Unit,
+    onShareGroupTranscript: (LocalGroup) -> Unit,
+    onDownloadTechLog: () -> Unit,
+    onShareTechLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var renamingAccount by remember { mutableStateOf<MuseAccount?>(null) }
@@ -149,7 +153,11 @@ fun AccountSwitcherScreen(
                         relayStageAccountId = relayStageAccountId,
                         relayWebViewFactory = relayWebViewFactory,
                         onToggleGroupRelay = onToggleGroupRelay,
-                        onStopRelay = onStopRelay
+                        onStopRelay = onStopRelay,
+                        onDownloadGroupTranscript = onDownloadGroupTranscript,
+                        onShareGroupTranscript = onShareGroupTranscript,
+                        onDownloadTechLog = onDownloadTechLog,
+                        onShareTechLog = onShareTechLog
                     )
 
                     HomeTab.MONITOR -> MonitorPage(
