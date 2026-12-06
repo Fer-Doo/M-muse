@@ -722,68 +722,81 @@ class MainActivity : ComponentActivity() {
         val baseAssistant = baseline?.assistantCount ?: 0
         val baseUser = baseline?.userCount ?: 0
 
-        // Isi composer, lalu VERIFIKASI teksnya benar-benar masuk.
+        // Jeda penyelesaian: kolom chat bisa tampil sebelum klien chat halaman
+        // selesai inisialisasi — kirim terlalu dini membuat pesan hilang diam-diam.
+        RelayLog.add(tag, "menunggu klien chat siap penuh (4 detik)…")
+        delay(4_000L)
+
+        // Kirim dengan percobaan berulang. Pesan dianggap terkirim HANYA bila pesan
+        // pengguna/balasan benar-benar muncul di halaman, atau halaman sedang
+        // memproses (generating) dengan kolom kosong pada dua probe berurutan.
+        // (Pelajaran dari log 2026-12-07: kolom kosong saja BUKAN bukti terkirim —
+        // pesan bisa hilang diam-diam bila klien chat belum siap.)
         relayStatusText = "Mengirim pesan ke ${account.label}…"
-        var fillResult = GroupRelay.fillComposer(webView, prompt)
-        if (fillResult == "no-composer") {
-            delay(1_000L)
-            fillResult = GroupRelay.fillComposer(webView, prompt)
-        }
-        RelayLog.add(tag, "isi composer ${account.label}: $fillResult")
-        if (fillResult == "no-composer") {
-            throw RelayException("kolom chat akun ${account.label} hilang saat akan diisi.")
-        }
-        delay(700L)
-        val afterFill = GroupRelay.probeState(webView)
-        RelayLog.add(tag, "setelah isi: ${describeProbe(afterFill)}")
-        val snippet = afterFill?.composerSnippet?.trim().orEmpty()
-        val fillOk = (afterFill?.composerLen ?: 0) >= prompt.length / 2 ||
-            (snippet.length >= 12 && prompt.contains(snippet.take(24)))
-        if (!fillOk) {
-            throw RelayException(
-                "gagal mengisi kolom chat akun ${account.label}: teks tidak masuk ke kolom. " +
-                    "Detail keadaan halamannya ada di log teknis (panel ⚡ Estafet → Log teknis → Unduh)."
-            )
-        }
-
-        val sendResult = GroupRelay.clickSend(webView)
-        RelayLog.add(tag, "klik kirim ${account.label}: $sendResult")
-        if (sendResult == "no-send") {
-            throw RelayException("tombol kirim untuk akun ${account.label} tidak ditemukan.")
-        }
-
-        // VERIFIKASI pesan benar-benar terkirim (maks ~15 detik, 1x coba Enter ulang).
         var sent = false
-        var enterRetried = false
-        val verifyStart = System.currentTimeMillis()
-        while (System.currentTimeMillis() - verifyStart < 24_000L) {
-            if (relayStopRequested) throw RelayException("dihentikan pengguna.")
-            delay(1_500L)
-            val p = GroupRelay.probeState(webView)
-            RelayLog.add(tag, "verifikasi kirim: ${describeProbe(p)}")
-            if (p != null && (
-                    p.userCount > baseUser ||
-                        p.assistantCount > baseAssistant ||
-                        (p.composerLen == 0 && (afterFill?.composerLen ?: 0) > 0)
-                    )
-            ) {
-                sent = true
-                break
+        var attempt = 0
+        while (!sent && attempt < 3) {
+            attempt++
+            val before = GroupRelay.probeState(webView)
+            if ((before?.composerLen ?: 0) < prompt.length / 2) {
+                val fillResult = GroupRelay.fillComposer(webView, prompt)
+                RelayLog.add(tag, "percobaan #$attempt isi composer ${account.label}: $fillResult")
+                if (fillResult == "no-composer") {
+                    delay(1_200L)
+                    continue
+                }
+                delay(700L)
+                val afterFill = GroupRelay.probeState(webView)
+                RelayLog.add(tag, "percobaan #$attempt setelah isi: ${describeProbe(afterFill)}")
+                val snippet = afterFill?.composerSnippet?.trim().orEmpty()
+                val fillOk = (afterFill?.composerLen ?: 0) >= prompt.length / 2 ||
+                    (snippet.length >= 12 && prompt.contains(snippet.take(24)))
+                if (!fillOk) {
+                    RelayLog.add(tag, "percobaan #$attempt teks tidak masuk kolom — ulangi")
+                    delay(1_000L)
+                    continue
+                }
             }
-            if (!enterRetried && System.currentTimeMillis() - verifyStart > 9_000L) {
-                enterRetried = true
-                RelayLog.add(tag, "kirim belum terkonfirmasi — menekan Enter sekali lagi")
+            val sendResult = GroupRelay.clickSend(webView)
+            RelayLog.add(tag, "percobaan #$attempt klik kirim ${account.label}: $sendResult")
+            if (sendResult == "no-send") {
                 GroupRelay.pressEnter(webView)
+                RelayLog.add(tag, "percobaan #$attempt tombol kirim tidak ada — pakai Enter")
+            }
+            val watchStart = System.currentTimeMillis()
+            var genEmptyStreak = 0
+            while (System.currentTimeMillis() - watchStart < 12_000L) {
+                if (relayStopRequested) throw RelayException("dihentikan pengguna.")
+                delay(1_500L)
+                val p = GroupRelay.probeState(webView)
+                RelayLog.add(tag, "percobaan #$attempt verifikasi: ${describeProbe(p)}")
+                if (p == null) continue
+                if (p.userCount > baseUser || p.assistantCount > baseAssistant) {
+                    sent = true
+                    break
+                }
+                if (p.generating && p.composerLen == 0) {
+                    genEmptyStreak++
+                    if (genEmptyStreak >= 2) {
+                        sent = true
+                        break
+                    }
+                } else {
+                    genEmptyStreak = 0
+                }
+            }
+            if (!sent) {
+                RelayLog.add(tag, "percobaan #$attempt TIDAK terbukti terkirim")
+                delay(1_500L)
             }
         }
         if (!sent) {
-            RelayLog.add(tag, "GAGAL verifikasi kirim untuk ${account.label}")
             throw RelayException(
-                "pesan tidak terkirim dari sesi ${account.label} (sudah dicoba tombol kirim + Enter). " +
-                    "Lihat log teknis untuk keadaan terakhir halamannya."
+                "pesan tidak benar-benar terkirim dari sesi ${account.label} setelah 3 percobaan " +
+                    "(pesan tidak muncul di halaman chat-nya). Keadaan halamannya tercatat di log teknis."
             )
         }
-        RelayLog.add(tag, "pesan TERKIRIM ke ${account.label}, menunggu balasan…")
+        RelayLog.add(tag, "pesan TERKIRIM ke ${account.label} (percobaan #$attempt), menunggu balasan…")
 
         // Tunggu balasan baru selesai ditulis. Stabilitas teks adalah sinyal utama;
         // status generating hanya memperketat syarat (tombol stop bisa berasal dari elemen lain).
@@ -793,6 +806,8 @@ class MainActivity : ComponentActivity() {
         var stablePolls = 0
         var pollNo = 0
         var lastSummary = ""
+        var sentAt = System.currentTimeMillis()
+        var resent = false
         while (System.currentTimeMillis() < deadline) {
             if (relayStopRequested) throw RelayException("dihentikan pengguna.")
             delay(1_500L)
@@ -802,6 +817,21 @@ class MainActivity : ComponentActivity() {
             if (summary != lastSummary || pollNo % 10 == 0) {
                 RelayLog.add(tag, "tunggu balasan #$pollNo: $summary")
                 lastSummary = summary
+            }
+            // Pesan terdeteksi jatuh: sudah terverifikasi tapi tak ada jejak apa pun
+            // di halaman setelah 20 detik dan halaman tidak sedang memproses.
+            if (!resent && poll.assistantCount <= baseAssistant && poll.userCount <= baseUser &&
+                !poll.generating && System.currentTimeMillis() - sentAt > 20_000L
+            ) {
+                resent = true
+                RelayLog.add(tag, "pesan terdeteksi JATUH — kirim ulang sekali")
+                relayStatusText = "Mengirim ulang ke ${account.label}…"
+                GroupRelay.fillComposer(webView, prompt)
+                delay(700L)
+                GroupRelay.clickSend(webView)
+                sentAt = System.currentTimeMillis()
+                relayStatusText = "Menunggu balasan ${account.label}…"
+                continue
             }
             if (poll.assistantCount <= baseAssistant) {
                 stableText = null
