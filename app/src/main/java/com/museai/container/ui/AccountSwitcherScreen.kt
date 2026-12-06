@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Memory
@@ -78,6 +79,8 @@ import java.util.Locale
 @Composable
 fun AccountSwitcherScreen(
     accounts: List<MuseAccount>,
+    groups: List<LocalGroup>,
+    groupMessages: List<LocalGroupMessage>,
     selectedHomeTab: HomeTab,
     selectedFilter: AccountFilter,
     telemetry: HomeTelemetry,
@@ -94,6 +97,9 @@ fun AccountSwitcherScreen(
     onDeleteAccount: (MuseAccount) -> Unit,
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
+    onCreateGroup: (String, List<String>) -> Unit,
+    onDeleteGroup: (LocalGroup) -> Unit,
+    onSendGroupMessage: (LocalGroup, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var renamingAccount by remember { mutableStateOf<MuseAccount?>(null) }
@@ -121,6 +127,15 @@ fun AccountSwitcherScreen(
                         onRename = { renamingAccount = it },
                         onReset = { resettingAccount = it },
                         onDelete = { deletingAccount = it }
+                    )
+
+                    HomeTab.GROUPS -> GroupsPage(
+                        accounts = accounts,
+                        groups = groups,
+                        messages = groupMessages,
+                        onCreateGroup = onCreateGroup,
+                        onDeleteGroup = onDeleteGroup,
+                        onSendMessage = onSendGroupMessage
                     )
 
                     HomeTab.MONITOR -> MonitorPage(
@@ -169,6 +184,7 @@ fun AccountSwitcherScreen(
                     MobileFloatingNavDock(
                         selectedTab = selectedHomeTab,
                         accountsCount = accounts.size,
+                        groupsCount = groups.size,
                         warmCount = warmAccountIds.size,
                         museOnline = telemetry.museOnline,
                         onTabSelected = onHomeTabSelected,
@@ -367,6 +383,7 @@ private fun AccountsPage(
 private fun MobileFloatingNavDock(
     selectedTab: HomeTab,
     accountsCount: Int,
+    groupsCount: Int,
     warmCount: Int,
     museOnline: Boolean?,
     onTabSelected: (HomeTab) -> Unit,
@@ -389,6 +406,7 @@ private fun MobileFloatingNavDock(
                 val selected = tab == selectedTab
                 val (icon, badgeText) = when (tab) {
                     HomeTab.ACCOUNTS -> Icons.Rounded.Group to "$accountsCount"
+                    HomeTab.GROUPS -> Icons.Rounded.Forum to if (groupsCount > 0) "$groupsCount" else null
                     HomeTab.MONITOR -> Icons.Rounded.QueryStats to when (museOnline) {
                         true -> "OK"
                         false -> "!"

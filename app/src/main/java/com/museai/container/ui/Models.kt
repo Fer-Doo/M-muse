@@ -16,6 +16,7 @@ enum class AccountFilter(val label: String) {
 
 enum class HomeTab(val label: String) {
     ACCOUNTS("Akun"),
+    GROUPS("Grup"),
     MONITOR("Monitor"),
     SESSIONS("Sesi")
 }
@@ -111,4 +112,21 @@ data class HomeTelemetry(
     val museHttpStatus: Int? = null,
     val isProbing: Boolean = false,
     val lastUpdatedText: String = "-"
+)
+
+@Immutable
+data class LocalGroup(
+    val id: String,
+    val name: String,
+    val memberIds: List<String> = emptyList(),
+    val createdAtEpochMs: Long = 0L
+)
+
+@Immutable
+data class LocalGroupMessage(
+    val id: String,
+    val groupId: String,
+    val senderLabel: String,
+    val text: String,
+    val epochMs: Long = 0L
 )

@@ -1,0 +1,717 @@
+package com.museai.container.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun GroupsPage(
+    accounts: List<MuseAccount>,
+    groups: List<LocalGroup>,
+    messages: List<LocalGroupMessage>,
+    onCreateGroup: (String, List<String>) -> Unit,
+    onDeleteGroup: (LocalGroup) -> Unit,
+    onSendMessage: (LocalGroup, String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var openGroupId by remember { mutableStateOf<String?>(null) }
+    var showCreate by remember { mutableStateOf(false) }
+    val openGroup = groups.firstOrNull { it.id == openGroupId }
+
+    if (openGroup != null) {
+        GroupChatView(
+            group = openGroup,
+            accounts = accounts,
+            messages = messages.filter { it.groupId == openGroup.id },
+            onBack = { openGroupId = null },
+            onDelete = {
+                onDeleteGroup(openGroup)
+                openGroupId = null
+            },
+            onSend = { text -> onSendMessage(openGroup, text) },
+            modifier = modifier
+        )
+    } else {
+        GroupListView(
+            accounts = accounts,
+            groups = groups,
+            messages = messages,
+            onOpenGroup = { openGroupId = it.id },
+            onCreateClick = { showCreate = true },
+            modifier = modifier
+        )
+    }
+
+    if (showCreate) {
+        CreateGroupDialog(
+            accounts = accounts,
+            onDismiss = { showCreate = false },
+            onCreate = { name, memberIds ->
+                onCreateGroup(name, memberIds)
+                showCreate = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun GroupListView(
+    accounts: List<MuseAccount>,
+    groups: List<LocalGroup>,
+    messages: List<LocalGroupMessage>,
+    onOpenGroup: (LocalGroup) -> Unit,
+    onCreateClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = 112.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item(key = "groups_header", contentType = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "MUSE MULTI • GRUP LOKAL",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MuseColors.TextMuted,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Grup",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MuseColors.TextPrimary
+                        )
+                        Text(
+                            text = "Papan chat lokal per kelompok akun",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MuseColors.TextSecondary
+                        )
+                    }
+                    Surface(
+                        onClick = onCreateClick,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MuseColors.Yellow,
+                        border = BorderStroke(2.dp, MuseColors.Ink),
+                        shadowElevation = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Buat Grup",
+                                tint = MuseColors.Ink,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Buat Grup",
+                                color = MuseColors.Ink,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MuseColors.LavenderBg,
+                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                ) {
+                    Text(
+                        text = "Grup ini lokal di HP kamu: pesan tersimpan di perangkat dan tidak terkirim ke muse.ai. Cocok buat catatan & koordinasi per kelompok akun.",
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextSecondary
+                    )
+                }
+            }
+        }
+
+        if (groups.isEmpty()) {
+            item(key = "groups_empty", contentType = "empty") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MuseColors.SurfaceWhite,
+                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Groups,
+                            contentDescription = null,
+                            tint = MuseColors.Teal,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            text = "Belum ada grup",
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.TextPrimary
+                        )
+                        Text(
+                            text = "Tekan Buat Grup, beri nama, lalu pilih akun anggotanya.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MuseColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        } else {
+            items(groups, key = { it.id }, contentType = { "group_card" }) { group ->
+                val members = accounts.filter { it.id in group.memberIds }
+                val lastMessage = messages.lastOrNull { it.groupId == group.id }
+                GroupCard(
+                    group = group,
+                    members = members,
+                    lastMessage = lastMessage,
+                    onClick = { onOpenGroup(group) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupCard(
+    group: LocalGroup,
+    members: List<MuseAccount>,
+    lastMessage: LocalGroupMessage?,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = MuseColors.SurfaceWhite,
+        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+        shadowElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            MemberAvatarStack(members = members)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = group.name,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = MuseColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${members.size} anggota" +
+                        (lastMessage?.let { " • ${formatTime(it.epochMs)}" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextMuted
+                )
+                Text(
+                    text = lastMessage?.let { "${it.senderLabel}: ${it.text}" } ?: "Belum ada pesan",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemberAvatarStack(members: List<MuseAccount>) {
+    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+        if (members.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MuseColors.Teal),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Groups,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        } else {
+            members.take(3).forEach { member ->
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(member.accentColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = member.initials,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+            if (members.size > 3) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MuseColors.Ink),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "+${members.size - 3}",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupChatView(
+    group: LocalGroup,
+    accounts: List<MuseAccount>,
+    messages: List<LocalGroupMessage>,
+    onBack: () -> Unit,
+    onDelete: () -> Unit,
+    onSend: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val members = accounts.filter { it.id in group.memberIds }
+    var draft by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(bottom = 96.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = MuseColors.TextPrimary
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = group.name,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp,
+                    color = MuseColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${members.size} anggota • grup lokal",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextMuted
+                )
+            }
+            IconButton(onClick = { confirmDelete = true }) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Hapus grup",
+                    tint = MuseColors.DangerInk
+                )
+            }
+        }
+
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(members, key = { it.id }) { member ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MuseColors.SurfaceWhite,
+                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(member.accentColor),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = member.initials,
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = member.label,
+                            fontSize = 12.sp,
+                            color = MuseColors.TextPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (messages.isEmpty()) {
+                item(key = "chat_empty") {
+                    Text(
+                        text = "Belum ada pesan. Tulis pesan pertama di bawah.",
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextMuted
+                    )
+                }
+            }
+            items(messages, key = { it.id }, contentType = { "group_message" }) { message ->
+                MessageBubble(message = message)
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = { Text("Tulis pesan grup...") },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(24.dp),
+                maxLines = 4
+            )
+            Surface(
+                onClick = {
+                    val text = draft.trim()
+                    if (text.isNotEmpty()) {
+                        onSend(text)
+                        draft = ""
+                    }
+                },
+                shape = CircleShape,
+                color = MuseColors.Teal,
+                shadowElevation = 3.dp
+            ) {
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Kirim",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Hapus grup?") },
+            text = { Text("Grup \"${group.name}\" dan semua pesannya akan dihapus dari perangkat ini.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) {
+                    Text("Hapus", color = MuseColors.DangerInk)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MessageBubble(message: LocalGroupMessage) {
+    if (message.senderLabel == "Sistem") {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MuseColors.SurfaceSand
+            ) {
+                Text(
+                    text = message.text,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    fontSize = 11.sp,
+                    color = MuseColors.TextSecondary
+                )
+            }
+        }
+        return
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Column(horizontalAlignment = Alignment.End) {
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = 18.dp,
+                    topEnd = 18.dp,
+                    bottomStart = 18.dp,
+                    bottomEnd = 4.dp
+                ),
+                color = MuseColors.Teal
+            ) {
+                Text(
+                    text = message.text,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    color = Color.White,
+                    fontSize = 14.sp
+                )
+            }
+            Text(
+                text = "${message.senderLabel} • ${formatTime(message.epochMs)}",
+                fontSize = 10.sp,
+                color = MuseColors.TextMuted,
+                modifier = Modifier.padding(top = 2.dp, end = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreateGroupDialog(
+    accounts: List<MuseAccount>,
+    onDismiss: () -> Unit,
+    onCreate: (String, List<String>) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Buat Grup Lokal") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nama grup") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "Pilih anggota:",
+                    fontWeight = FontWeight.Bold,
+                    color = MuseColors.TextPrimary
+                )
+                if (accounts.isEmpty()) {
+                    Text(
+                        text = "Belum ada akun. Tambahkan akun dulu di tab Akun.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextSecondary
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(220.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        items(accounts, key = { it.id }) { account ->
+                            val checked = account.id in selectedIds
+                            Surface(
+                                onClick = {
+                                    selectedIds = if (checked) {
+                                        selectedIds - account.id
+                                    } else {
+                                        selectedIds + account.id
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (checked) MuseColors.TealBg else Color.Transparent
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(account.accentColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (checked) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = account.initials,
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = account.label,
+                                        modifier = Modifier.weight(1f),
+                                        color = MuseColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { isChecked ->
+                                            selectedIds = if (isChecked) {
+                                                selectedIds + account.id
+                                            } else {
+                                                selectedIds - account.id
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onCreate(name.trim(), selectedIds.toList()) },
+                enabled = name.isNotBlank() && selectedIds.isNotEmpty()
+            ) {
+                Text("Buat Grup")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        }
+    )
+}
+
+private fun formatTime(epochMs: Long): String {
+    if (epochMs <= 0L) return ""
+    return SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(epochMs))
+}
