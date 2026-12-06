@@ -2,6 +2,11 @@ package com.museai.container.ui
 
 import android.content.Context
 import android.webkit.WebView
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -49,8 +54,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -395,9 +402,11 @@ private fun GroupChatView(
     var confirmDelete by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+    LaunchedEffect(messages.size, relayStageAccount?.id) {
+        val typingVisible = relayRunning && relayStageAccount != null
+        val lastIndex = messages.size - 1 + if (typingVisible) 1 else 0
+        if (lastIndex >= 0 && (messages.isNotEmpty() || typingVisible)) {
+            listState.animateScrollToItem(lastIndex)
         }
     }
 
@@ -608,40 +617,31 @@ private fun GroupChatView(
         }
 
         if (relayStageAccount != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "Sesi ${relayStageAccount.label} sedang bekerja — tampil langsung:",
-                    fontSize = 11.sp,
-                    color = MuseColors.TextMuted,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                ) {
-                    key(relayStageAccount.id) {
-                        AndroidView(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(210.dp),
-                            factory = { ctx ->
-                                relayWebViewFactory(ctx, relayStageAccount).apply {
-                                    if (url.isNullOrBlank() || url == "about:blank") {
-                                        loadUrl(relayStageAccount.targetUrl)
-                                    }
-                                }
-                            },
-                            update = { webView ->
-                                webView.resumeTimers()
-                                webView.onResume()
+            // The working session stays attached and fully laid out (the
+            // relay reads its page text), but it is hosted off-screen and
+            // invisible: the user only sees the typing indicator below.
+            key(relayStageAccount.id) {
+                AndroidView(
+                    modifier = Modifier
+                        .alpha(0f)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(0, 0) { placeable.placeRelative(3000, 0) }
+                        }
+                        .fillMaxWidth()
+                        .height(210.dp),
+                    factory = { ctx ->
+                        relayWebViewFactory(ctx, relayStageAccount).apply {
+                            if (url.isNullOrBlank() || url == "about:blank") {
+                                loadUrl(relayStageAccount.targetUrl)
                             }
-                        )
+                        }
+                    },
+                    update = { webView ->
+                        webView.resumeTimers()
+                        webView.onResume()
                     }
-                }
+                )
             }
         }
 
@@ -668,6 +668,11 @@ private fun GroupChatView(
                     message = message,
                     member = members.firstOrNull { it.id == message.senderId }
                 )
+            }
+            if (relayRunning && relayStageAccount != null) {
+                item(key = "typing_indicator") {
+                    TypingIndicator(member = relayStageAccount)
+                }
             }
         }
 
@@ -735,6 +740,83 @@ private fun GroupChatView(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun TypingIndicator(member: MuseAccount) {
+    val transition = rememberInfiniteTransition(label = "typing")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(member.accentColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = member.initials,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = member.label,
+                fontSize = 10.sp,
+                color = MuseColors.TextMuted,
+                modifier = Modifier.padding(bottom = 2.dp, start = 2.dp)
+            )
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = 4.dp,
+                    topEnd = 18.dp,
+                    bottomStart = 18.dp,
+                    bottomEnd = 18.dp
+                ),
+                color = MuseColors.SurfaceWhite,
+                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    repeat(3) { index ->
+                        val dotAlpha by transition.animateFloat(
+                            initialValue = 0.25f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(
+                                    durationMillis = 480,
+                                    delayMillis = index * 160
+                                ),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "typingDot$index"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .alpha(dotAlpha)
+                                .clip(CircleShape)
+                                .background(MuseColors.TextSecondary)
+                        )
+                    }
+                    Text(
+                        text = "sedang mengetik…",
+                        fontSize = 12.sp,
+                        color = MuseColors.TextSecondary,
+                        modifier = Modifier.padding(start = 5.dp)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(32.dp))
     }
 }
 
