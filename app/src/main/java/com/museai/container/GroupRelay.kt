@@ -93,6 +93,14 @@ object GroupRelay {
         }.getOrNull()
     }
 
+    /** Teks seluruh halaman (innerText) — sinyal awam-selector untuk verifikasi kirim & tangkap balasan. */
+    suspend fun pageText(webView: WebView): String =
+        evalJs(webView, PAGE_TEXT_JS).orEmpty()
+
+    /** Sensus struktur DOM (testid, aria-label, iframe, shadow root) — bahan diagnosis selector. */
+    suspend fun domCensus(webView: WebView): String =
+        evalJs(webView, CENSUS_JS) ?: "?"
+
     /** Potret lengkap keadaan halaman chat untuk diagnostik & verifikasi estafet. */
     data class ProbeState(
         val url: String,
@@ -321,6 +329,32 @@ object GroupRelay {
             generating: generating,
             lastText: last.slice(0, 9000)
           });
+        })()
+    """.trimIndent()
+
+    private const val PAGE_TEXT_JS = "(function(){try{return (document.body?document.body.innerText:'')||''}catch(e){return ''}})()"
+
+    private const val CENSUS_JS = """
+        (function () {
+          try {
+            var tids = {}, labels = {}, shadow = 0;
+            var all = document.querySelectorAll('*');
+            for (var i = 0; i < all.length; i++) {
+              var e = all[i];
+              if (e.shadowRoot) shadow++;
+              var t = e.getAttribute && e.getAttribute('data-testid');
+              if (t) tids[t] = 1;
+              var a = e.getAttribute && e.getAttribute('aria-label');
+              if (a && a.length < 70) labels[a] = 1;
+            }
+            return JSON.stringify({
+              testids: Object.keys(tids).slice(0, 50),
+              labels: Object.keys(labels).slice(0, 50),
+              iframes: document.querySelectorAll('iframe').length,
+              shadow: shadow,
+              textLen: (document.body ? document.body.innerText.length : 0)
+            });
+          } catch (e) { return JSON.stringify({ error: String(e) }); }
         })()
     """.trimIndent()
 }

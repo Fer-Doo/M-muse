@@ -727,6 +727,30 @@ class MainActivity : ComponentActivity() {
         RelayLog.add(tag, "menunggu klien chat siap penuh (4 detik)…")
         delay(4_000L)
 
+        RelayLog.add(tag, "sensus DOM ${account.label}: " + GroupRelay.domCensus(webView).take(900))
+        // Jangkar teks: selector pesan halaman ini tidak stabil (hitungan pesan
+        // selalu 0 di log), jadi verifikasi kirim & tangkap balasan memakai teks
+        // halaman (innerText) dengan jangkar kepala & ekor prompt. Kemunculan
+        // kepala prompt harus BERTAMBAH dari baseline — sesi yang sama bisa
+        // berisi prompt lama yang identik dari lari sebelumnya.
+        val promptHead = prompt.take(80)
+        val promptTail = prompt.substringAfterLast("\n").takeLast(60)
+        fun occOf(text: String): Int =
+            if (promptHead.isEmpty()) 0 else text.split(promptHead).size - 1
+        fun extractReply(text: String, minOcc: Int): String {
+            if (occOf(text) <= minOcc) return ""
+            val headIdx = text.lastIndexOf(promptHead)
+            if (headIdx < 0) return ""
+            val tailIdx = text.indexOf(promptTail, headIdx)
+            if (tailIdx < 0) return ""
+            var rest = text.substring(tailIdx + promptTail.length)
+            val cut = rest.indexOf("Kirim pesan")
+            if (cut >= 0) rest = rest.substring(0, cut)
+            return rest.trim().take(2_500).trim()
+        }
+        val baseOcc = occOf(GroupRelay.pageText(webView))
+        RelayLog.add(tag, "jangkar teks ${account.label}: kemunculan prompt di baseline=$baseOcc")
+
         // Kirim dengan percobaan berulang. Pesan dianggap terkirim HANYA bila pesan
         // pengguna/balasan benar-benar muncul di halaman, atau halaman sedang
         // memproses (generating) dengan kolom kosong pada dua probe berurutan.
@@ -770,12 +794,13 @@ class MainActivity : ComponentActivity() {
                 delay(1_500L)
                 val p = GroupRelay.probeState(webView)
                 RelayLog.add(tag, "percobaan #$attempt verifikasi: ${describeProbe(p)}")
-                if (p == null) continue
-                if (p.userCount > baseUser || p.assistantCount > baseAssistant) {
+                val occNow = occOf(GroupRelay.pageText(webView))
+                if (occNow > baseOcc) {
+                    RelayLog.add(tag, "percobaan #$attempt prompt TAMPAK di halaman (kemunculan $occNow > baseline $baseOcc)")
                     sent = true
                     break
                 }
-                if (p.generating && p.composerLen == 0) {
+                if (p != null && p.generating && p.composerLen == 0) {
                     genEmptyStreak++
                     if (genEmptyStreak >= 2) {
                         sent = true
@@ -812,19 +837,22 @@ class MainActivity : ComponentActivity() {
             if (relayStopRequested) throw RelayException("dihentikan pengguna.")
             delay(1_500L)
             pollNo++
-            val poll = GroupRelay.probeState(webView) ?: continue
-            val summary = "a=${poll.assistantCount} u=${poll.userCount} gen=${poll.generating} len=${poll.lastAssistantText.length}"
+            val poll = GroupRelay.probeState(webView)
+            val pageTxt = GroupRelay.pageText(webView)
+            val occNow = occOf(pageTxt)
+            val replyNow = extractReply(pageTxt, baseOcc)
+            val summary = "kemunculan=$occNow gen=${poll?.generating} balasan=${replyNow.length}char"
             if (summary != lastSummary || pollNo % 10 == 0) {
                 RelayLog.add(tag, "tunggu balasan #$pollNo: $summary")
                 lastSummary = summary
             }
-            // Pesan terdeteksi jatuh: sudah terverifikasi tapi tak ada jejak apa pun
-            // di halaman setelah 20 detik dan halaman tidak sedang memproses.
-            if (!resent && poll.assistantCount <= baseAssistant && poll.userCount <= baseUser &&
-                !poll.generating && System.currentTimeMillis() - sentAt > 20_000L
+            // Pesan terdeteksi jatuh: prompt tidak tampak di halaman sama sekali
+            // setelah 25 detik dan halaman tidak sedang memproses.
+            if (!resent && occNow <= baseOcc && poll?.generating != true &&
+                System.currentTimeMillis() - sentAt > 25_000L
             ) {
                 resent = true
-                RelayLog.add(tag, "pesan terdeteksi JATUH — kirim ulang sekali")
+                RelayLog.add(tag, "pesan terdeteksi JATUH (prompt tak tampak di halaman) — kirim ulang sekali")
                 relayStatusText = "Mengirim ulang ke ${account.label}…"
                 GroupRelay.fillComposer(webView, prompt)
                 delay(700L)
@@ -833,38 +861,29 @@ class MainActivity : ComponentActivity() {
                 relayStatusText = "Menunggu balasan ${account.label}…"
                 continue
             }
-            if (poll.assistantCount <= baseAssistant) {
+            if (replyNow.isEmpty()) {
                 stableText = null
                 stablePolls = 0
                 continue
             }
-            val text = poll.lastAssistantText.trim()
-            if (text.isEmpty()) {
-                stableText = null
-                stablePolls = 0
-                continue
-            }
-            if (text == stableText) {
+            if (replyNow == stableText) {
                 stablePolls++
-                val needed = if (poll.generating) 6 else 3
+                val needed = if (poll?.generating == true) 6 else 3
                 if (stablePolls >= needed) {
-                    RelayLog.add(tag, "balasan DITERIMA dari ${account.label} (${text.length} char)")
-                    return text.take(6_000)
+                    RelayLog.add(tag, "balasan DITERIMA dari ${account.label} (${replyNow.length} char)")
+                    return replyNow.take(6_000)
                 }
             } else {
-                stableText = text
+                stableText = replyNow
                 stablePolls = 0
             }
         }
         // Timeout: pakai balasan yang sudah stabil bila ada, daripada gagal total.
-        val finalProbe = GroupRelay.probeState(webView)
-        val finalText = finalProbe?.lastAssistantText?.trim().orEmpty()
-        RelayLog.add(tag, "timeout — probe akhir: ${describeProbe(finalProbe)}")
-        if (finalProbe != null && finalProbe.assistantCount > baseAssistant &&
-            finalText.length >= 2 && finalText == stableText
-        ) {
-            RelayLog.add(tag, "balasan stabil dipakai meski timeout (${finalText.length} char)")
-            return finalText.take(6_000)
+        val finalReply = extractReply(GroupRelay.pageText(webView), baseOcc)
+        RelayLog.add(tag, "timeout — balasan akhir terdeteksi: ${finalReply.length} char")
+        if (finalReply.length >= 2 && finalReply == stableText) {
+            RelayLog.add(tag, "balasan stabil dipakai meski timeout (${finalReply.length} char)")
+            return finalReply.take(6_000)
         }
         throw RelayException(
             "akun ${account.label} tidak selesai membalas dalam 4 menit " +
