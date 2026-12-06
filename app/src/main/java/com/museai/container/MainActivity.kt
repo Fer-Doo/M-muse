@@ -2,12 +2,15 @@ package com.museai.container
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.Display
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -37,11 +40,13 @@ import com.museai.container.ui.MuseAccount
 import com.museai.container.ui.MuseUsageQuota
 import com.museai.container.ui.MuseVaultTheme
 import com.museai.container.ui.WebViewWorkspaceScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
@@ -96,6 +101,7 @@ class MainActivity : ComponentActivity() {
 
         accountRepository = AccountRepository(this)
         groupRepository = GroupRepository(this)
+        RelayLog.init(this)
         groups = groupRepository.loadGroups()
         groupMessages = groupRepository.loadMessages()
         telemetryCollector = TelemetryCollector(this)
@@ -179,7 +185,18 @@ class MainActivity : ComponentActivity() {
                         onToggleGroupRelay = { target, enabled, rounds ->
                             setGroupRelay(target, enabled, rounds)
                         },
-                        onStopRelay = { stopRelay() }
+                        onStopRelay = { stopRelay() },
+                        onDownloadGroupTranscript = { target -> downloadGroupTranscript(target) },
+                        onShareGroupTranscript = { target ->
+                            shareText("Log percakapan grup ${target.name}", buildTranscript(target))
+                        },
+                        onDownloadTechLog = { downloadTechLog() },
+                        onShareTechLog = {
+                            shareText(
+                                "Log teknis estafet Muse Multi",
+                                RelayLog.fullText().ifBlank { "(log teknis masih kosong)" }
+                            )
+                        }
                     )
 
                     if (showAddSheet) {
@@ -384,6 +401,106 @@ class MainActivity : ComponentActivity() {
         )
         groupMessages = groupMessages + message
         groupRepository.saveMessages(groupMessages)
+        saveTranscriptFile(group)
+    }
+
+    // ------------------------------------------------------------------
+    // log.txt: transkrip percakapan grup yang selalu terbarui otomatis.
+    // ------------------------------------------------------------------
+
+    private fun buildTranscript(group: LocalGroup): String {
+        val msgs = groupMessages.filter { it.groupId == group.id }
+        val memberNames = accounts.filter { it.id in group.memberIds }
+            .joinToString(", ") { it.label }
+            .ifBlank { "-" }
+        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale("id", "ID"))
+        val dateFmt = java.text.SimpleDateFormat(
+            "dd MMM yyyy, HH:mm", java.util.Locale("id", "ID")
+        )
+        return buildString {
+            appendLine("Log Percakapan Grup \"${group.name}\"")
+            appendLine("Muse Multi • diperbarui ${dateFmt.format(java.util.Date())}")
+            appendLine("Anggota: $memberNames")
+            appendLine("============================================================")
+            appendLine()
+            msgs.forEach { msg ->
+                appendLine("[${timeFmt.format(java.util.Date(msg.epochMs))}] ${msg.senderLabel}:")
+                appendLine(msg.text)
+                appendLine()
+            }
+            appendLine("============================================================")
+            appendLine("Akhir log • ${msgs.size} pesan")
+        }
+    }
+
+    private fun saveTranscriptFile(group: LocalGroup) {
+        runCatching {
+            val dir = File(filesDir, "transcripts").apply { mkdirs() }
+            File(dir, "${group.id}.txt").writeText(buildTranscript(group))
+        }
+    }
+
+    private fun transcriptFileName(group: LocalGroup): String {
+        val safe = group.name.lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .ifBlank { "grup" }
+        return "log-$safe.txt"
+    }
+
+    private fun saveTextToDownloads(fileName: String, text: String): Boolean {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = contentResolver.insert(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
+                ) ?: error("URI unduhan null")
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(text.toByteArray())
+                } ?: error("stream unduhan null")
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS
+                )
+                File(dir, fileName).writeText(text)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun shareText(subject: String, text: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(intent, subject))
+    }
+
+    private fun downloadGroupTranscript(group: LocalGroup) {
+        val fileName = transcriptFileName(group)
+        val ok = saveTextToDownloads(fileName, buildTranscript(group))
+        Toast.makeText(
+            this,
+            if (ok) "Log tersimpan: Unduhan/$fileName" else "Gagal menyimpan log",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    private fun downloadTechLog() {
+        val fileName = "log-teknis-estafet.txt"
+        val text = RelayLog.fullText().ifBlank { "(log teknis masih kosong)" }
+        val ok = saveTextToDownloads(fileName, text)
+        Toast.makeText(
+            this,
+            if (ok) "Log teknis tersimpan: Unduhan/$fileName" else "Gagal menyimpan log teknis",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun registerAccountEventCallbacks(account: MuseAccount) {
@@ -425,6 +542,7 @@ class MainActivity : ComponentActivity() {
     private class RelayException(message: String) : Exception(message)
 
     private fun setGroupRelay(group: LocalGroup, enabled: Boolean, rounds: Int) {
+        RelayLog.add("ESTAFET", "mode ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\" • $rounds putaran")
         val updated = groups.map { item ->
             if (item.id == group.id) {
                 item.copy(relayEnabled = enabled, relayRounds = rounds.coerceIn(1, 3))
@@ -469,6 +587,12 @@ class MainActivity : ComponentActivity() {
             transcript.add("Kamu" to triggerText)
             val seenCount = HashMap<String, Int>()
             try {
+                RelayLog.add(
+                    "ESTAFET",
+                    "MULAI grup \"${group.name}\" • $rounds putaran • anggota: " +
+                        members.joinToString(", ") { it.label } +
+                        " • pemicu: \"$triggerText\""
+                )
                 appendGroupMessage(group, "Sistem", "⚡ Estafet dimulai • $rounds putaran • ${members.size} akun")
                 var stopped = false
                 for (round in 1..rounds) {
@@ -497,14 +621,25 @@ class MainActivity : ComponentActivity() {
                         seenCount[member.id] = transcript.size
                     }
                 }
+                RelayLog.add("ESTAFET", "SELESAI grup \"${group.name}\"${if (stopped) " (dihentikan pengguna)" else ""}")
                 appendGroupMessage(
                     group,
                     "Sistem",
                     if (stopped) "⚡ Estafet dihentikan." else "⚡ Estafet selesai • $rounds putaran."
                 )
             } catch (e: RelayException) {
+                RelayLog.add("ESTAFET", "BERHENTI: ${e.message}")
                 appendGroupMessage(group, "Sistem", "⚡ Estafet berhenti: ${e.message}")
+            } catch (e: CancellationException) {
+                RelayLog.add("ESTAFET", "TERPUTUS: proses estafet dibatalkan sistem (aplikasi menyegarkan tampilannya)")
+                appendGroupMessage(
+                    group,
+                    "Sistem",
+                    "⚡ Estafet terputus di tengah jalan (aplikasi menyegarkan tampilannya). Kirim pesan lagi untuk mengulang."
+                )
+                throw e
             } catch (e: Exception) {
+                RelayLog.add("ESTAFET", "BERHENTI (error): ${e.message}")
                 appendGroupMessage(group, "Sistem", "⚡ Estafet berhenti: ${e.message ?: "gangguan tak terduga"}")
             } finally {
                 relayRunningGroupId = null
@@ -533,21 +668,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun describeProbe(p: GroupRelay.ProbeState?): String {
+        if (p == null) return "probe=null"
+        return "url=${p.url} judul=\"${p.title}\" composer=${p.composerFound} " +
+            "isiKolom=${p.composerLen}char cuplikan=\"${p.composerSnippet}\" " +
+            "pesanUser=${p.userCount} pesanAssistant=${p.assistantCount} " +
+            "generating=${p.generating} teksBalasan=${p.lastAssistantText.length}char"
+    }
+
     private suspend fun runRelayTurn(account: MuseAccount, prompt: String): String {
+        val tag = "ESTAFET"
         val webView = obtainRelayWebView(account)
         webViewManager.resumeActiveWebView(account.id)
+        RelayLog.add(tag, "--- giliran ${account.label} ---")
+        RelayLog.add(tag, "prompt (${prompt.length} char): " + prompt.replace("\n", " ⏎ ").take(500))
 
         val currentUrl = withContext(Dispatchers.Main) { webView.url }
         if (currentUrl.isNullOrBlank() || currentUrl == "about:blank") {
             withContext(Dispatchers.Main) { webView.loadUrl(account.targetUrl) }
+            RelayLog.add(tag, "memuat ${account.targetUrl}")
         }
 
         // Tunggu kolom chat muncul (halaman selesai dimuat & akun sudah login).
+        relayStatusText = "Membuka sesi ${account.label}…"
         var composerState = "no-composer"
         val waitStart = System.currentTimeMillis()
+        var lastLoggedState = ""
         while (System.currentTimeMillis() - waitStart < 45_000L) {
             if (relayStopRequested) throw RelayException("dihentikan pengguna.")
             composerState = GroupRelay.checkComposer(webView)
+            if (composerState != lastLoggedState) {
+                RelayLog.add(tag, "cek composer ${account.label}: $composerState")
+                lastLoggedState = composerState
+            }
             if (composerState == "ready") break
             if (composerState == "login") {
                 throw RelayException(
@@ -557,52 +710,115 @@ class MainActivity : ComponentActivity() {
             delay(1_200L)
         }
         if (composerState != "ready") {
+            RelayLog.add(tag, "composer tidak siap: ${describeProbe(GroupRelay.probeState(webView))}")
             throw RelayException(
                 "kolom chat muse.ai untuk akun ${account.label} tidak ditemukan (halaman belum siap / tampilan berubah)."
             )
         }
         delay(800L)
 
-        val baseline = GroupRelay.pollAssistant(webView)
-        val baseCount = baseline?.assistantCount ?: 0
+        val baseline = GroupRelay.probeState(webView)
+        RelayLog.add(tag, "baseline ${account.label}: ${describeProbe(baseline)}")
+        val baseAssistant = baseline?.assistantCount ?: 0
+        val baseUser = baseline?.userCount ?: 0
 
+        // Isi composer, lalu VERIFIKASI teksnya benar-benar masuk.
+        relayStatusText = "Mengirim pesan ke ${account.label}…"
         var fillResult = GroupRelay.fillComposer(webView, prompt)
         if (fillResult == "no-composer") {
             delay(1_000L)
             fillResult = GroupRelay.fillComposer(webView, prompt)
         }
+        RelayLog.add(tag, "isi composer ${account.label}: $fillResult")
         if (fillResult == "no-composer") {
             throw RelayException("kolom chat akun ${account.label} hilang saat akan diisi.")
         }
-        delay(900L)
+        delay(700L)
+        val afterFill = GroupRelay.probeState(webView)
+        RelayLog.add(tag, "setelah isi: ${describeProbe(afterFill)}")
+        val snippet = afterFill?.composerSnippet?.trim().orEmpty()
+        val fillOk = (afterFill?.composerLen ?: 0) >= prompt.length / 2 ||
+            (snippet.length >= 12 && prompt.contains(snippet.take(24)))
+        if (!fillOk) {
+            throw RelayException(
+                "gagal mengisi kolom chat akun ${account.label}: teks tidak masuk ke kolom. " +
+                    "Detail keadaan halamannya ada di log teknis (panel ⚡ Estafet → Log teknis → Unduh)."
+            )
+        }
 
         val sendResult = GroupRelay.clickSend(webView)
+        RelayLog.add(tag, "klik kirim ${account.label}: $sendResult")
         if (sendResult == "no-send") {
             throw RelayException("tombol kirim untuk akun ${account.label} tidak ditemukan.")
         }
 
-        // Tunggu balasan baru selesai ditulis.
+        // VERIFIKASI pesan benar-benar terkirim (maks ~15 detik, 1x coba Enter ulang).
+        var sent = false
+        var enterRetried = false
+        val verifyStart = System.currentTimeMillis()
+        while (System.currentTimeMillis() - verifyStart < 24_000L) {
+            if (relayStopRequested) throw RelayException("dihentikan pengguna.")
+            delay(1_500L)
+            val p = GroupRelay.probeState(webView)
+            RelayLog.add(tag, "verifikasi kirim: ${describeProbe(p)}")
+            if (p != null && (
+                    p.userCount > baseUser ||
+                        p.assistantCount > baseAssistant ||
+                        (p.composerLen == 0 && (afterFill?.composerLen ?: 0) > 0)
+                    )
+            ) {
+                sent = true
+                break
+            }
+            if (!enterRetried && System.currentTimeMillis() - verifyStart > 9_000L) {
+                enterRetried = true
+                RelayLog.add(tag, "kirim belum terkonfirmasi — menekan Enter sekali lagi")
+                GroupRelay.pressEnter(webView)
+            }
+        }
+        if (!sent) {
+            RelayLog.add(tag, "GAGAL verifikasi kirim untuk ${account.label}")
+            throw RelayException(
+                "pesan tidak terkirim dari sesi ${account.label} (sudah dicoba tombol kirim + Enter). " +
+                    "Lihat log teknis untuk keadaan terakhir halamannya."
+            )
+        }
+        RelayLog.add(tag, "pesan TERKIRIM ke ${account.label}, menunggu balasan…")
+
+        // Tunggu balasan baru selesai ditulis. Stabilitas teks adalah sinyal utama;
+        // status generating hanya memperketat syarat (tombol stop bisa berasal dari elemen lain).
+        relayStatusText = "Menunggu balasan ${account.label}…"
         val deadline = System.currentTimeMillis() + 240_000L
         var stableText: String? = null
         var stablePolls = 0
+        var pollNo = 0
+        var lastSummary = ""
         while (System.currentTimeMillis() < deadline) {
             if (relayStopRequested) throw RelayException("dihentikan pengguna.")
             delay(1_500L)
-            val poll = GroupRelay.pollAssistant(webView) ?: continue
-            if (poll.assistantCount <= baseCount) {
+            pollNo++
+            val poll = GroupRelay.probeState(webView) ?: continue
+            val summary = "a=${poll.assistantCount} u=${poll.userCount} gen=${poll.generating} len=${poll.lastAssistantText.length}"
+            if (summary != lastSummary || pollNo % 10 == 0) {
+                RelayLog.add(tag, "tunggu balasan #$pollNo: $summary")
+                lastSummary = summary
+            }
+            if (poll.assistantCount <= baseAssistant) {
                 stableText = null
                 stablePolls = 0
                 continue
             }
-            val text = poll.lastText.trim()
+            val text = poll.lastAssistantText.trim()
             if (text.isEmpty()) {
                 stableText = null
                 stablePolls = 0
                 continue
             }
-            if (!poll.generating && text == stableText) {
+            if (text == stableText) {
                 stablePolls++
-                if (stablePolls >= 3) {
+                val needed = if (poll.generating) 6 else 3
+                if (stablePolls >= needed) {
+                    RelayLog.add(tag, "balasan DITERIMA dari ${account.label} (${text.length} char)")
                     return text.take(6_000)
                 }
             } else {
@@ -610,9 +826,20 @@ class MainActivity : ComponentActivity() {
                 stablePolls = 0
             }
         }
+        // Timeout: pakai balasan yang sudah stabil bila ada, daripada gagal total.
+        val finalProbe = GroupRelay.probeState(webView)
+        val finalText = finalProbe?.lastAssistantText?.trim().orEmpty()
+        RelayLog.add(tag, "timeout — probe akhir: ${describeProbe(finalProbe)}")
+        if (finalProbe != null && finalProbe.assistantCount > baseAssistant &&
+            finalText.length >= 2 && finalText == stableText
+        ) {
+            RelayLog.add(tag, "balasan stabil dipakai meski timeout (${finalText.length} char)")
+            return finalText.take(6_000)
+        }
         throw RelayException(
             "akun ${account.label} tidak selesai membalas dalam 4 menit " +
-                "(mungkin menunggu persetujuan di sesinya — buka akun itu di tab Akun untuk menyetujui, lalu kirim pesan lagi)."
+                "(mungkin menunggu persetujuan di sesinya — buka akun itu di tab Akun untuk menyetujui, lalu kirim pesan lagi). " +
+                "Keadaan terakhir halamannya tercatat di log teknis."
         )
     }
 

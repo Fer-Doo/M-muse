@@ -93,6 +93,41 @@ object GroupRelay {
         }.getOrNull()
     }
 
+    /** Potret lengkap keadaan halaman chat untuk diagnostik & verifikasi estafet. */
+    data class ProbeState(
+        val url: String,
+        val title: String,
+        val composerFound: Boolean,
+        val composerLen: Int,
+        val composerSnippet: String,
+        val userCount: Int,
+        val assistantCount: Int,
+        val generating: Boolean,
+        val lastAssistantText: String
+    )
+
+    suspend fun probeState(webView: WebView): ProbeState? {
+        val raw = evalJs(webView, PROBE_JS) ?: return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            ProbeState(
+                url = obj.optString("url", ""),
+                title = obj.optString("title", ""),
+                composerFound = obj.optBoolean("composerFound", false),
+                composerLen = obj.optInt("composerLen", 0),
+                composerSnippet = obj.optString("composerSnippet", ""),
+                userCount = obj.optInt("userCount", 0),
+                assistantCount = obj.optInt("assistantCount", 0),
+                generating = obj.optBoolean("generating", false),
+                lastAssistantText = obj.optString("lastText", "")
+            )
+        }.getOrNull()
+    }
+
+    /** Menekan Enter di composer (cadangan bila tombol kirim tidak merespons). */
+    suspend fun pressEnter(webView: WebView): String =
+        evalJs(webView, ENTER_JS) ?: "no-composer"
+
     private const val FIND_COMPOSER_FN = """
         function relayVis(el) {
           if (!el) return false;
@@ -231,6 +266,60 @@ object GroupRelay {
             count: msgs.length,
             lastText: last.slice(0, 9000),
             generating: generating
+          });
+        })()
+    """.trimIndent()
+
+    private val ENTER_JS = """
+        (function() {
+        $FIND_COMPOSER_FN
+          var c = relayFindComposer();
+          if (!c) return 'no-composer';
+          try { c.focus(); } catch (e) {}
+          ['keydown', 'keypress', 'keyup'].forEach(function(type) {
+            c.dispatchEvent(new KeyboardEvent(type, {
+              key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
+              bubbles: true, cancelable: true
+            }));
+          });
+          return 'enter';
+        })()
+    """.trimIndent()
+
+    private val PROBE_JS = """
+        (function() {
+        $FIND_COMPOSER_FN
+          var c = relayFindComposer();
+          var ctext = '';
+          if (c) {
+            ctext = (c.tagName === 'TEXTAREA' ? (c.value || '') : (c.innerText || c.textContent || '')) || '';
+          }
+          var ASEL = '[aria-label*="Assistant message" i], [data-testid*="assistant-message" i]';
+          var USEL = '[aria-label*="Your message" i], [aria-label*="User message" i], [data-testid*="user-message" i]';
+          var amsgs = document.querySelectorAll(ASEL);
+          var last = amsgs.length ? (amsgs[amsgs.length - 1].innerText || '') : '';
+          var generating = false;
+          var scope = c;
+          for (var d = 0; d < 6 && scope; d++) { scope = scope.parentElement; }
+          var root = scope || document.body;
+          var btns = root.querySelectorAll('button, [role="button"]');
+          for (var i = 0; i < btns.length; i++) {
+            var t = (
+              (btns[i].getAttribute('aria-label') || '') + ' ' +
+              (btns[i].getAttribute('data-testid') || '')
+            ).toLowerCase();
+            if (t.indexOf('stop') !== -1 && relayVis(btns[i])) { generating = true; break; }
+          }
+          return JSON.stringify({
+            url: location.href,
+            title: document.title || '',
+            composerFound: !!c,
+            composerLen: ctext.length,
+            composerSnippet: ctext.slice(0, 60),
+            userCount: document.querySelectorAll(USEL).length,
+            assistantCount: amsgs.length,
+            generating: generating,
+            lastText: last.slice(0, 9000)
           });
         })()
     """.trimIndent()
