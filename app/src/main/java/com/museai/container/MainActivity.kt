@@ -280,6 +280,9 @@ class MainActivity : ComponentActivity() {
                         onToggleGroupRelay = { target, enabled, rounds ->
                             setGroupRelay(target, enabled, rounds)
                         },
+                        onSetQaMode = { target, enabled ->
+                            setGroupQaMode(target, enabled)
+                        },
                         onStopRelay = { stopRelay() },
                         autoRunningGroupId = autoRunningGroupId,
                         onSetAutoSettings = { target, maxTurns, delaySec ->
@@ -838,6 +841,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Mode Tanya Jawab per grup (v1.8.0): disimpan, tanpa gelembung sistem
+     *  — statusnya terlihat di panel pengaturan grup. */
+    private fun setGroupQaMode(group: LocalGroup, enabled: Boolean) {
+        RelayLog.add("ESTAFET", "mode TANYA JAWAB ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\"")
+        val updated = groups.map { item ->
+            if (item.id == group.id) item.copy(qaMode = enabled) else item
+        }
+        groups = updated
+        groupRepository.saveGroups(updated)
+    }
+
     private fun stopRelay() {
         if (relayJob?.isActive == true) {
             relayStopRequested = true
@@ -871,9 +885,10 @@ class MainActivity : ComponentActivity() {
             try {
                 appendGroupMessage(
                     group, "Sistem",
-                    "⚡ Estafet dimulai • ${group.relayRounds.coerceIn(1, 10)} putaran • ${members.size} akun"
+                    "⚡ Estafet dimulai • ${group.relayRounds.coerceIn(1, 10)} putaran • ${members.size} akun" +
+                        if (group.qaMode) " • Tanya Jawab" else ""
                 )
-                when (val outcome = runRelayLoop(group, triggerText, triggerAttachmentUri)) {
+                when (val outcome = runRelayLoop(group, triggerText, triggerAttachmentUri, qaMode = group.qaMode)) {
                     RelayOutcome.Completed -> appendGroupMessage(
                         group, "Sistem",
                         "⚡ Estafet selesai • ${group.relayRounds.coerceIn(1, 10)} putaran."
@@ -903,19 +918,24 @@ class MainActivity : ComponentActivity() {
         triggerText: String,
         triggerAttachmentUri: Uri? = null,
         onMemberTurn: ((MuseAccount) -> Unit)? = null,
-        statusTextFor: ((MuseAccount, Int, Int) -> String)? = null
+        statusTextFor: ((MuseAccount, Int, Int) -> String)? = null,
+        /** Mode Tanya Jawab (v1.8.0): satu putaran, tiap anggota menjawab
+         *  pertanyaan pemicu secara langsung. Mode Otomatis selalu false. */
+        qaMode: Boolean = false
     ): RelayOutcome {
         val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
         if (members.size < 2) return RelayOutcome.Failed("butuh minimal 2 akun anggota di grup ini.")
         relayRunningGroupId = group.id
-        val rounds = group.relayRounds.coerceIn(1, 10)
+        val rounds = if (qaMode) 1 else group.relayRounds.coerceIn(1, 10)
         val transcript = mutableListOf<Pair<String, String>>()
         transcript.add("Kamu" to triggerText)
         val seenCount = HashMap<String, Int>()
         try {
             RelayLog.add(
                 "ESTAFET",
-                "MULAI grup \"${group.name}\" • $rounds putaran • anggota: " +
+                "MULAI grup \"${group.name}\" • $rounds putaran" +
+                    (if (qaMode) " • Tanya Jawab" else "") +
+                    " • anggota: " +
                     members.joinToString(", ") { it.label } +
                     " • pemicu: \"$triggerText\""
             )
@@ -931,16 +951,20 @@ class MainActivity : ComponentActivity() {
                     val newEntries = transcript
                         .subList(fromIndex, transcript.size)
                         .filter { it.first != member.label }
-                    if (newEntries.isEmpty()) continue
+                    if (!qaMode && newEntries.isEmpty()) continue
                     relayStageAccountId = member.id
                     relayStatusText = statusTextFor?.invoke(member, round, rounds)
                         ?: "Giliran ${member.label} • putaran $round/$rounds…"
-                    val prompt = GroupRelay.buildPrompt(
-                        groupName = group.name,
-                        memberLabel = member.label,
-                        memberNames = members.map { it.label },
-                        entries = newEntries
-                    )
+                    val prompt = if (qaMode) {
+                        GroupRelay.buildQaPrompt(member.label, group.name, triggerText)
+                    } else {
+                        GroupRelay.buildPrompt(
+                            groupName = group.name,
+                            memberLabel = member.label,
+                            memberNames = members.map { it.label },
+                            entries = newEntries
+                        )
+                    }
                     val attachmentForTurn =
                         if (round == 1 && member == members.first()) triggerAttachmentUri else null
                     val result = runRelayTurn(member, prompt, attachmentForTurn)

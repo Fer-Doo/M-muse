@@ -123,6 +123,9 @@ data class LocalGroup(
     val createdAtEpochMs: Long = 0L,
     val relayEnabled: Boolean = false,
     val relayRounds: Int = 1,
+    /** Mode Tanya Jawab (v1.8.0): tiap anggota menjawab pertanyaan pemilik
+     *  grup secara langsung, satu putaran, tanpa menanggapi jawaban lain. */
+    val qaMode: Boolean = false,
     /** Mode Otomatis: batas giliran anggota per sesi otomatis. */
     val autoMaxTurns: Int = 50,
     /** Mode Otomatis: jeda (detik) antar lari estafet. */

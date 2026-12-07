@@ -46,6 +46,23 @@ object GroupRelay {
         }
     }
 
+    /**
+     * Prompt Mode Tanya Jawab (v1.8.0): tiap anggota menjawab pertanyaan
+     * pemilik grup secara langsung, dari sudut pandangnya sendiri — tanpa
+     * menanggapi jawaban anggota lain. Dipakai saat qaMode aktif: satu
+     * putaran, tiap anggota dapat pertanyaan yang sama.
+     */
+    fun buildQaPrompt(memberLabel: String, groupName: String, question: String): String {
+        return buildString {
+            append("Kamu adalah \"$memberLabel\", salah satu anggota grup \"$groupName\". ")
+            append("Jawab pertanyaan berikut secara langsung dan lengkap, dari sudut pandangmu sendiri:\n\n")
+            append(question)
+            append("\n\nTulis jawabanmu sebagai satu pesan: langsung ke jawaban, jelas dan padat ")
+            append("(maksimal sekitar 150 kata), tanpa sapaan pembuka yang berulang. ")
+            append("Jangan menanggapi jawaban anggota lain — jawab pertanyaannya saja.")
+        }
+    }
+
     /** Menjalankan JS di WebView (thread utama) dan mengembalikan string hasilnya. */
     suspend fun evalJs(webView: WebView, script: String): String? =
         withContext(Dispatchers.Main) {

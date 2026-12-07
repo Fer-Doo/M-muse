@@ -111,6 +111,7 @@ fun GroupsPage(
     relayStatusText: String,
     relayStageAccountId: String?,
     onToggleGroupRelay: (LocalGroup, Boolean, Int) -> Unit,
+    onSetQaMode: (LocalGroup, Boolean) -> Unit,
     onStopRelay: () -> Unit,
     autoRunningGroupId: String?,
     onSetAutoSettings: (LocalGroup, Int, Int) -> Unit,
@@ -148,6 +149,7 @@ fun GroupsPage(
             relayStatusText = relayStatusText,
             relayStageAccount = accounts.firstOrNull { it.id == relayStageAccountId },
             onToggleRelay = { enabled, rounds -> onToggleGroupRelay(openGroup, enabled, rounds) },
+            onSetQaMode = { enabled -> onSetQaMode(openGroup, enabled) },
             onStopRelay = onStopRelay,
             autoRunning = autoRunningGroupId == openGroup.id,
             onSetAutoSettings = { maxTurns, delaySec ->
@@ -524,6 +526,7 @@ private fun GroupChatView(
     relayStatusText: String,
     relayStageAccount: MuseAccount?,
     onToggleRelay: (Boolean, Int) -> Unit,
+    onSetQaMode: (Boolean) -> Unit,
     onStopRelay: () -> Unit,
     autoRunning: Boolean,
     onSetAutoSettings: (Int, Int) -> Unit,
@@ -682,6 +685,14 @@ private fun GroupChatView(
                     }
                 }
                 if (group.relayEnabled) {
+                    if (group.qaMode) {
+                        // Tanya Jawab selalu satu putaran: tiap anggota jawab sekali.
+                        Text(
+                            text = "Putaran: 1 — Tanya Jawab selalu satu putaran (tiap anggota jawab sekali)",
+                            fontSize = 11.sp,
+                            color = MuseColors.TextSecondary
+                        )
+                    } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -717,8 +728,31 @@ private fun GroupChatView(
                             }
                         }
                     }
+                    }
                 }
                 if (group.relayEnabled) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "❓ Mode Tanya Jawab",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = MuseColors.TextPrimary
+                            )
+                            Text(
+                                text = "Tiap anggota jawab pertanyaanmu langsung, bukan nimbrungin jawaban lain",
+                                fontSize = 11.sp,
+                                color = MuseColors.TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = group.qaMode,
+                            onCheckedChange = { enabled ->
+                                if (!relayRunning) onSetQaMode(enabled)
+                            }
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "🤖 Mode Otomatis",
@@ -1094,6 +1128,8 @@ private fun GroupChatView(
                 Text(
                     "Pesan yang kamu kirim diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, " +
                         "dan balasan mereka muncul di sini. Tetap di halaman grup ini selama estafet berjalan.\n\n" +
+                        "❓ Mode Tanya Jawab: tiap anggota menjawab pertanyaanmu langsung (satu putaran, tiap anggota jawab sekali), " +
+                        "tanpa menanggapi jawaban anggota lain.\n\n" +
                         "🤖 Mode Otomatis: akun anggota terus saling membalas sendiri di latar belakang (riset) " +
                         "sampai batas giliran tercapai. Transkrip tersimpan otomatis di log.txt."
                 )
