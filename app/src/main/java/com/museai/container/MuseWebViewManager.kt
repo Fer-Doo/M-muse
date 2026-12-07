@@ -505,7 +505,10 @@ class MuseWebViewManager {
     }
 
     companion object {
-        private const val MAX_WARM_WEBVIEWS = 3
+        // v1.6.9: batas WebView hangat 3 -> 10 (Yagi: semua akun hangat saat
+        // aplikasi dibuka). Tiap WebView makan RAM sendiri — kalau HP terasa
+        // berat, turunkan lagi angka ini; eviction LRU tetap melindungi.
+        private const val MAX_WARM_WEBVIEWS = 10
         private val USAGE_OBSERVER_JS = """
             (function() {
               if (!location.hostname || location.hostname.indexOf('muse.ai') === -1) return;

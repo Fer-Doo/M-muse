@@ -1103,22 +1103,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Pemanasan sesi anggota grup saat aplikasi dibuka (v1.6.7).
+    /** Pemanasan sesi saat aplikasi dibuka (v1.6.7, v1.6.9).
      *  Estafet memakai WebView yang sama dengan tab Akun (obtainRelayWebView
-     *  mengambil dari cache hangat dulu), jadi kalau sesi anggota sudah
-     *  dimuat sejak aplikasi dibuka, giliran pertama tidak perlu menunggu
-     *  WebView dibuat + halaman muse.ai dimuat dari nol.
+     *  mengambil dari cache hangat dulu), jadi kalau sesi sudah dimuat sejak
+     *  aplikasi dibuka, giliran pertama tidak perlu menunggu WebView dibuat
+     *  + halaman muse.ai dimuat dari nol.
      *  Berjalan di latar, satu akun per satu, hanya untuk akun yang punya
-     *  cookie (sudah login). Batasnya RAM: maksimal 3 WebView hangat
-     *  (MAX_WARM_WEBVIEWS) — anggota di luar itu tetap dingin dan
-     *  dipanaskan saat gilirannya tiba, seperti sebelumnya. */
+     *  cookie (sudah login). Urutan: anggota grup dulu, lalu akun lain yang
+     *  login — sampai batas 10 WebView hangat (MAX_WARM_WEBVIEWS). */
     private fun warmGroupSessions() {
         lifecycleScope.launch {
             val memberIds = groups.flatMap { it.memberIds }.distinct()
-            val warmable = memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
+            val orderedIds = (memberIds + accounts.map { it.id }).distinct()
+            val warmable = orderedIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
                 .filter { webViewManager.peekWebView(it.id) == null }
+                .take(10)
             if (warmable.isEmpty()) return@launch
-            RelayLog.add("ESTAFET", "pemanasan sesi saat aplikasi dibuka: ${warmable.size} akun anggota")
+            RelayLog.add("ESTAFET", "pemanasan sesi saat aplikasi dibuka: ${warmable.size} akun")
             val withCookies = webViewManager.accountsWithCookies(warmable.map { it.id })
             for (account in warmable) {
                 if (account.id !in withCookies) {
