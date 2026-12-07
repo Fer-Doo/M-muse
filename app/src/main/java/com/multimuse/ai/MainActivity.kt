@@ -216,6 +216,18 @@ class MainActivity : ComponentActivity() {
         RelayLog.init(this)
         groups = groupRepository.loadGroups()
         groupMessages = groupRepository.loadMessages()
+        // v1.9.36: hapus gelembung info "Grup dibuat/diubah" yang
+        // sudah tersimpan (Yagi: "Ini APUS") — gelembung sistem lain
+        // (Rotasi dimulai/selesai, Mode Otomatis) tetap dipertahankan.
+        val purgedMessages = groupMessages.filterNot {
+            it.senderId == "system" &&
+                (it.text.startsWith("Grup dibuat") || it.text.startsWith("Grup diubah"))
+        }
+        if (purgedMessages.size != groupMessages.size) {
+            groupMessages = purgedMessages
+            groupRepository.saveMessages(purgedMessages)
+            groups.forEach { saveTranscriptFile(it) }
+        }
         telemetryCollector = TelemetryCollector(this)
         accounts = accountRepository.loadAccounts()
         dailyActivity = accountRepository.loadRecentDailyActivity()
@@ -520,14 +532,9 @@ class MainActivity : ComponentActivity() {
         )
         groups = groups + group
         groupRepository.saveGroups(groups)
-        val memberNames = accounts.filter { it.id in memberIds }
-            .joinToString(", ") { it.label }
-        appendGroupMessage(
-            group, "Sistem",
-            "Grup dibuat • Anggota: $memberNames\n\nRotasi antar-akun: pesan yang kamu kirim " +
-                "diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, dan balasan mereka muncul di sini. " +
-                "Tetap di halaman grup ini selama rotasi berjalan."
-        )
+        // v1.9.36: gelembung info "Grup dibuat • Anggota: ..." +
+        // penjelasan rotasi dihapus (Yagi: "Ini APUS") — tidak lagi
+        // dibuat saat grup baru dibuat.
     }
 
     private fun toggleGroupPin(group: LocalGroup) {
@@ -544,12 +551,8 @@ class MainActivity : ComponentActivity() {
             if (it.id == group.id) it.copy(name = trimmed, memberIds = memberIds) else it
         }
         groupRepository.saveGroups(groups)
-        val memberNames = accounts.filter { it.id in memberIds }
-            .joinToString(", ") { it.label }
-        appendGroupMessage(
-            group, "Sistem",
-            "Grup diubah • Nama: $trimmed • Anggota: $memberNames"
-        )
+        // v1.9.36: gelembung info "Grup diubah • Nama: ... • Anggota: ..."
+        // dihapus (Yagi: "Ini APUS") — tidak lagi dibuat saat grup diedit.
     }
 
     private fun deleteGroup(group: LocalGroup) {
