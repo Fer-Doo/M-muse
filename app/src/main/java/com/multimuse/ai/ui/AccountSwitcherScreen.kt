@@ -832,7 +832,9 @@ internal fun MonitorHeaderBlock(
                             // v1.9.47: pil Online latar kuning, teks warna
                             // background utama (CanvasBg navy gelap).
                             telemetry.museOnline == true -> Triple(MuseColors.Yellow, MuseColors.CanvasBg, "Online")
-                            telemetry.museOnline == false -> Triple(MuseColors.PinkSoft, MuseColors.PinkDeep, "Offline")
+                            // v1.9.49: pil Offline jadi toska (latar Teal,
+                            // teks OnTeal gelap).
+                            telemetry.museOnline == false -> Triple(MuseColors.Teal, MuseColors.OnTeal, "Offline")
                             else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
                         }
                         Surface(
