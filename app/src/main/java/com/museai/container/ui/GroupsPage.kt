@@ -1012,13 +1012,12 @@ private fun GroupChatView(
         ) {
             Box {
                 IconButton(
-                    onClick = { showAttachMenu = true },
-                    enabled = !relayRunning
+                    onClick = { showAttachMenu = true }
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "Lampirkan",
-                        tint = if (relayRunning) MuseColors.TextMuted else MuseColors.Teal,
+                        tint = MuseColors.Teal,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -1048,24 +1047,23 @@ private fun GroupChatView(
                 value = draft,
                 onValueChange = { draft = it },
                 placeholder = {
-                    Text(if (relayRunning) "Estafet berjalan…" else "Tulis pesan grup...")
+                    Text("Tulis pesan grup...")
                 },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(24.dp),
-                maxLines = 4,
-                enabled = !relayRunning
+                maxLines = 4
             )
             Surface(
                 onClick = {
                     val text = draft.trim()
-                    if (!relayRunning && (text.isNotEmpty() || pendingAttachment != null)) {
+                    if (text.isNotEmpty() || pendingAttachment != null) {
                         onSend(text, pendingAttachment, replyTarget)
                         draft = ""
                         replyTarget = null
                     }
                 },
                 shape = CircleShape,
-                color = if (relayRunning || (draft.isBlank() && pendingAttachment == null)) {
+                color = if (draft.isBlank() && pendingAttachment == null) {
                     MuseColors.TextMuted
                 } else {
                     MuseColors.Teal
