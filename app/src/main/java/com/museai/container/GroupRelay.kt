@@ -150,6 +150,52 @@ object GroupRelay {
     suspend fun clickAttachMenu(webView: WebView): String =
         evalJs(webView, ATTACH_MENU_JS) ?: "no-menu"
 
+    /** Menyuntikkan berkas langsung ke input file composer (tanpa pemilih file):
+     *  File dibangun dari base64, dimasukkan via DataTransfer, lalu event
+     *  'change' dipicu agar klien chat mengunggahnya seperti biasa.
+     *  Hasil: "injected" / "no-input" / "error: ...". */
+    suspend fun attachFileData(webView: WebView, base64: String, fileName: String, mimeType: String): String {
+        val js = ATTACH_DATA_JS
+            .replace("__B64__", base64)
+            .replace("__NAME__", fileName.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " "))
+            .replace("__MIME__", mimeType.replace("'", "\\'"))
+        return evalJs(webView, js) ?: "error: no-result"
+    }
+
+    private val ATTACH_DATA_JS = """
+        (function() {
+        $FIND_COMPOSER_FN
+          var comp = relayFindComposer();
+          var inp = null;
+          if (comp) {
+            var node = comp;
+            for (var d = 0; d < 6 && node; d++) {
+              if (node.querySelector) {
+                inp = node.querySelector('input[type="file"]:not([disabled])');
+                if (inp) break;
+              }
+              node = node.parentElement;
+            }
+          }
+          if (!inp) {
+            var inputs = document.querySelectorAll('input[type="file"]:not([disabled])');
+            if (inputs.length) inp = inputs[inputs.length - 1];
+          }
+          if (!inp) return 'no-input';
+          try {
+            var bin = atob('__B64__');
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            var file = new File([bytes], '__NAME__', { type: '__MIME__' });
+            var dt = new DataTransfer();
+            dt.items.add(file);
+            inp.files = dt.files;
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            return 'injected';
+          } catch (e) { return 'error: ' + (e && e.message ? e.message : e); }
+        })()
+    """.trimIndent()
+
     private val ATTACH_INPUT_JS = """
         (function() {
           var inputs = document.querySelectorAll('input[type="file"]');

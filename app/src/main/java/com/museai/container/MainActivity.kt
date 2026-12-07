@@ -857,6 +857,45 @@ class MainActivity : ComponentActivity() {
             "generating=${p.generating} teksBalasan=${p.lastAssistantText.length}char"
     }
 
+    /** Nama tampilan sebuah URI lampiran (kolom OpenableColumns, atau nama file). */
+    private fun attachmentDisplayName(uri: Uri): String? {
+        if (uri.scheme == "content") {
+            runCatching {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            cursor.getString(0)?.takeIf { it.isNotBlank() }?.let { return it }
+                        }
+                    }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+    }
+
+    /** Membaca isi URI lampiran, maksimal [maxBytes]; null bila gagal / terlalu besar. */
+    private fun readAttachmentBytes(uri: Uri, maxBytes: Int): ByteArray? {
+        return runCatching {
+            val stream = if (uri.scheme == "file") {
+                java.io.FileInputStream(java.io.File(uri.path ?: return null))
+            } else {
+                contentResolver.openInputStream(uri) ?: return null
+            }
+            stream.use {
+                val buf = ByteArray(32 * 1024)
+                val out = java.io.ByteArrayOutputStream()
+                var total = 0
+                while (true) {
+                    val n = it.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) return null
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+        }.getOrNull()
+    }
+
     private suspend fun runRelayTurn(
         account: MuseAccount,
         prompt: String,
@@ -922,23 +961,59 @@ class MainActivity : ComponentActivity() {
             relayPendingAttachmentUri = attachmentUri
             relayAttachmentDelivered = false
             relayStatusText = "Melampirkan file ke ${account.label}…"
-            // Urutan percobaan (pelajaran dari log 2026-12-07 07:15: tombol
-            // "Lampirkan file" bisa diklik tapi tidak membuka pemilih file):
-            // 1) input file tersembunyi, 2) tombol lampiran, 3) butir menunya.
-            val attachSteps = listOf(
-                "input" to suspend { GroupRelay.clickAttachInput(webView) },
-                "tombol" to suspend { GroupRelay.clickAttach(webView) },
-                "menu" to suspend { GroupRelay.clickAttachMenu(webView) }
-            )
-            for ((stepName, step) in attachSteps) {
-                if (relayAttachmentDelivered) break
-                val result = step()
-                RelayLog.add(tag, "lampirkan ke ${account.label} [$stepName]: $result")
-                if (result.startsWith("clicked")) {
-                    val attachStart = System.currentTimeMillis()
-                    while (System.currentTimeMillis() - attachStart < 2_500L) {
-                        if (relayAttachmentDelivered) break
-                        delay(500L)
+            // Langkah 0 (v1.5.8): injeksi data. Pemilih file WebView TIDAK PERNAH
+            // terbuka dari klik JS (log 07:30 & 07:33: input & tombol terklik,
+            // chooser tetap diam — klik tanpa gestur pengguna tidak memicu
+            // chooser di WebView ini), jadi berkas disuntikkan langsung ke
+            // input file composer lewat DataTransfer + event 'change', memakai
+            // jalur unggah halaman itu sendiri. Batas 8 MB (base64 via JS).
+            val attachName = attachmentDisplayName(attachmentUri)
+            val attachMime = contentResolver.getType(attachmentUri) ?: "application/octet-stream"
+            val attachBytes = withContext(Dispatchers.IO) {
+                readAttachmentBytes(attachmentUri, 8 * 1024 * 1024)
+            }
+            if (attachBytes != null && attachName != null) {
+                val b64 = android.util.Base64.encodeToString(attachBytes, android.util.Base64.NO_WRAP)
+                val dataResult = GroupRelay.attachFileData(webView, b64, attachName, attachMime)
+                RelayLog.add(tag, "lampirkan ke ${account.label} [data]: $dataResult")
+                if (dataResult == "injected") {
+                    // Unggahan butuh waktu: tunggu nama file muncul sebagai
+                    // chip lampiran di composer (maks 10 detik).
+                    val probeStart = System.currentTimeMillis()
+                    while (System.currentTimeMillis() - probeStart < 10_000L) {
+                        if (GroupRelay.pageText(webView).contains(attachName)) {
+                            relayAttachmentDelivered = true
+                            break
+                        }
+                        delay(1_000L)
+                    }
+                    RelayLog.add(
+                        tag,
+                        if (relayAttachmentDelivered) "chip lampiran '$attachName' terlihat di composer ${account.label}"
+                        else "chip lampiran '$attachName' tidak muncul di composer ${account.label} setelah injeksi"
+                    )
+                }
+            } else {
+                RelayLog.add(tag, "lampiran ${account.label}: lewati injeksi data (nama/file tidak terbaca atau >8 MB)")
+            }
+            if (!relayAttachmentDelivered) {
+                // Cadangan: pemilih file (input, tombol, menu) — sejauh ini
+                // tidak pernah membuka chooser, tapi tetap dicoba.
+                val attachSteps = listOf(
+                    "input" to suspend { GroupRelay.clickAttachInput(webView) },
+                    "tombol" to suspend { GroupRelay.clickAttach(webView) },
+                    "menu" to suspend { GroupRelay.clickAttachMenu(webView) }
+                )
+                for ((stepName, step) in attachSteps) {
+                    if (relayAttachmentDelivered) break
+                    val result = step()
+                    RelayLog.add(tag, "lampirkan ke ${account.label} [$stepName]: $result")
+                    if (result.startsWith("clicked")) {
+                        val attachStart = System.currentTimeMillis()
+                        while (System.currentTimeMillis() - attachStart < 2_500L) {
+                            if (relayAttachmentDelivered) break
+                            delay(500L)
+                        }
                     }
                 }
             }
