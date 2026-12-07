@@ -240,7 +240,7 @@ private fun GroupListView(
         item(key = "groups_header", contentType = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "MUSE MULTI • GRUP LOKAL",
+                    text = "GRUP",
                     style = MaterialTheme.typography.labelMedium,
                     color = MuseColors.TextMuted,
                     fontWeight = FontWeight.Bold
@@ -288,18 +288,6 @@ private fun GroupListView(
                             )
                         }
                     }
-                }
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MuseColors.LavenderBg,
-                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                ) {
-                    Text(
-                        text = "Pesan grup tersimpan lokal di HP kamu. Buka grup lalu aktifkan ⚡ Estafet antar-akun supaya akun-akun anggotanya benar-benar saling membalas lewat sesi muse.ai mereka.",
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MuseColors.TextSecondary
-                    )
                 }
             }
         }

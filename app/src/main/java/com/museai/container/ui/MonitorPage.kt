@@ -79,7 +79,7 @@ fun MonitorPage(
     ) {
         item(key = "monitor_header", contentType = "header") {
             MonitorHeaderBlock(
-                eyebrow = "MUSE MULTI • TELEMETRY",
+                eyebrow = "TELEMETRY",
                 title = "System Monitor",
                 telemetry = telemetry,
                 onRefresh = onRefreshTelemetry

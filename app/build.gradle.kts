@@ -21,8 +21,8 @@ android {
         applicationId = "com.museai.container"
         minSdk = 26
         targetSdk = 34
-        versionCode = 54
-        versionName = "1.9.15"
+        versionCode = 55
+        versionName = "1.9.16"
     }
 
     signingConfigs {
