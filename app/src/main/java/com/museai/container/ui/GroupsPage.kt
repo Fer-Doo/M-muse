@@ -623,14 +623,15 @@ private fun GroupChatView(
                         tint = MuseColors.TextPrimary
                     )
                 }
-                // v1.9.9: indikator status estafet di sudut gir setelan — tosca
-                // bila estafet / mode otomatis sedang jalan, abu-abu bila mati.
-                // Titiknya bisa diketuk untuk membangunkan semua anggota grup
-                // (ketuk composer tiap sesi supaya akun aktif).
+                // v1.9.10: indikator status estafet di SISI gear setelan (bukan
+                // di pojok) — tosca bila estafet / mode otomatis sedang jalan,
+                // abu-abu bila mati. Titiknya bisa diketuk untuk membangunkan
+                // semua anggota grup (ketuk composer tiap sesi supaya akun
+                // aktif). Posisi: tengah-kanan gir, menempel ke giginya.
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = (-6).dp, y = 6.dp)
+                        .align(Alignment.CenterEnd)
+                        .offset(x = (-8).dp)
                         .size(24.dp)
                         .clickable { onWakeAll() },
                     contentAlignment = Alignment.Center
