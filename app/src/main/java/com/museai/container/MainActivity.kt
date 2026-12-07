@@ -761,15 +761,9 @@ class MainActivity : ComponentActivity() {
         groupRepository.saveGroups(updated)
         val fresh = updated.firstOrNull { it.id == group.id } ?: return
         if (enabled) {
-            appendGroupMessage(
-                fresh,
-                "Sistem",
-                "⚡ Mode estafet aktif • ${fresh.relayRounds} putaran. Pesan yang kamu kirim " +
-                    "akan diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, dan " +
-                    "balasan mereka muncul di sini. Tetap di halaman grup ini selama estafet berjalan."
-            )
+            appendGroupMessage(fresh, "Sistem", "⚡ Estafet aktif • ${fresh.relayRounds} putaran.")
         } else {
-            appendGroupMessage(fresh, "Sistem", "Mode estafet dimatikan. Grup kembali lokal.")
+            appendGroupMessage(fresh, "Sistem", "⚡ Estafet dimatikan.")
         }
     }
 
