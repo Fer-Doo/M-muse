@@ -608,45 +608,44 @@ private fun GroupChatView(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "${members.size} anggota • " +
-                        (if (group.relayEnabled) "⚡ mode estafet" else "grup lokal"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextMuted
-                )
-            }
-            Box {
-                IconButton(onClick = { relayPanelExpanded = !relayPanelExpanded }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = "Pengaturan estafet",
-                        tint = MuseColors.TextPrimary
-                    )
-                }
-                // v1.9.10: indikator status estafet di SISI gear setelan (bukan
-                // di pojok) — tosca bila estafet / mode otomatis sedang jalan,
-                // abu-abu bila mati. Titiknya bisa diketuk untuk membangunkan
-                // semua anggota grup (ketuk composer tiap sesi supaya akun
-                // aktif). Posisi: tengah-kanan gir, menempel ke giginya.
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .offset(x = (-8).dp)
-                        .size(24.dp)
-                        .clickable { onWakeAll() },
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Text(
+                        text = "${members.size} anggota • " +
+                            (if (group.relayEnabled) "⚡ mode estafet" else "grup lokal"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextMuted
+                    )
+                    // v1.9.11: indikator status estafet di samping tulisan mode —
+                    // tosca bila estafet / mode otomatis sedang jalan, abu-abu
+                    // bila mati. Ketuk untuk membangunkan semua anggota grup.
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (relayRunning || autoRunning) MuseColors.Teal
-                                else MuseColors.TextMuted
-                            )
-                            .border(1.5.dp, MuseColors.CanvasBg, CircleShape)
-                    )
+                            .size(24.dp)
+                            .clickable { onWakeAll() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (relayRunning || autoRunning) MuseColors.Teal
+                                    else MuseColors.TextMuted
+                                )
+                                .border(1.5.dp, MuseColors.CanvasBg, CircleShape)
+                        )
+                    }
                 }
+            }
+            IconButton(onClick = { relayPanelExpanded = !relayPanelExpanded }) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = "Pengaturan estafet",
+                    tint = MuseColors.TextPrimary
+                )
             }
         }
 
