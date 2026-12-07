@@ -244,7 +244,7 @@ fun AccountSwitcherScreen(
                             onClick = onAddAccountClick,
                             shape = CircleShape,
                             color = MuseColors.Yellow,
-                            border = BorderStroke(2.dp, MuseColors.Ink),
+                            border = BorderStroke(2.dp, MuseColors.OnYellow),
                             shadowElevation = 4.dp
                         ) {
                             Row(
@@ -257,13 +257,13 @@ fun AccountSwitcherScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "Tambah Akun",
-                                    tint = MuseColors.Ink,
+                                    tint = MuseColors.OnYellow,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = "Tambah",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = MuseColors.Ink,
+                                    color = MuseColors.OnYellow,
                                     maxLines = 1
                                 )
                             }
@@ -700,7 +700,7 @@ internal fun MonitorHeaderBlock(
                         onClick = onRefresh,
                         shape = CircleShape,
                         color = MuseColors.Yellow,
-                        border = BorderStroke(2.dp, MuseColors.Ink)
+                        border = BorderStroke(2.dp, MuseColors.OnYellow)
                     ) {
                         Box(
                             modifier = Modifier.size(40.dp),
@@ -709,7 +709,7 @@ internal fun MonitorHeaderBlock(
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Segarkan telemetri",
-                                tint = MuseColors.Ink,
+                                tint = MuseColors.OnYellow,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -730,7 +730,7 @@ private fun DarkPillFilterDock(
 ) {
     Surface(
         shape = CircleShape,
-        color = MuseColors.Ink,
+        color = MuseColors.Teal,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -765,7 +765,7 @@ private fun DarkPillFilterDock(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
-                            color = if (selected) MuseColors.Ink else MuseColors.TextSecondary,
+                            color = if (selected) MuseColors.Ink else MuseColors.OnTeal,
                             maxLines = 1
                         )
                         Surface(
@@ -775,7 +775,7 @@ private fun DarkPillFilterDock(
                             Text(
                                 text = "$count",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = if (selected) MuseColors.OnYellow else MuseColors.TextSecondary,
+                                color = if (selected) MuseColors.OnYellow else MuseColors.OnTeal,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
