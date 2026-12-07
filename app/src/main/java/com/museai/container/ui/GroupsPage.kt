@@ -3,7 +3,14 @@ package com.museai.container.ui
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebView
+import android.widget.Toast
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -12,6 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +48,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -995,6 +1004,51 @@ private fun PendingAttachmentChip(
     }
 }
 
+/**
+ * Menyalin lampiran grup ke folder Unduhan publik (di thread latar) agar
+ * pemilik bisa membuka/melihatnya dari aplikasi lain. Nama dibuat unik bila
+ * sudah ada file dengan nama yang sama.
+ */
+private fun downloadAttachment(context: Context, uriString: String, fileName: String?) {
+    Thread {
+        val main = Handler(Looper.getMainLooper())
+        try {
+            val uri = Uri.parse(uriString)
+            val base = (fileName?.takeIf { it.isNotBlank() } ?: "lampiran")
+                .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!downloads.exists()) downloads.mkdirs()
+            var target = File(downloads, base)
+            var n = 1
+            while (target.exists()) {
+                val stem = base.substringBeforeLast('.', base)
+                val ext = base.substringAfterLast('.', "")
+                target = File(
+                    downloads,
+                    if (ext.isEmpty() || ext == base) "$stem ($n)" else "$stem ($n).$ext"
+                )
+                n++
+            }
+            val input = if (uri.scheme == "file") {
+                FileInputStream(File(uri.path ?: throw IllegalStateException("path kosong")))
+            } else {
+                context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("tidak bisa membaca file")
+            }
+            input.use { src ->
+                FileOutputStream(target).use { dst -> src.copyTo(dst) }
+            }
+            main.post {
+                Toast.makeText(context, "Tersimpan di Unduhan: ${target.name}", Toast.LENGTH_LONG).show()
+            }
+        } catch (e: Exception) {
+            main.post {
+                Toast.makeText(context, "Gagal mengunduh: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }.start()
+}
+
 @Composable
 private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String) -> Unit) {
     val uriString = message.attachmentUri ?: return
@@ -1006,19 +1060,36 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
         if (isImage) {
             val bitmap = attachmentBitmap(context, uriString)
             if (bitmap != null) {
-                Surface(
-                    onClick = { onOpenAttachment(uriString) },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                ) {
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = message.attachmentName,
+                Box {
+                    Surface(
+                        onClick = { onOpenAttachment(uriString) },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = message.attachmentName,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 240.dp),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                    IconButton(
+                        onClick = { downloadAttachment(context, uriString, message.attachmentName) },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 240.dp),
-                        contentScale = ContentScale.Crop
-                    )
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .size(36.dp)
+                            .background(MuseColors.SurfaceWhite, CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = "Unduh",
+                            tint = MuseColors.Teal,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1055,6 +1126,17 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
                             color = MuseColors.TextSecondary
                         )
                     }
+                }
+                IconButton(
+                    onClick = { downloadAttachment(context, uriString, message.attachmentName) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = "Unduh",
+                        tint = MuseColors.Teal,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
