@@ -31,8 +31,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -341,7 +343,8 @@ private fun AccountsPage(
         }
     }
 
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
@@ -351,9 +354,10 @@ private fun AccountsPage(
             top = 12.dp,
             bottom = 112.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "accounts_header", contentType = "header") {
+        item(key = "accounts_header", span = { GridItemSpan(2) }, contentType = "header") {
             MonitorHeaderBlock(
                 eyebrow = "MUSE MULTI • CONSOLE",
                 title = "Muse Multi",
@@ -363,7 +367,7 @@ private fun AccountsPage(
             )
         }
 
-        item(key = "filter_section", contentType = "filter_section") {
+        item(key = "filter_section", span = { GridItemSpan(2) }, contentType = "filter_section") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -400,7 +404,7 @@ private fun AccountsPage(
         }
 
         if (filteredAccounts.isEmpty()) {
-            item(key = "empty_state", contentType = "empty_state") {
+            item(key = "empty_state", span = { GridItemSpan(2) }, contentType = "empty_state") {
                 EmptyAccountsCard(
                     isFiltered = selectedFilter != AccountFilter.ALL,
                     onAddClick = onAddAccountClick
@@ -1007,9 +1011,9 @@ private fun AccountProfileCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
                                 text = "${account.openCount}x dibuka",
@@ -1058,7 +1062,7 @@ private fun AccountProfileCard(
                         Row(
                             modifier = Modifier
                                 .height(36.dp)
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
