@@ -142,11 +142,6 @@ class MainActivity : ComponentActivity() {
     private var relayStatusText by mutableStateOf("")
     private var relayStageAccountId by mutableStateOf<String?>(null)
 
-    /** Kapan sesi akun ini terakhir terbukti siap (kolom chat terlihat).
-     *  Dipakai untuk memangkas jeda penyelesaian 4 detik pada giliran
-     *  berikutnya bila sesi sudah hangat cukup lama. */
-    private val warmedAtMs = mutableMapOf<String, Long>()
-
     // --- Mode Otomatis (akun anggota terus saling membalas sendiri, riset) ---
     private var autoJob: Job? = null
     private var autoRunningGroupId by mutableStateOf<String?>(null)
@@ -1144,7 +1139,6 @@ class MainActivity : ComponentActivity() {
                     delay(1_000L)
                 }
                 if (ready) {
-                    warmedAtMs[account.id] = System.currentTimeMillis()
                     RelayLog.add("ESTAFET", "sesi ${account.label} hangat")
                 } else {
                     RelayLog.add("ESTAFET", "sesi ${account.label} belum siap setelah 30 detik")
@@ -1225,10 +1219,6 @@ class MainActivity : ComponentActivity() {
         attachmentUri: Uri? = null
     ): RelayTurnResult {
         val tag = "ESTAFET"
-        // Sesi hangat = sudah terbukti siap >10 detik lalu (dipanaskan saat
-        // aplikasi dibuka, atau giliran sebelumnya). Sesi hangat tidak butuh
-        // jeda penyelesaian 4 detik — klien chat-nya sudah selesai init.
-        val wasWarm = System.currentTimeMillis() - (warmedAtMs[account.id] ?: 0L) > 10_000L
         val webView = obtainRelayWebView(account)
         webViewManager.resumeActiveWebView(account.id)
         RelayLog.add(tag, "--- giliran ${account.label} ---")
@@ -1273,16 +1263,13 @@ class MainActivity : ComponentActivity() {
         val baseAssistant = baseline?.assistantCount ?: 0
         val baseUser = baseline?.userCount ?: 0
 
-        // Jeda penyelesaian: kolom chat bisa tampil sebelum klien chat halaman
-        // selesai inisialisasi — kirim terlalu dini membuat pesan hilang diam-diam.
-        if (wasWarm) {
-            RelayLog.add(tag, "sesi ${account.label} sudah hangat — jeda penyelesaian dipangkas ke 1 detik")
-            delay(1_000L)
-        } else {
-            RelayLog.add(tag, "menunggu klien chat siap penuh (4 detik)…")
-            delay(4_000L)
-        }
-        warmedAtMs[account.id] = System.currentTimeMillis()
+        // Jeda penyelesaian 1 detik (v1.6.8): kolom chat bisa tampil sebelum
+        // klien chat halaman selesai inisialisasi — kirim terlalu dini membuat
+        // pesan hilang diam-diam, tapi verifikasi kirim yang ketat (prompt
+        // harus tampak di halaman, sampai 3 percobaan + kirim ulang) yang
+        // menjadi pengamannya sekarang, bukan jeda panjang ini.
+        RelayLog.add(tag, "jeda penyelesaian 1 detik…")
+        delay(1_000L)
 
         RelayLog.add(tag, "sensus DOM ${account.label}: " + GroupRelay.domCensus(webView).take(900))
 
