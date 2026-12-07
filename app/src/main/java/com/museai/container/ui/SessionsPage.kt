@@ -2,6 +2,8 @@ package com.museai.container.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,10 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.museai.container.R
 
 @Composable
 fun SessionsPage(
@@ -211,10 +216,11 @@ fun SessionsPage(
                                 .background(account.accentColor.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = account.initials,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = account.accentColor
+                            Image(
+                                painter = painterResource(R.drawable.ic_muse_logo),
+                                contentDescription = account.label,
+                                modifier = Modifier.fillMaxSize().padding(4.dp),
+                                contentScale = ContentScale.Fit
                             )
                         }
 
