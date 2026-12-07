@@ -19,6 +19,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,10 +83,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.museai.container.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -619,14 +622,14 @@ private fun GroupChatView(
                             modifier = Modifier
                                 .size(20.dp)
                                 .clip(CircleShape)
-                                .background(member.accentColor),
+                                .border(1.5.dp, member.accentColor, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = member.initials,
-                                color = Color.White,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
+                            Image(
+                                painter = painterResource(R.drawable.ic_muse_logo),
+                                contentDescription = member.label,
+                                modifier = Modifier.fillMaxSize().padding(1.dp),
+                                contentScale = ContentScale.Fit
                             )
                         }
                         Text(
@@ -1158,14 +1161,14 @@ private fun TypingIndicator(member: MuseAccount) {
             modifier = Modifier
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(member.accentColor),
+                .border(2.dp, member.accentColor, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = member.initials,
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
+            Image(
+                painter = painterResource(R.drawable.ic_muse_logo),
+                contentDescription = member.label,
+                modifier = Modifier.fillMaxSize().padding(2.dp),
+                contentScale = ContentScale.Fit
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -1531,14 +1534,14 @@ private fun MessageBubble(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(member?.accentColor ?: MuseColors.Teal),
+                    .border(2.dp, member?.accentColor ?: MuseColors.Teal, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = member?.initials ?: "?",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                Image(
+                    painter = painterResource(R.drawable.ic_muse_logo),
+                    contentDescription = message.senderLabel,
+                    modifier = Modifier.fillMaxSize().padding(2.dp),
+                    contentScale = ContentScale.Fit
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -1722,7 +1725,8 @@ private fun CreateGroupDialog(
                                         modifier = Modifier
                                             .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(account.accentColor),
+                                            .background(if (checked) account.accentColor else Color.Transparent)
+                                            .border(2.dp, account.accentColor, CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (checked) {
@@ -1733,11 +1737,11 @@ private fun CreateGroupDialog(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         } else {
-                                            Text(
-                                                text = account.initials,
-                                                color = Color.White,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
+                                            Image(
+                                                painter = painterResource(R.drawable.ic_muse_logo),
+                                                contentDescription = account.label,
+                                                modifier = Modifier.fillMaxSize().padding(2.dp),
+                                                contentScale = ContentScale.Fit
                                             )
                                         }
                                     }
