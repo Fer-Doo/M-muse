@@ -998,15 +998,21 @@ private fun GroupChatView(
                         Surface(
                             onClick = { ThemeState.select(context, theme) },
                             shape = RoundedCornerShape(50),
-                            color = if (selected) MuseColors.Teal else MuseColors.SurfaceWhite,
-                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                            // v1.9.53: tiap pil tema menampilkan warnanya
+                            // sendiri (Tosca tosca, Ungu ungu, Biru biru);
+                            // yang dipilih ditandai border terang tebal.
+                            color = theme.accent,
+                            border = BorderStroke(
+                                if (selected) 2.dp else 1.dp,
+                                if (selected) MuseColors.Ink else MuseColors.BorderSubtle
+                            )
                         ) {
                             Text(
                                 text = theme.label,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) MuseColors.OnTeal else MuseColors.TextPrimary
+                                color = theme.onAccent
                             )
                         }
                     }

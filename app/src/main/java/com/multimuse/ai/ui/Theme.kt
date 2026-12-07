@@ -34,7 +34,12 @@ import com.multimuse.ai.R
 enum class MuseTheme(val label: String) {
     TOSCA("Tosca"),
     UNGU("Ungu"),
-    BIRU("Biru")
+    BIRU("Biru");
+
+    // v1.9.53: warna aksen tema ini — untuk pil tema di pengaturan,
+    // supaya tiap pil menampilkan warnanya sendiri.
+    val accent: Color get() = ThemePalettes[this]?.teal ?: Color(0xFF10E0C0)
+    val onAccent: Color get() = ThemePalettes[this]?.onTeal ?: Color(0xFF052723)
 }
 
 // Warna yang ikut tema: latar + permukaan + keluarga aksen. Kuning,
