@@ -625,19 +625,11 @@ internal fun MonitorHeaderBlock(
                         .clip(CircleShape)
                         .background(MuseColors.Yellow)
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-74).dp, y = 56.dp)
-                        .size(104.dp)
-                        .clip(CircleShape)
-                        .background(MuseColors.Pink)
-                )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
