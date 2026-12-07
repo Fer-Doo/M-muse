@@ -364,7 +364,7 @@ private fun AccountsPage(
         item(key = "accounts_header", span = { GridItemSpan(2) }, contentType = "header") {
             MonitorHeaderBlock(
                 eyebrow = "CONSOLE",
-                title = "Muse Multi",
+                title = "MUSE MULTI",
                 telemetry = telemetry,
                 onRefresh = onRefreshTelemetry
             )

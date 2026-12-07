@@ -80,7 +80,7 @@ fun MonitorPage(
         item(key = "monitor_header", contentType = "header") {
             MonitorHeaderBlock(
                 eyebrow = "TELEMETRY",
-                title = "System Monitor",
+                title = "SYSTEM MONITOR",
                 telemetry = telemetry,
                 onRefresh = onRefreshTelemetry
             )

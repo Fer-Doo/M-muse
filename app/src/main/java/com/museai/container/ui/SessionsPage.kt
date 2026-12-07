@@ -79,7 +79,7 @@ fun SessionsPage(
         item(key = "sessions_header", contentType = "header") {
             MonitorHeaderBlock(
                 eyebrow = "RUNTIME",
-                title = "Sesi & Memori",
+                title = "SESI & MEMORI",
                 telemetry = telemetry,
                 onRefresh = onRefreshTelemetry
             )
