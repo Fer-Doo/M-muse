@@ -32,6 +32,11 @@ import com.multimuse.ai.R
 // Ungu, Pink, Merah, Oranye, Amber, Hijau, Tosca). Border profil
 // (ring warna tiap akun) bukan bagian tema dan tidak ikut berubah
 // (Yagi: "Border profil jangan di hitung").
+// v1.9.62: +13 palet dari gambar Yagi (Warm, Cool, Soft, Powerful,
+// Modern, Futuristic, Natural, Exclusive, Popular, Romantic,
+// Vintage, Traditional, Dark) — total 21 tema. Aturan tiap palet:
+// aksen = warna paling hidup, latar = warna paling gelap (digelapkan
+// kalau swatch-nya terlalu terang), pil = warna paling terang.
 enum class MuseTheme(val label: String) {
     BIRU("Biru"),
     UNGU("Ungu"),
@@ -40,7 +45,20 @@ enum class MuseTheme(val label: String) {
     ORANYE("Oranye"),
     AMBER("Amber"),
     HIJAU("Hijau"),
-    TOSCA("Tosca");
+    TOSCA("Tosca"),
+    WARM("Warm"),
+    COOL("Cool"),
+    SOFT("Soft"),
+    POWERFUL("Powerful"),
+    MODERN("Modern"),
+    FUTURISTIC("Futuristic"),
+    NATURAL("Natural"),
+    EXCLUSIVE("Exclusive"),
+    POPULAR("Popular"),
+    ROMANTIC("Romantic"),
+    VINTAGE("Vintage"),
+    TRADITIONAL("Traditional"),
+    DARK("Dark");
 
     // v1.9.53: warna aksen tema ini — untuk pil tema di pengaturan,
     // supaya tiap pil menampilkan warnanya sendiri.
@@ -171,6 +189,176 @@ private val ThemePalettes = mapOf(
         onTeal = Color(0xFF052723),
         pill = Color(0xFFF6B531),
         onPill = Color(0xFF052723)
+    ),
+    // v1.9.62: 13 palet dari gambar Yagi (masing-masing 4 swatch).
+    MuseTheme.WARM to ThemePalette(
+        canvasBg = Color(0xFF1C1310),
+        surfaceWhite = Color(0xFF261A15),
+        surfaceSand = Color(0xFF2E201A),
+        teal = Color(0xFFF77575),
+        tealDeep = Color(0xFFD95F5F),
+        tealSoft = Color(0xFF3D2320),
+        tealBg = Color(0xFF2E1B18),
+        tealInk = Color(0xFFFFB085),
+        onTeal = Color(0xFF2E1B18),
+        pill = Color(0xFFFFE194),
+        onPill = Color(0xFF2E1B18)
+    ),
+    MuseTheme.COOL to ThemePalette(
+        canvasBg = Color(0xFF010038),
+        surfaceWhite = Color(0xFF0D1245),
+        surfaceSand = Color(0xFF121A52),
+        teal = Color(0xFF00B09E),
+        tealDeep = Color(0xFF008F80),
+        tealSoft = Color(0xFF0A2E3A),
+        tealBg = Color(0xFF082530),
+        tealInk = Color(0xFFCFE9F7),
+        onTeal = Color(0xFF082530),
+        pill = Color(0xFFCFE9F7),
+        onPill = Color(0xFF082530)
+    ),
+    MuseTheme.SOFT to ThemePalette(
+        canvasBg = Color(0xFF23242F),
+        surfaceWhite = Color(0xFF2E2F3D),
+        surfaceSand = Color(0xFF383A4A),
+        teal = Color(0xFFEEC089),
+        tealDeep = Color(0xFFC9A05E),
+        tealSoft = Color(0xFF3A3226),
+        tealBg = Color(0xFF2E2820),
+        tealInk = Color(0xFFD7D0B6),
+        onTeal = Color(0xFF2E2820),
+        pill = Color(0xFFEEC089),
+        onPill = Color(0xFF2E2820)
+    ),
+    MuseTheme.POWERFUL to ThemePalette(
+        canvasBg = Color(0xFF0F2C67),
+        surfaceWhite = Color(0xFF142F6B),
+        surfaceSand = Color(0xFF1A3A7D),
+        teal = Color(0xFFFFCA03),
+        tealDeep = Color(0xFFD9A800),
+        tealSoft = Color(0xFF3D3208),
+        tealBg = Color(0xFF2E2708),
+        tealInk = Color(0xFFFFE08A),
+        onTeal = Color(0xFF2E2708),
+        pill = Color(0xFFFFCA03),
+        onPill = Color(0xFF2E2708)
+    ),
+    MuseTheme.MODERN to ThemePalette(
+        canvasBg = Color(0xFF241812),
+        surfaceWhite = Color(0xFF2E1F19),
+        surfaceSand = Color(0xFF382720),
+        teal = Color(0xFFE5B299),
+        tealDeep = Color(0xFFC98F76),
+        tealSoft = Color(0xFF3D2A22),
+        tealBg = Color(0xFF2E201B),
+        tealInk = Color(0xFFF5E8C7),
+        onTeal = Color(0xFF2E201B),
+        pill = Color(0xFFF5E8C7),
+        onPill = Color(0xFF2E201B)
+    ),
+    MuseTheme.FUTURISTIC to ThemePalette(
+        canvasBg = Color(0xFF11052C),
+        surfaceWhite = Color(0xFF1A0B3D),
+        surfaceSand = Color(0xFF22104A),
+        teal = Color(0xFFF43B86),
+        tealDeep = Color(0xFFC22A6C),
+        tealSoft = Color(0xFF33122A),
+        tealBg = Color(0xFF280E22),
+        tealInk = Color(0xFFFFE459),
+        onTeal = Color(0xFF280E22),
+        pill = Color(0xFFFFE459),
+        onPill = Color(0xFF280E22)
+    ),
+    MuseTheme.NATURAL to ThemePalette(
+        canvasBg = Color(0xFF323232),
+        surfaceWhite = Color(0xFF3D3D3D),
+        surfaceSand = Color(0xFF474747),
+        teal = Color(0xFF0B8457),
+        tealDeep = Color(0xFF096C47),
+        tealSoft = Color(0xFF123528),
+        tealBg = Color(0xFF0E2A20),
+        tealInk = Color(0xFFFFE4C2),
+        onTeal = Color(0xFF0E2A20),
+        pill = Color(0xFFFFE4C2),
+        onPill = Color(0xFF0E2A20)
+    ),
+    MuseTheme.EXCLUSIVE to ThemePalette(
+        canvasBg = Color(0xFF2D2424),
+        surfaceWhite = Color(0xFF382E2B),
+        surfaceSand = Color(0xFF453834),
+        teal = Color(0xFFB85C38),
+        tealDeep = Color(0xFF9A4A2C),
+        tealSoft = Color(0xFF33241C),
+        tealBg = Color(0xFF281C16),
+        tealInk = Color(0xFFE0C097),
+        onTeal = Color(0xFF281C16),
+        pill = Color(0xFFE0C097),
+        onPill = Color(0xFF281C16)
+    ),
+    MuseTheme.POPULAR to ThemePalette(
+        canvasBg = Color(0xFF1E1E1E),
+        surfaceWhite = Color(0xFF282828),
+        surfaceSand = Color(0xFF323232),
+        teal = Color(0xFF79B4B7),
+        tealDeep = Color(0xFF5F9A9D),
+        tealSoft = Color(0xFF223335),
+        tealBg = Color(0xFF1B2A2B),
+        tealInk = Color(0xFFFEFBF3),
+        onTeal = Color(0xFF1B2A2B),
+        pill = Color(0xFFFEFBF3),
+        onPill = Color(0xFF1B2A2B)
+    ),
+    MuseTheme.ROMANTIC to ThemePalette(
+        canvasBg = Color(0xFF251F44),
+        surfaceWhite = Color(0xFF2E2752),
+        surfaceSand = Color(0xFF382F60),
+        teal = Color(0xFFE36387),
+        tealDeep = Color(0xFFC24E6E),
+        tealSoft = Color(0xFF33222F),
+        tealBg = Color(0xFF291B26),
+        tealInk = Color(0xFFA6DCEF),
+        onTeal = Color(0xFF291B26),
+        pill = Color(0xFFF2AAAA),
+        onPill = Color(0xFF291B26)
+    ),
+    MuseTheme.VINTAGE to ThemePalette(
+        canvasBg = Color(0xFF241D1D),
+        surfaceWhite = Color(0xFF2E2626),
+        surfaceSand = Color(0xFF382E2E),
+        teal = Color(0xFF87A7B3),
+        tealDeep = Color(0xFF6E8A96),
+        tealSoft = Color(0xFF2A3436),
+        tealBg = Color(0xFF222B2D),
+        tealInk = Color(0xFFCAE4DB),
+        onTeal = Color(0xFF222B2D),
+        pill = Color(0xFFCAE4DB),
+        onPill = Color(0xFF222B2D)
+    ),
+    MuseTheme.TRADITIONAL to ThemePalette(
+        canvasBg = Color(0xFF393232),
+        surfaceWhite = Color(0xFF453B3B),
+        surfaceSand = Color(0xFF514646),
+        teal = Color(0xFFE48257),
+        tealDeep = Color(0xFFC46A42),
+        tealSoft = Color(0xFF37281F),
+        tealBg = Color(0xFF2B1F18),
+        tealInk = Color(0xFFF2EDD7),
+        onTeal = Color(0xFF2B1F18),
+        pill = Color(0xFFF2EDD7),
+        onPill = Color(0xFF2B1F18)
+    ),
+    MuseTheme.DARK to ThemePalette(
+        canvasBg = Color(0xFF311D3F),
+        surfaceWhite = Color(0xFF3D2547),
+        surfaceSand = Color(0xFF4A2D55),
+        teal = Color(0xFFCA3E47),
+        tealDeep = Color(0xFFA93238),
+        tealSoft = Color(0xFF331E2A),
+        tealBg = Color(0xFF281724),
+        tealInk = Color(0xFFF0B4B8),
+        onTeal = Color(0xFF281724),
+        pill = Color(0xFFF0B4B8),
+        onPill = Color(0xFF281724)
     )
 )
 
