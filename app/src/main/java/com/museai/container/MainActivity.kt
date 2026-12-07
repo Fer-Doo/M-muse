@@ -1500,6 +1500,25 @@ class MainActivity : ComponentActivity() {
         val promptTail = prompt.substringAfterLast("\n").takeLast(60)
         fun occOf(text: String): Int =
             if (promptHead.isEmpty()) 0 else text.split(promptHead).size - 1
+        // v1.9.2 (log #8): saat model belum mulai menulis, area balasan berisi
+        // label status "Masih mengirim" — teks statis yang lolos uji stabilitas
+        // (3-6 poll tak berubah) lalu tercatat sebagai balasan palsu 14 char dan
+        // meracuni transkrip (9 dari 28 giliran di log #8). Baris-baris status
+        // ini dibuang; bila tak tersisa teks, anggap belum ada balasan.
+        val generatingStatusLines = setOf(
+            "masih mengirim",
+            "mengirim",
+            "mengetik",
+            "masih mengetik",
+            "memuat",
+            "memuat obrolan",
+            "memuat pesan yang diformat",
+            "memuat navigasi seluler"
+        )
+        fun isGeneratingStatusLine(line: String): Boolean {
+            val normalized = line.trim().trimEnd('…', '.').trim().lowercase()
+            return normalized in generatingStatusLines
+        }
         fun extractReply(text: String, minOcc: Int): String {
             if (occOf(text) <= minOcc) return ""
             val headIdx = text.lastIndexOf(promptHead)
@@ -1509,7 +1528,16 @@ class MainActivity : ComponentActivity() {
             var rest = text.substring(tailIdx + promptTail.length)
             val cut = rest.indexOf("Kirim pesan")
             if (cut >= 0) rest = rest.substring(0, cut)
-            return rest.trim().take(2_500).trim()
+            var cleaned = rest.lines()
+                .map { it.trim() }
+                .filter { line -> line.isNotEmpty() && !isGeneratingStatusLine(line) }
+                .joinToString("\n")
+                .trim()
+            if (cleaned.lowercase().startsWith("masih mengirim")) {
+                cleaned = cleaned.substring("masih mengirim".length)
+                    .trim().trimStart('…', '.', ':', '—').trim()
+            }
+            return cleaned.take(2_500).trim()
         }
         val baseOcc = occOf(GroupRelay.pageText(webView))
         RelayLog.add(tag, "jangkar teks ${account.label}: kemunculan prompt di baseline=$baseOcc")
