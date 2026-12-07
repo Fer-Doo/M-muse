@@ -247,8 +247,8 @@ fun AccountSwitcherScreen(
                         Surface(
                             onClick = onAddAccountClick,
                             shape = CircleShape,
-                            color = MuseColors.Yellow,
-                            border = BorderStroke(2.dp, MuseColors.OnYellow),
+                            color = MuseColors.Teal,
+                            border = BorderStroke(2.dp, MuseColors.OnTeal),
                             shadowElevation = 4.dp
                         ) {
                             Row(
@@ -261,13 +261,13 @@ fun AccountSwitcherScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "Tambah Akun",
-                                    tint = MuseColors.OnYellow,
+                                    tint = MuseColors.OnTeal,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = "Tambah",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = MuseColors.OnYellow,
+                                    color = MuseColors.OnTeal,
                                     maxLines = 1
                                 )
                             }
