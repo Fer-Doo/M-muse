@@ -591,6 +591,7 @@ private fun GroupChatView(
     var confirmDelete by remember { mutableStateOf(false) }
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var relayPanelExpanded by remember { mutableStateOf(false) }
+    var showThemeMenu by remember { mutableStateOf(false) }
     var showRelayInfo by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -979,41 +980,80 @@ private fun GroupChatView(
                         )
                     }
                 }
-                // v1.9.52: pil tema di pengaturan — 3 warna (Tosca/Ungu/
-                // Biru); berlaku ke seluruh aplikasi dan tersimpan.
-                // Border profil (ring warna tiap akun) bukan bagian tema.
+                // v1.9.54: pil tema jadi kapsul ngambang (seperti video
+                // Yagi) — ketuk baris/latar Tema, muncul kapsul pilihan
+                // warna; ketuk pil, warnanya langsung muncul (tema
+                // diterapkan + kapsul tertutup). Border profil (ring
+                // warna tiap akun) bukan bagian tema.
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "Tema:",
-                        fontSize = 11.sp,
-                        color = MuseColors.TextSecondary
-                    )
-                    val context = LocalContext.current
-                    MuseTheme.entries.forEach { theme ->
-                        val selected = ThemeState.current == theme
+                val context = LocalContext.current
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showThemeMenu = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Tema:",
+                            fontSize = 11.sp,
+                            color = MuseColors.TextSecondary
+                        )
                         Surface(
-                            onClick = { ThemeState.select(context, theme) },
                             shape = RoundedCornerShape(50),
-                            // v1.9.53: tiap pil tema menampilkan warnanya
-                            // sendiri (Tosca tosca, Ungu ungu, Biru biru);
-                            // yang dipilih ditandai border terang tebal.
-                            color = theme.accent,
-                            border = BorderStroke(
-                                if (selected) 2.dp else 1.dp,
-                                if (selected) MuseColors.Ink else MuseColors.BorderSubtle
-                            )
+                            color = ThemeState.current.accent,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                         ) {
                             Text(
-                                text = theme.label,
+                                text = "${ThemeState.current.label} ▾",
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = theme.onAccent
+                                color = ThemeState.current.onAccent
                             )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showThemeMenu,
+                        onDismissRequest = { showThemeMenu = false }
+                    ) {
+                        MuseTheme.entries.forEach { theme ->
+                            val selected = ThemeState.current == theme
+                            Surface(
+                                onClick = {
+                                    ThemeState.select(context, theme)
+                                    showThemeMenu = false
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = theme.accent,
+                                border = BorderStroke(
+                                    if (selected) 2.dp else 1.dp,
+                                    if (selected) MuseColors.Ink else MuseColors.BorderSubtle
+                                ),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = theme.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = theme.onAccent
+                                    )
+                                    if (selected) {
+                                        Text(
+                                            text = "✓",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = theme.onAccent
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
