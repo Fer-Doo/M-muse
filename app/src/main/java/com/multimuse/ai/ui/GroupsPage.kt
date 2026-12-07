@@ -839,7 +839,13 @@ private fun GroupChatView(
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                    // v1.9.59: giliran + jeda respon + tombol otomatis
+                    // jadi SATU baris bersebelahan (Yagi: "Jadikan
+                    // besebalahan / giliran __ respos__ otomatis").
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -881,11 +887,6 @@ private fun GroupChatView(
                                 )
                             }
                         }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
                         Text(
                             text = "Jeda respon:",
                             fontSize = 11.sp,
@@ -921,6 +922,50 @@ private fun GroupChatView(
                                     tint = MuseColors.OnTeal,
                                     modifier = Modifier.size(12.dp)
                                 )
+                            }
+                        }
+                        if (autoRunning) {
+                            // v1.9.55: tombol otomatis jadi ikon saja (■) —
+                            // "Mulai Otomatis" makan tempat, padahal ikon
+                            // play-nya sudah ada.
+                            Surface(
+                                onClick = onStopAutoMode,
+                                shape = CircleShape,
+                                color = MuseColors.DangerRed,
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "■",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MuseColors.Ink
+                                    )
+                                }
+                            }
+                        } else if (group.relayEnabled) {
+                            Surface(
+                                onClick = { if (!relayRunning) onStartAutoMode() },
+                                shape = CircleShape,
+                                color = if (relayRunning) MuseColors.SurfaceSand else MuseColors.Teal,
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "▶",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
+                                    )
+                                }
                             }
                         }
                     }
@@ -1040,7 +1085,11 @@ private fun GroupChatView(
                 // biar ngga kosong") — baris log terpisah ("Simpan"),
                 // divider, dan tombol "Hapus grup" merah dihapus;
                 // panel jadi rapat tanpa ruang kosong.
+                // v1.9.59: baris ini sekarang tema (dot warna) + Isi
+                // chat + Log bug + Hapus grup; tombol otomatis pindah
+                // ke baris giliran/jeda di atas.
                 Spacer(modifier = Modifier.height(8.dp))
+                val context = LocalContext.current
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1048,47 +1097,60 @@ private fun GroupChatView(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (autoRunning) {
-                        // v1.9.55: tombol otomatis jadi ikon saja (■) —
-                        // "Mulai Otomatis" makan tempat, padahal ikon
-                        // play-nya sudah ada.
+                    // v1.9.59: tema jadi dot warna saja, tanpa tulisan
+                    // (Yagi: "Thema (warna ungu) warna bukan text") —
+                    // ketuk dot, kapsul 8 warna muncul.
+                    Box {
                         Surface(
-                            onClick = onStopAutoMode,
+                            onClick = { showThemeMenu = true },
                             shape = CircleShape,
-                            color = MuseColors.DangerRed,
+                            color = ThemeState.current.accent,
                             border = BorderStroke(1.dp, MuseColors.BorderSubtle),
                             modifier = Modifier.size(32.dp)
+                        ) { }
+                        DropdownMenu(
+                            expanded = showThemeMenu,
+                            onDismissRequest = { showThemeMenu = false }
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
+                            // v1.9.56: isi kapsul jadi dot warna gaya BEUI
+                            // color-selector (link Yagi) — 8 dot, 2 baris;
+                            // yang dipilih dikasih cincin warnanya. Ketuk
+                            // dot langsung terapkan tema + kapsul tertutup.
+                            FlowRow(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                maxItemsInEachRow = 4,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    text = "■",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MuseColors.Ink
-                                )
-                            }
-                        }
-                    } else if (group.relayEnabled) {
-                        Surface(
-                            onClick = { if (!relayRunning) onStartAutoMode() },
-                            shape = CircleShape,
-                            color = if (relayRunning) MuseColors.SurfaceSand else MuseColors.Teal,
-                            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "▶",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
-                                )
+                                MuseTheme.entries.forEach { theme ->
+                                    val selected = ThemeState.current == theme
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) Color.Transparent
+                                                else Color.White.copy(alpha = 0.08f)
+                                            )
+                                            .border(
+                                                width = if (selected) 2.dp else 0.dp,
+                                                color = if (selected) theme.accent else Color.Transparent,
+                                                shape = CircleShape
+                                            )
+                                            .clickable {
+                                                ThemeState.select(context, theme)
+                                                showThemeMenu = false
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clip(CircleShape)
+                                                .background(theme.accent)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1133,86 +1195,6 @@ private fun GroupChatView(
                             fontWeight = FontWeight.Bold,
                             color = MuseColors.OnTeal
                         )
-                    }
-                }
-                // v1.9.54: pil tema jadi kapsul ngambang (seperti video
-                // Yagi) — ketuk baris/latar Tema, muncul kapsul pilihan
-                // warna; ketuk pil, warnanya langsung muncul (tema
-                // diterapkan + kapsul tertutup). Border profil (ring
-                // warna tiap akun) bukan bagian tema.
-                Spacer(modifier = Modifier.height(8.dp))
-                val context = LocalContext.current
-                Box {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showThemeMenu = true },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "Tema:",
-                            fontSize = 11.sp,
-                            color = MuseColors.TextSecondary
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = ThemeState.current.accent,
-                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                        ) {
-                            Text(
-                                text = "${ThemeState.current.label} ▾",
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ThemeState.current.onAccent
-                            )
-                        }
-                    }
-                    DropdownMenu(
-                        expanded = showThemeMenu,
-                        onDismissRequest = { showThemeMenu = false }
-                    ) {
-                        // v1.9.56: isi kapsul jadi dot warna gaya BEUI
-                        // color-selector (link Yagi) — 8 dot, 2 baris;
-                        // yang dipilih dikasih cincin warnanya. Ketuk
-                        // dot langsung terapkan tema + kapsul tertutup.
-                        FlowRow(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            maxItemsInEachRow = 4,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            MuseTheme.entries.forEach { theme ->
-                                val selected = ThemeState.current == theme
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) Color.Transparent
-                                            else Color.White.copy(alpha = 0.08f)
-                                        )
-                                        .border(
-                                            width = if (selected) 2.dp else 0.dp,
-                                            color = if (selected) theme.accent else Color.Transparent,
-                                            shape = CircleShape
-                                        )
-                                        .clickable {
-                                            ThemeState.select(context, theme)
-                                            showThemeMenu = false
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(CircleShape)
-                                            .background(theme.accent)
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }
