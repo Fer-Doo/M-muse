@@ -126,7 +126,9 @@ data class LocalGroup(
     /** Mode Otomatis: batas giliran anggota per sesi otomatis. */
     val autoMaxTurns: Int = 50,
     /** Mode Otomatis: jeda (detik) antar lari estafet. */
-    val autoDelaySec: Int = 15
+    val autoDelaySec: Int = 15,
+    /** Grup disematkan di atas daftar. */
+    val pinned: Boolean = false
 )
 
 @Immutable

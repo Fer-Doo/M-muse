@@ -233,6 +233,10 @@ class MainActivity : ComponentActivity() {
                         onCloseAllWarmTabs = { closeAllWarmTabs() },
                         onCreateGroup = { name, memberIds -> createGroup(name, memberIds) },
                         onDeleteGroup = { target -> deleteGroup(target) },
+                        onToggleGroupPin = { target -> toggleGroupPin(target) },
+                        onUpdateGroup = { target, name, memberIds ->
+                            updateGroup(target, name, memberIds)
+                        },
                         onSendGroupMessage = { target, text, attachment, replyTo ->
                             sendGroupMessage(target, text, attachment, replyTo)
                         },
@@ -465,6 +469,28 @@ class MainActivity : ComponentActivity() {
             "Grup dibuat • Anggota: $memberNames\n\n⚡ Estafet antar-akun: pesan yang kamu kirim " +
                 "diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, dan balasan mereka muncul di sini. " +
                 "Tetap di halaman grup ini selama estafet berjalan."
+        )
+    }
+
+    private fun toggleGroupPin(group: LocalGroup) {
+        groups = groups.map {
+            if (it.id == group.id) it.copy(pinned = !it.pinned) else it
+        }
+        groupRepository.saveGroups(groups)
+    }
+
+    private fun updateGroup(group: LocalGroup, name: String, memberIds: List<String>) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank() || memberIds.isEmpty()) return
+        groups = groups.map {
+            if (it.id == group.id) it.copy(name = trimmed, memberIds = memberIds) else it
+        }
+        groupRepository.saveGroups(groups)
+        val memberNames = accounts.filter { it.id in memberIds }
+            .joinToString(", ") { it.label }
+        appendGroupMessage(
+            group, "Sistem",
+            "Grup diubah • Nama: $trimmed • Anggota: $memberNames"
         )
     }
 

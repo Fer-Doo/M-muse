@@ -32,11 +32,14 @@ class GroupRepository(context: Context) {
                             relayEnabled = obj.optBoolean("relayEnabled", false),
                             relayRounds = obj.optInt("relayRounds", 1).coerceIn(1, 10),
                             autoMaxTurns = obj.optInt("autoMaxTurns", 50).coerceIn(1, 100),
-                            autoDelaySec = obj.optInt("autoDelaySec", 15).coerceIn(5, 60)
+                            autoDelaySec = obj.optInt("autoDelaySec", 15).coerceIn(5, 60),
+                            pinned = obj.optBoolean("pinned", false)
                         )
                     )
                 }
-            }
+            }.sortedWith(
+                compareByDescending<LocalGroup> { it.pinned }.thenBy { it.createdAtEpochMs }
+            )
         }.getOrDefault(emptyList())
     }
 
@@ -55,6 +58,7 @@ class GroupRepository(context: Context) {
                     .put("relayRounds", group.relayRounds)
                     .put("autoMaxTurns", group.autoMaxTurns)
                     .put("autoDelaySec", group.autoDelaySec)
+                    .put("pinned", group.pinned)
             )
         }
         prefs.edit().putString(KEY_GROUPS, array.toString()).apply()

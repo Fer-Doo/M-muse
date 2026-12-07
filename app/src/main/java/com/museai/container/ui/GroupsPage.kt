@@ -50,9 +50,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -99,6 +102,8 @@ fun GroupsPage(
     messages: List<LocalGroupMessage>,
     onCreateGroup: (String, List<String>) -> Unit,
     onDeleteGroup: (LocalGroup) -> Unit,
+    onToggleGroupPin: (LocalGroup) -> Unit,
+    onUpdateGroup: (LocalGroup, String, List<String>) -> Unit,
     onSendMessage: (LocalGroup, String, GroupAttachment?, LocalGroupMessage?) -> Unit,
     pendingGroupAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
@@ -170,6 +175,8 @@ fun GroupsPage(
             messages = messages,
             onOpenGroup = { openGroupId = it.id },
             onCreateClick = { showCreate = true },
+            onToggleGroupPin = onToggleGroupPin,
+            onUpdateGroup = onUpdateGroup,
             modifier = modifier
         )
     }
@@ -193,8 +200,12 @@ private fun GroupListView(
     messages: List<LocalGroupMessage>,
     onOpenGroup: (LocalGroup) -> Unit,
     onCreateClick: () -> Unit,
+    onToggleGroupPin: (LocalGroup) -> Unit,
+    onUpdateGroup: (LocalGroup, String, List<String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var menuGroup by remember { mutableStateOf<LocalGroup?>(null) }
+    var editGroup by remember { mutableStateOf<LocalGroup?>(null) }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -315,10 +326,32 @@ private fun GroupListView(
                     group = group,
                     members = members,
                     lastMessage = lastMessage,
-                    onClick = { onOpenGroup(group) }
+                    onClick = { onOpenGroup(group) },
+                    menuExpanded = menuGroup?.id == group.id,
+                    onToggleMenu = {
+                        menuGroup = if (menuGroup?.id == group.id) null else group
+                    },
+                    onPinClick = { onToggleGroupPin(group) },
+                    onEditClick = { editGroup = group }
                 )
             }
         }
+    }
+
+    if (editGroup != null) {
+        val target = editGroup!!
+        CreateGroupDialog(
+            accounts = accounts,
+            onDismiss = { editGroup = null },
+            onCreate = { name, memberIds ->
+                onUpdateGroup(target, name, memberIds)
+                editGroup = null
+            },
+            initialName = target.name,
+            initialSelectedIds = target.memberIds.toSet(),
+            dialogTitle = "Edit Grup",
+            confirmLabel = "Simpan"
+        )
     }
 }
 
@@ -327,7 +360,11 @@ private fun GroupCard(
     group: LocalGroup,
     members: List<MuseAccount>,
     lastMessage: LocalGroupMessage?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    menuExpanded: Boolean,
+    onToggleMenu: () -> Unit,
+    onPinClick: () -> Unit,
+    onEditClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
@@ -345,14 +382,27 @@ private fun GroupCard(
         ) {
             MemberAvatarStack(members = members)
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = group.name,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = MuseColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (group.pinned) {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = "Disematkan",
+                            tint = MuseColors.Teal,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .padding(end = 2.dp)
+                        )
+                    }
+                    Text(
+                        text = group.name,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = MuseColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Text(
                     text = "${members.size} anggota" +
                         (lastMessage?.let { " • ${formatTime(it.epochMs)}" } ?: ""),
@@ -366,6 +416,42 @@ private fun GroupCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            Box {
+                IconButton(onClick = onToggleMenu) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Opsi grup",
+                        tint = MuseColors.TextSecondary
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = onToggleMenu
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (group.pinned) "Lepas sematan" else "Sematkan") },
+                        onClick = { onToggleMenu(); onPinClick() },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = null,
+                                tint = MuseColors.TextSecondary
+                            )
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Edit nama & anggota") },
+                        onClick = { onToggleMenu(); onEditClick() },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = null,
+                                tint = MuseColors.TextSecondary
+                            )
+                        }
+                    )
+                }
             }
         }
     }
@@ -1526,16 +1612,24 @@ private fun MessageBubble(
 private fun CreateGroupDialog(
     accounts: List<MuseAccount>,
     onDismiss: () -> Unit,
-    onCreate: (String, List<String>) -> Unit
+    onCreate: (String, List<String>) -> Unit,
+    initialName: String = "",
+    initialSelectedIds: Set<String> = emptySet(),
+    dialogTitle: String = "Buat Grup Lokal",
+    confirmLabel: String = "Buat Grup"
 ) {
-    var name by remember { mutableStateOf("") }
-    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var name by remember { mutableStateOf(initialName) }
+    var selectedIds by remember { mutableStateOf(initialSelectedIds) }
     // Anggota grup = semua akun yang sudah login (status Sesi Aktif), tanpa batas jumlah.
     val loginAccounts = accounts.filter { it.status == AccountStatus.ACTIVE }
+    // Anggota lama tetap terlihat walau sesinya sedang tidak aktif.
+    val pickerAccounts = remember(accounts, initialSelectedIds) {
+        (accounts.filter { it.id in initialSelectedIds } + loginAccounts).distinctBy { it.id }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Buat Grup Lokal") },
+        title = { Text(dialogTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1555,7 +1649,7 @@ private fun CreateGroupDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
-                        onClick = { selectedIds = loginAccounts.map { it.id }.toSet() },
+                        onClick = { selectedIds = pickerAccounts.map { it.id }.toSet() },
                         shape = RoundedCornerShape(50),
                         color = MuseColors.TealBg,
                         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
@@ -1569,13 +1663,13 @@ private fun CreateGroupDialog(
                         )
                     }
                     Text(
-                        text = "${selectedIds.size} dipilih dari ${loginAccounts.size} akun",
+                        text = "${selectedIds.size} dipilih dari ${pickerAccounts.size} akun",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary,
                         modifier = Modifier.padding(start = 4.dp)
                     )
                 }
-                if (loginAccounts.isEmpty()) {
+                if (pickerAccounts.isEmpty()) {
                     Text(
                         text = "Belum ada akun yang login. Buka akun dulu di tab Akun sampai statusnya Sesi Aktif.",
                         style = MaterialTheme.typography.bodySmall,
@@ -1586,7 +1680,7 @@ private fun CreateGroupDialog(
                         modifier = Modifier.height(220.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        items(loginAccounts, key = { it.id }) { account ->
+                        items(pickerAccounts, key = { it.id }) { account ->
                             val checked = account.id in selectedIds
                             Surface(
                                 onClick = {
@@ -1658,7 +1752,7 @@ private fun CreateGroupDialog(
                 onClick = { onCreate(name.trim(), selectedIds.toList()) },
                 enabled = name.isNotBlank() && selectedIds.isNotEmpty()
             ) {
-                Text("Buat Grup")
+                Text(confirmLabel)
             }
         },
         dismissButton = {
