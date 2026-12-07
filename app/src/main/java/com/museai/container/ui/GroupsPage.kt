@@ -47,7 +47,6 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
@@ -602,13 +601,6 @@ private fun GroupChatView(
                     tint = MuseColors.TextPrimary
                 )
             }
-            IconButton(onClick = { confirmDelete = true }) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Hapus grup",
-                    tint = MuseColors.DangerInk
-                )
-            }
         }
 
         LazyRow(
@@ -865,6 +857,26 @@ private fun GroupChatView(
                     }
                     TextButton(onClick = onShareTechLog) {
                         Text("Bagikan", fontSize = 12.sp)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp)
+                        .height(1.dp)
+                        .background(MuseColors.BorderSubtle)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { confirmDelete = true }) {
+                        Text(
+                            "Hapus grup",
+                            fontSize = 12.sp,
+                            color = MuseColors.DangerInk,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
