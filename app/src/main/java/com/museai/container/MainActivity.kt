@@ -460,7 +460,12 @@ class MainActivity : ComponentActivity() {
         groupRepository.saveGroups(groups)
         val memberNames = accounts.filter { it.id in memberIds }
             .joinToString(", ") { it.label }
-        appendGroupMessage(group, "Sistem", "Grup dibuat • Anggota: $memberNames")
+        appendGroupMessage(
+            group, "Sistem",
+            "Grup dibuat • Anggota: $memberNames\n\n⚡ Estafet antar-akun: pesan yang kamu kirim " +
+                "diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, dan balasan mereka muncul di sini. " +
+                "Tetap di halaman grup ini selama estafet berjalan."
+        )
     }
 
     private fun deleteGroup(group: LocalGroup) {

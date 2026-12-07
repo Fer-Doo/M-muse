@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -457,6 +458,7 @@ private fun GroupChatView(
     var draft by remember { mutableStateOf("") }
     var showAttachMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showRelayInfo by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size, relayStageAccount?.id) {
@@ -586,6 +588,14 @@ private fun GroupChatView(
                             if (!relayRunning) onToggleRelay(enabled, group.relayRounds)
                         }
                     )
+                    IconButton(onClick = { showRelayInfo = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = "Tentang estafet",
+                            tint = MuseColors.TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
                 if (group.relayEnabled) {
                     Row(
@@ -947,6 +957,26 @@ private fun GroupChatView(
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) {
                     Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (showRelayInfo) {
+        AlertDialog(
+            onDismissRequest = { showRelayInfo = false },
+            title = { Text("Estafet antar-akun") },
+            text = {
+                Text(
+                    "Pesan yang kamu kirim diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, " +
+                        "dan balasan mereka muncul di sini. Tetap di halaman grup ini selama estafet berjalan.\n\n" +
+                        "🤖 Mode Otomatis: akun anggota terus saling membalas sendiri di latar belakang (riset) " +
+                        "sampai batas giliran tercapai. Transkrip tersimpan otomatis di log.txt."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showRelayInfo = false }) {
+                    Text("Tutup")
                 }
             }
         )
