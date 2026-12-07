@@ -1,5 +1,6 @@
 package com.museai.container.ui
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
@@ -132,5 +133,18 @@ data class LocalGroupMessage(
     val text: String,
     val epochMs: Long = 0L,
     /** "user" untuk pemilik, "system" untuk pesan sistem, selain itu id akun pengirim. */
-    val senderId: String = "user"
+    val senderId: String = "user",
+    /** Lampiran pesan (URI konten file salinan di penyimpanan aplikasi). */
+    val attachmentUri: String? = null,
+    val attachmentName: String? = null,
+    val attachmentMime: String? = null,
+    val attachmentSize: Long = 0L
+)
+
+/** Lampiran yang dipilih pengguna sebelum dikirim (belum tersimpan). */
+data class GroupAttachment(
+    val uri: Uri,
+    val name: String,
+    val mime: String?,
+    val size: Long
 )

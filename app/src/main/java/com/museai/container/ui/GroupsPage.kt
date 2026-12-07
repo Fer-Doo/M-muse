@@ -1,6 +1,8 @@
 package com.museai.container.ui
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.webkit.WebView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -33,10 +36,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +65,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,7 +86,14 @@ fun GroupsPage(
     messages: List<LocalGroupMessage>,
     onCreateGroup: (String, List<String>) -> Unit,
     onDeleteGroup: (LocalGroup) -> Unit,
-    onSendMessage: (LocalGroup, String) -> Unit,
+    onSendMessage: (LocalGroup, String, GroupAttachment?) -> Unit,
+    pendingGroupAttachment: GroupAttachment?,
+    onPickPhoto: () -> Unit,
+    onPickVideo: () -> Unit,
+    onPickFile: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onClearPendingAttachment: () -> Unit,
+    onOpenAttachment: (String) -> Unit,
     relayRunningGroupId: String?,
     relayStatusText: String,
     relayStageAccountId: String?,
@@ -101,7 +120,14 @@ fun GroupsPage(
                 onDeleteGroup(openGroup)
                 openGroupId = null
             },
-            onSend = { text -> onSendMessage(openGroup, text) },
+            onSend = { text, attachment -> onSendMessage(openGroup, text, attachment) },
+            pendingAttachment = pendingGroupAttachment,
+            onPickPhoto = onPickPhoto,
+            onPickVideo = onPickVideo,
+            onPickFile = onPickFile,
+            onTakePhoto = onTakePhoto,
+            onClearPendingAttachment = onClearPendingAttachment,
+            onOpenAttachment = onOpenAttachment,
             relayRunning = relayRunningGroupId == openGroup.id,
             relayStatusText = relayStatusText,
             relayStageAccount = accounts.firstOrNull { it.id == relayStageAccountId },
@@ -341,7 +367,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
                 )
             }
         } else {
-            members.take(3).forEach { member ->
+            members.take(10).forEach { member ->
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -357,7 +383,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
                     )
                 }
             }
-            if (members.size > 3) {
+            if (members.size > 10) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -366,7 +392,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "+${members.size - 3}",
+                        text = "+${members.size - 10}",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
@@ -384,7 +410,14 @@ private fun GroupChatView(
     messages: List<LocalGroupMessage>,
     onBack: () -> Unit,
     onDelete: () -> Unit,
-    onSend: (String) -> Unit,
+    onSend: (String, GroupAttachment?) -> Unit,
+    pendingAttachment: GroupAttachment?,
+    onPickPhoto: () -> Unit,
+    onPickVideo: () -> Unit,
+    onPickFile: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onClearPendingAttachment: () -> Unit,
+    onOpenAttachment: (String) -> Unit,
     relayRunning: Boolean,
     relayStatusText: String,
     relayStageAccount: MuseAccount?,
@@ -399,6 +432,7 @@ private fun GroupChatView(
 ) {
     val members = accounts.filter { it.id in group.memberIds }
     var draft by remember { mutableStateOf("") }
+    var showAttachMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -540,7 +574,7 @@ private fun GroupChatView(
                             fontSize = 11.sp,
                             color = MuseColors.TextSecondary
                         )
-                        (1..3).forEach { rounds ->
+                        listOf(1, 2, 3, 5, 10).forEach { rounds ->
                             val selected = group.relayRounds == rounds
                             Surface(
                                 onClick = {
@@ -666,7 +700,8 @@ private fun GroupChatView(
             items(messages, key = { it.id }, contentType = { "group_message" }) { message ->
                 MessageBubble(
                     message = message,
-                    member = members.firstOrNull { it.id == message.senderId }
+                    member = members.firstOrNull { it.id == message.senderId },
+                    onOpenAttachment = onOpenAttachment
                 )
             }
             if (relayRunning && relayStageAccount != null) {
@@ -676,6 +711,14 @@ private fun GroupChatView(
             }
         }
 
+        if (pendingAttachment != null) {
+            PendingAttachmentChip(
+                attachment = pendingAttachment,
+                onRemove = onClearPendingAttachment,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -683,6 +726,40 @@ private fun GroupChatView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Box {
+                IconButton(
+                    onClick = { showAttachMenu = true },
+                    enabled = !relayRunning
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Lampirkan",
+                        tint = if (relayRunning) MuseColors.TextMuted else MuseColors.Teal,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = showAttachMenu,
+                    onDismissRequest = { showAttachMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Kamera") },
+                        onClick = { showAttachMenu = false; onTakePhoto() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Foto") },
+                        onClick = { showAttachMenu = false; onPickPhoto() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Video") },
+                        onClick = { showAttachMenu = false; onPickVideo() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("File") },
+                        onClick = { showAttachMenu = false; onPickFile() }
+                    )
+                }
+            }
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
@@ -697,13 +774,17 @@ private fun GroupChatView(
             Surface(
                 onClick = {
                     val text = draft.trim()
-                    if (!relayRunning && text.isNotEmpty()) {
-                        onSend(text)
+                    if (!relayRunning && (text.isNotEmpty() || pendingAttachment != null)) {
+                        onSend(text, pendingAttachment)
                         draft = ""
                     }
                 },
                 shape = CircleShape,
-                color = if (relayRunning) MuseColors.TextMuted else MuseColors.Teal,
+                color = if (relayRunning || (draft.isBlank() && pendingAttachment == null)) {
+                    MuseColors.TextMuted
+                } else {
+                    MuseColors.Teal
+                },
                 shadowElevation = 3.dp
             ) {
                 Box(
@@ -821,7 +902,170 @@ private fun TypingIndicator(member: MuseAccount) {
 }
 
 @Composable
-private fun MessageBubble(message: LocalGroupMessage, member: MuseAccount?) {
+private fun attachmentBitmap(context: Context, uriString: String): ImageBitmap? {
+    return remember(uriString) {
+        runCatching {
+            val uri = Uri.parse(uriString)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+            var sample = 1
+            val largest = maxOf(bounds.outWidth, bounds.outHeight)
+            while (largest / sample > 1024) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, opts)
+            }?.asImageBitmap()
+        }.getOrNull()
+    }
+}
+
+private fun formatSize(bytes: Long): String = when {
+    bytes <= 0 -> ""
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024.0)
+    else -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
+}
+
+@Composable
+private fun PendingAttachmentChip(
+    attachment: GroupAttachment,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val isImage = (attachment.mime ?: "").startsWith("image/")
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MuseColors.SurfaceSand,
+        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (isImage) {
+                val bitmap = attachmentBitmap(context, attachment.uri.toString())
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = attachment.name,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Description,
+                    contentDescription = null,
+                    tint = MuseColors.Teal,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = attachment.name,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MuseColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = formatSize(attachment.size),
+                    fontSize = 11.sp,
+                    color = MuseColors.TextSecondary
+                )
+            }
+            IconButton(onClick = onRemove) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Hapus lampiran",
+                    tint = MuseColors.TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String) -> Unit) {
+    val uriString = message.attachmentUri ?: return
+    val mime = message.attachmentMime ?: ""
+    val isImage = mime.startsWith("image/")
+    val isVideo = mime.startsWith("video/")
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (isImage) {
+            val bitmap = attachmentBitmap(context, uriString)
+            if (bitmap != null) {
+                Surface(
+                    onClick = { onOpenAttachment(uriString) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                ) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = message.attachmentName,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            }
+        }
+        Surface(
+            onClick = { onOpenAttachment(uriString) },
+            shape = RoundedCornerShape(12.dp),
+            color = MuseColors.SurfaceSand,
+            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (isVideo) Icons.Rounded.PlayArrow else Icons.Rounded.Description,
+                    contentDescription = null,
+                    tint = MuseColors.Teal,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = message.attachmentName ?: "Lampiran",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MuseColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (message.attachmentSize > 0) {
+                        Text(
+                            text = formatSize(message.attachmentSize),
+                            fontSize = 11.sp,
+                            color = MuseColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(
+    message: LocalGroupMessage,
+    member: MuseAccount?,
+    onOpenAttachment: (String) -> Unit
+) {
     if (message.senderId == "system" || message.senderLabel == "Sistem") {
         Box(
             modifier = Modifier.fillMaxWidth(),
@@ -869,22 +1113,27 @@ private fun MessageBubble(message: LocalGroupMessage, member: MuseAccount?) {
                     color = MuseColors.TextMuted,
                     modifier = Modifier.padding(bottom = 2.dp, start = 2.dp)
                 )
-                Surface(
-                    shape = RoundedCornerShape(
-                        topStart = 4.dp,
-                        topEnd = 18.dp,
-                        bottomStart = 18.dp,
-                        bottomEnd = 18.dp
-                    ),
-                    color = MuseColors.SurfaceWhite,
-                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                ) {
-                    Text(
-                        text = message.text,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        color = MuseColors.TextPrimary,
-                        fontSize = 14.sp
-                    )
+                if (message.text.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(
+                            topStart = 4.dp,
+                            topEnd = 18.dp,
+                            bottomStart = 18.dp,
+                            bottomEnd = 18.dp
+                        ),
+                        color = MuseColors.SurfaceWhite,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = message.text,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            color = MuseColors.TextPrimary,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+                if (message.attachmentUri != null) {
+                    AttachmentView(message = message, onOpenAttachment = onOpenAttachment)
                 }
             }
             Spacer(modifier = Modifier.width(32.dp))
@@ -897,21 +1146,26 @@ private fun MessageBubble(message: LocalGroupMessage, member: MuseAccount?) {
         contentAlignment = Alignment.CenterEnd
     ) {
         Column(horizontalAlignment = Alignment.End) {
-            Surface(
-                shape = RoundedCornerShape(
-                    topStart = 18.dp,
-                    topEnd = 18.dp,
-                    bottomStart = 18.dp,
-                    bottomEnd = 4.dp
-                ),
-                color = MuseColors.Teal
-            ) {
-                Text(
-                    text = message.text,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                    color = Color.White,
-                    fontSize = 14.sp
-                )
+            if (message.text.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = 18.dp,
+                        bottomEnd = 4.dp
+                    ),
+                    color = MuseColors.Teal
+                ) {
+                    Text(
+                        text = message.text,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = Color.White,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+            if (message.attachmentUri != null) {
+                AttachmentView(message = message, onOpenAttachment = onOpenAttachment)
             }
             Text(
                 text = "${message.senderLabel} • ${formatTime(message.epochMs)}",
@@ -949,6 +1203,33 @@ private fun CreateGroupDialog(
                     fontWeight = FontWeight.Bold,
                     color = MuseColors.TextPrimary
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("5" to 5, "10" to 10, "Semua" to Int.MAX_VALUE).forEach { (label, count) ->
+                        Surface(
+                            onClick = { selectedIds = accounts.take(count).map { it.id }.toSet() },
+                            shape = RoundedCornerShape(50),
+                            color = MuseColors.TealBg,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MuseColors.TextPrimary
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${selectedIds.size} dipilih",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
                 if (accounts.isEmpty()) {
                     Text(
                         text = "Belum ada akun. Tambahkan akun dulu di tab Akun.",

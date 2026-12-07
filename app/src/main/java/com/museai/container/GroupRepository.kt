@@ -30,7 +30,7 @@ class GroupRepository(context: Context) {
                             memberIds = members,
                             createdAtEpochMs = obj.optLong("createdAtEpochMs", 0L),
                             relayEnabled = obj.optBoolean("relayEnabled", false),
-                            relayRounds = obj.optInt("relayRounds", 1).coerceIn(1, 3)
+                            relayRounds = obj.optInt("relayRounds", 1).coerceIn(1, 10)
                         )
                     )
                 }
@@ -73,7 +73,11 @@ class GroupRepository(context: Context) {
                             senderId = obj.optString(
                                 "senderId",
                                 if (obj.optString("senderLabel") == "Sistem") "system" else "user"
-                            )
+                            ),
+                            attachmentUri = obj.optString("attachmentUri").takeIf { it.isNotEmpty() },
+                            attachmentName = obj.optString("attachmentName").takeIf { it.isNotEmpty() },
+                            attachmentMime = obj.optString("attachmentMime").takeIf { it.isNotEmpty() },
+                            attachmentSize = obj.optLong("attachmentSize", 0L)
                         )
                     )
                 }
@@ -92,6 +96,10 @@ class GroupRepository(context: Context) {
                     .put("text", message.text)
                     .put("epochMs", message.epochMs)
                     .put("senderId", message.senderId)
+                    .put("attachmentUri", message.attachmentUri)
+                    .put("attachmentName", message.attachmentName)
+                    .put("attachmentMime", message.attachmentMime)
+                    .put("attachmentSize", message.attachmentSize)
             )
         }
         prefs.edit().putString(KEY_MESSAGES, array.toString()).apply()

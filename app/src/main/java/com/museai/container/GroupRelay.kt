@@ -136,6 +136,57 @@ object GroupRelay {
     suspend fun pressEnter(webView: WebView): String =
         evalJs(webView, ENTER_JS) ?: "no-composer"
 
+    /** Menekan tombol lampirkan file di composer. Hasil: "clicked" / "no-attach". */
+    suspend fun clickAttach(webView: WebView): String =
+        evalJs(webView, ATTACH_JS) ?: "no-attach"
+
+    data class AttachmentLink(val href: String, val name: String)
+
+    /** Tautan berkas di halaman (kandidat lampiran pada balasan akun). */
+    suspend fun attachmentLinks(webView: WebView): List<AttachmentLink> {
+        val raw = evalJs(webView, ATTACHMENT_LINKS_JS) ?: return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            List(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                AttachmentLink(obj.optString("href"), obj.optString("name"))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private val ATTACHMENT_LINKS_JS = """
+        (function() {
+          var out = [];
+          var links = document.querySelectorAll('a[href]');
+          for (var i = 0; i < links.length; i++) {
+            var a = links[i];
+            var href = a.getAttribute('href') || '';
+            if (!href) continue;
+            var text = (a.textContent || '').trim();
+            var dl = a.hasAttribute('download');
+            var looksFile = dl
+              || /\.(pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|webp|gif|mp4|mp3|txt|md|csv|json)$/i.test(href)
+              || href.indexOf('/files/') !== -1
+              || href.indexOf('download') !== -1;
+            if (!looksFile) continue;
+            var name = a.getAttribute('download') || text || href.split('/').pop() || 'lampiran';
+            out.push({ href: href, name: name });
+          }
+          return JSON.stringify(out);
+        })()
+    """.trimIndent()
+
+    private val ATTACH_JS = """
+        (function() {
+          var el = document.querySelector(
+            '[aria-label="Lampirkan file"], [aria-label*="Lampirkan" i], [title*="Lampirkan" i]'
+          );
+          if (!el) return 'no-attach';
+          el.click();
+          return 'clicked';
+        })()
+    """.trimIndent()
+
     private const val FIND_COMPOSER_FN = """
         function relayVis(el) {
           if (!el) return false;

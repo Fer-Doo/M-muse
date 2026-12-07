@@ -2,24 +2,30 @@ package com.museai.container
 
 import android.Manifest
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.view.Display
+import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +38,7 @@ import com.museai.container.ui.AccountStatus
 import com.museai.container.ui.AccountSwitcherScreen
 import com.museai.container.ui.AddAccountSheet
 import com.museai.container.ui.DailyActivityPoint
+import com.museai.container.ui.GroupAttachment
 import com.museai.container.ui.HomeTab
 import com.museai.container.ui.LocalGroup
 import com.museai.container.ui.LocalGroupMessage
@@ -47,6 +54,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+
+private const val FILE_PROVIDER_AUTHORITY = "com.museai.container.fileprovider"
+private const val MAX_ATTACHMENT_BYTES = 50L * 1024L * 1024L
 
 class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
@@ -72,6 +84,40 @@ class MainActivity : ComponentActivity() {
         callback.onReceiveValue(uris)
     }
 
+    private val photoPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri -> uri?.let { handlePickedAttachment(it) } }
+
+    private val videoPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri -> uri?.let { handlePickedAttachment(it) } }
+
+    private val filePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> uri?.let { handlePickedAttachment(it) } }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCamera()
+        else Toast.makeText(this, "Izin kamera dibutuhkan untuk foto.", Toast.LENGTH_SHORT).show()
+    }
+
+    private val takePictureLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { ok ->
+        val file = pendingCameraFile
+        pendingCameraFile = null
+        if (ok && file != null && file.exists()) {
+            pendingGroupAttachment = GroupAttachment(
+                uri = FileProvider.getUriForFile(this, FILE_PROVIDER_AUTHORITY, file),
+                name = file.name.substringAfter("_", file.name),
+                mime = "image/jpeg",
+                size = file.length()
+            )
+        }
+    }
+
     private var accounts by mutableStateOf<List<MuseAccount>>(emptyList())
     private var groups by mutableStateOf<List<LocalGroup>>(emptyList())
     private var groupMessages by mutableStateOf<List<LocalGroupMessage>>(emptyList())
@@ -92,6 +138,13 @@ class MainActivity : ComponentActivity() {
     private var relayRunningGroupId by mutableStateOf<String?>(null)
     private var relayStatusText by mutableStateOf("")
     private var relayStageAccountId by mutableStateOf<String?>(null)
+
+    // --- Lampiran grup (foto/video/file, dua arah) ---
+    private var pendingGroupAttachment by mutableStateOf<GroupAttachment?>(null)
+    private var relayPendingAttachmentUri: Uri? = null
+    @Volatile
+    private var relayAttachmentDelivered = false
+    private var pendingCameraFile: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -160,7 +213,26 @@ class MainActivity : ComponentActivity() {
                         onCloseAllWarmTabs = { closeAllWarmTabs() },
                         onCreateGroup = { name, memberIds -> createGroup(name, memberIds) },
                         onDeleteGroup = { target -> deleteGroup(target) },
-                        onSendGroupMessage = { target, text -> sendGroupMessage(target, text) },
+                        onSendGroupMessage = { target, text, attachment ->
+                            sendGroupMessage(target, text, attachment)
+                        },
+                        pendingGroupAttachment = pendingGroupAttachment,
+                        onPickPhoto = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        onPickVideo = {
+                            videoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                            )
+                        },
+                        onPickFile = { filePickerLauncher.launch("*/*") },
+                        onTakePhoto = {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        },
+                        onClearPendingAttachment = { pendingGroupAttachment = null },
+                        onOpenAttachment = { uriString -> openAttachment(uriString) },
                         relayRunningGroupId = relayRunningGroupId,
                         relayStatusText = relayStatusText,
                         relayStageAccountId = relayStageAccountId,
@@ -372,11 +444,16 @@ class MainActivity : ComponentActivity() {
         groupRepository.saveMessages(groupMessages)
     }
 
-    private fun sendGroupMessage(group: LocalGroup, text: String) {
+    private fun sendGroupMessage(group: LocalGroup, text: String, attachment: GroupAttachment? = null) {
         val clean = text.trim()
-        appendGroupMessage(group, "Kamu", clean)
+        if (clean.isBlank() && attachment == null) return
+        appendGroupMessage(group, "Kamu", clean, attachment = attachment)
+        pendingGroupAttachment = null
         if (group.relayEnabled && relayJob?.isActive != true) {
-            startRelay(group, clean)
+            val triggerText = if (attachment != null) {
+                (if (clean.isEmpty()) "" else "$clean\n") + "[lampiran: ${attachment.name}]"
+            } else clean
+            startRelay(group, triggerText, attachment?.uri)
         }
     }
 
@@ -388,16 +465,21 @@ class MainActivity : ComponentActivity() {
             "Kamu" -> "user"
             "Sistem" -> "system"
             else -> "user"
-        }
+        },
+        attachment: GroupAttachment? = null
     ) {
-        if (text.isBlank()) return
+        if (text.isBlank() && attachment == null) return
         val message = LocalGroupMessage(
             id = groupRepository.newMessageId(),
             groupId = group.id,
             senderLabel = senderLabel,
             text = text,
             epochMs = System.currentTimeMillis(),
-            senderId = senderId
+            senderId = senderId,
+            attachmentUri = attachment?.uri?.toString(),
+            attachmentName = attachment?.name,
+            attachmentMime = attachment?.mime,
+            attachmentSize = attachment?.size ?: 0L
         )
         groupMessages = groupMessages + message
         groupRepository.saveMessages(groupMessages)
@@ -426,6 +508,9 @@ class MainActivity : ComponentActivity() {
             msgs.forEach { msg ->
                 appendLine("[${timeFmt.format(java.util.Date(msg.epochMs))}] ${msg.senderLabel}:")
                 appendLine(msg.text)
+                if (msg.attachmentName != null) {
+                    appendLine("[lampiran: ${msg.attachmentName}]")
+                }
                 appendLine()
             }
             appendLine("============================================================")
@@ -503,6 +588,94 @@ class MainActivity : ComponentActivity() {
         ).show()
     }
 
+    // ------------------------------------------------------------------
+    // Lampiran grup: pilih, salin ke penyimpanan aplikasi, dan buka.
+    // ------------------------------------------------------------------
+
+    private fun queryAttachmentInfo(uri: Uri): Triple<String, String?, Long> {
+        var name: String? = null
+        var size = 0L
+        runCatching {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (cursor.moveToFirst()) {
+                    if (nameIdx >= 0) name = cursor.getString(nameIdx)
+                    if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
+                }
+            }
+        }
+        val fallback = uri.lastPathSegment?.substringAfterLast('/') ?: "lampiran"
+        return Triple(
+            name?.ifBlank { fallback } ?: fallback,
+            contentResolver.getType(uri),
+            size
+        )
+    }
+
+    private fun copyAttachmentToStorage(sourceUri: Uri, displayName: String): File? {
+        return runCatching {
+            val dir = File(filesDir, "group_attachments").apply { mkdirs() }
+            val safe = displayName.replace(Regex("[^a-zA-Z0-9._-]+"), "_").take(100)
+            val dest = File(dir, UUID.randomUUID().toString().take(8) + "_$safe")
+            contentResolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(dest).use { output ->
+                    var copied = 0L
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        copied += read
+                        if (copied > MAX_ATTACHMENT_BYTES) {
+                            dest.delete()
+                            return@runCatching null
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            } ?: return@runCatching null
+            dest
+        }.getOrNull()
+    }
+
+    private fun handlePickedAttachment(sourceUri: Uri) {
+        val (name, mime, _) = queryAttachmentInfo(sourceUri)
+        val copied = copyAttachmentToStorage(sourceUri, name)
+        if (copied == null) {
+            Toast.makeText(
+                this,
+                "Lampiran gagal dibaca atau terlalu besar (maks 50 MB).",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        pendingGroupAttachment = GroupAttachment(
+            uri = FileProvider.getUriForFile(this, FILE_PROVIDER_AUTHORITY, copied),
+            name = name,
+            mime = mime,
+            size = copied.length()
+        )
+    }
+
+    private fun launchCamera() {
+        val dir = File(filesDir, "group_attachments").apply { mkdirs() }
+        val file = File(dir, UUID.randomUUID().toString().take(8) + "_foto.jpg")
+        pendingCameraFile = file
+        val uri = FileProvider.getUriForFile(this, FILE_PROVIDER_AUTHORITY, file)
+        takePictureLauncher.launch(uri)
+    }
+
+    private fun openAttachment(uriString: String) {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            Toast.makeText(this, "Tidak ada aplikasi untuk membuka file ini.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun registerAccountEventCallbacks(account: MuseAccount) {
         webViewManager.setAccountEventCallbacks(
             accountId = account.id,
@@ -541,11 +714,13 @@ class MainActivity : ComponentActivity() {
 
     private class RelayException(message: String) : Exception(message)
 
+    private data class RelayTurnResult(val reply: String, val attachment: GroupAttachment? = null)
+
     private fun setGroupRelay(group: LocalGroup, enabled: Boolean, rounds: Int) {
         RelayLog.add("ESTAFET", "mode ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\" • $rounds putaran")
         val updated = groups.map { item ->
             if (item.id == group.id) {
-                item.copy(relayEnabled = enabled, relayRounds = rounds.coerceIn(1, 3))
+                item.copy(relayEnabled = enabled, relayRounds = rounds.coerceIn(1, 10))
             } else {
                 item
             }
@@ -573,7 +748,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startRelay(group: LocalGroup, triggerText: String) {
+    private fun startRelay(group: LocalGroup, triggerText: String, triggerAttachmentUri: Uri? = null) {
         val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
         if (members.size < 2) {
             appendGroupMessage(group, "Sistem", "Estafet butuh minimal 2 akun anggota di grup ini.")
@@ -582,7 +757,7 @@ class MainActivity : ComponentActivity() {
         relayStopRequested = false
         relayJob = lifecycleScope.launch {
             relayRunningGroupId = group.id
-            val rounds = group.relayRounds.coerceIn(1, 3)
+            val rounds = group.relayRounds.coerceIn(1, 10)
             val transcript = mutableListOf<Pair<String, String>>()
             transcript.add("Kamu" to triggerText)
             val seenCount = HashMap<String, Int>()
@@ -615,9 +790,14 @@ class MainActivity : ComponentActivity() {
                             memberNames = members.map { it.label },
                             entries = newEntries
                         )
-                        val reply = runRelayTurn(member, prompt)
-                        appendGroupMessage(group, member.label, reply, senderId = member.id)
-                        transcript.add(member.label to reply)
+                        val attachmentForTurn =
+                            if (round == 1 && member == members.first()) triggerAttachmentUri else null
+                        val result = runRelayTurn(member, prompt, attachmentForTurn)
+                        appendGroupMessage(
+                            group, member.label, result.reply,
+                            senderId = member.id, attachment = result.attachment
+                        )
+                        transcript.add(member.label to result.reply)
                         seenCount[member.id] = transcript.size
                     }
                 }
@@ -645,6 +825,7 @@ class MainActivity : ComponentActivity() {
                 relayRunningGroupId = null
                 relayStageAccountId = null
                 relayStatusText = ""
+                relayPendingAttachmentUri = null
                 webViewManager.pauseAllWebViews()
             }
         }
@@ -676,7 +857,11 @@ class MainActivity : ComponentActivity() {
             "generating=${p.generating} teksBalasan=${p.lastAssistantText.length}char"
     }
 
-    private suspend fun runRelayTurn(account: MuseAccount, prompt: String): String {
+    private suspend fun runRelayTurn(
+        account: MuseAccount,
+        prompt: String,
+        attachmentUri: Uri? = null
+    ): RelayTurnResult {
         val tag = "ESTAFET"
         val webView = obtainRelayWebView(account)
         webViewManager.resumeActiveWebView(account.id)
@@ -728,6 +913,33 @@ class MainActivity : ComponentActivity() {
         delay(4_000L)
 
         RelayLog.add(tag, "sensus DOM ${account.label}: " + GroupRelay.domCensus(webView).take(900))
+
+        // Lampiran balasan yang sudah ada di halaman (acuan untuk mendeteksi
+        // lampiran baru yang dibagikan akun ini di balasannya).
+        val baseLinks = GroupRelay.attachmentLinks(webView)
+
+        if (attachmentUri != null) {
+            relayPendingAttachmentUri = attachmentUri
+            relayAttachmentDelivered = false
+            relayStatusText = "Melampirkan file ke ${account.label}…"
+            val attachResult = GroupRelay.clickAttach(webView)
+            RelayLog.add(tag, "lampirkan ke ${account.label}: $attachResult")
+            if (attachResult == "clicked") {
+                val attachStart = System.currentTimeMillis()
+                while (System.currentTimeMillis() - attachStart < 6_000L) {
+                    if (relayAttachmentDelivered) break
+                    delay(500L)
+                }
+                if (relayAttachmentDelivered) {
+                    RelayLog.add(tag, "lampiran TERPASANG di sesi ${account.label}")
+                } else {
+                    RelayLog.add(tag, "lampiran tidak terpasang di sesi ${account.label} (chooser tidak terbuka) — lanjut teks saja")
+                }
+            } else {
+                RelayLog.add(tag, "tombol lampiran tidak ditemukan di sesi ${account.label} — lanjut teks saja")
+            }
+            relayPendingAttachmentUri = null
+        }
         // Jangkar teks: selector pesan halaman ini tidak stabil (hitungan pesan
         // selalu 0 di log), jadi verifikasi kirim & tangkap balasan memakai teks
         // halaman (innerText) dengan jangkar kepala & ekor prompt. Kemunculan
@@ -750,6 +962,11 @@ class MainActivity : ComponentActivity() {
         }
         val baseOcc = occOf(GroupRelay.pageText(webView))
         RelayLog.add(tag, "jangkar teks ${account.label}: kemunculan prompt di baseline=$baseOcc")
+
+        suspend fun finishTurn(reply: String): RelayTurnResult {
+            val replyAttachment = captureReplyAttachment(webView, baseLinks)
+            return RelayTurnResult(reply.take(6_000), replyAttachment)
+        }
 
         // Kirim dengan percobaan berulang. Pesan dianggap terkirim HANYA bila pesan
         // pengguna/balasan benar-benar muncul di halaman, atau halaman sedang
@@ -871,7 +1088,7 @@ class MainActivity : ComponentActivity() {
                 val needed = if (poll?.generating == true) 6 else 3
                 if (stablePolls >= needed) {
                     RelayLog.add(tag, "balasan DITERIMA dari ${account.label} (${replyNow.length} char)")
-                    return replyNow.take(6_000)
+                    return finishTurn(replyNow)
                 }
             } else {
                 stableText = replyNow
@@ -883,13 +1100,79 @@ class MainActivity : ComponentActivity() {
         RelayLog.add(tag, "timeout — balasan akhir terdeteksi: ${finalReply.length} char")
         if (finalReply.length >= 2 && finalReply == stableText) {
             RelayLog.add(tag, "balasan stabil dipakai meski timeout (${finalReply.length} char)")
-            return finalReply.take(6_000)
+            return finishTurn(finalReply)
         }
-        throw RelayException(
-            "akun ${account.label} tidak selesai membalas dalam 4 menit " +
-                "(mungkin menunggu persetujuan di sesinya — buka akun itu di tab Akun untuk menyetujui, lalu kirim pesan lagi). " +
-                "Keadaan terakhir halamannya tercatat di log teknis."
-        )
+        // Pesan di grup dibuat SINGKAT — penjelasan lengkapnya hanya di log teknis.
+        RelayLog.add(tag, "kemungkinan menunggu persetujuan di sesi ${account.label} — buka akun itu di tab Akun untuk menyetujui, lalu kirim pesan lagi")
+        throw RelayException("akun ${account.label} tidak jawab dalam 4 menit")
+    }
+
+    /** Lampiran baru yang dibagikan akun di balasannya (bila ada) — diunduh
+     *  dari sesinya supaya masuk ke grup sebagai lampiran balasan itu. */
+    private suspend fun captureReplyAttachment(
+        webView: WebView,
+        baseLinks: List<GroupRelay.AttachmentLink>
+    ): GroupAttachment? {
+        val now = GroupRelay.attachmentLinks(webView)
+        val baseHrefs = baseLinks.map { it.href }.toSet()
+        val fresh = now.firstOrNull { it.href !in baseHrefs } ?: return null
+        RelayLog.add("ESTAFET", "lampiran balasan terdeteksi: ${fresh.name} (${fresh.href.take(120)})")
+        return downloadSessionFile(fresh)
+    }
+
+    private suspend fun downloadSessionFile(link: GroupRelay.AttachmentLink): GroupAttachment? {
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val url = if (link.href.startsWith("http")) link.href else "https://muse.ai" + link.href
+                val safeName = link.name.replace(Regex("[^a-zA-Z0-9._-]+"), "_").take(100)
+                    .ifBlank { "lampiran" }
+                val tempDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                    ?: return@runCatching null
+                val tempName = UUID.randomUUID().toString().take(8) + "_$safeName"
+                val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                val request = DownloadManager.Request(Uri.parse(url)).apply {
+                    CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
+                    setTitle("Lampiran estafet: $safeName")
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
+                    setDestinationInExternalFilesDir(
+                        this@MainActivity, Environment.DIRECTORY_DOWNLOADS, tempName
+                    )
+                }
+                val downloadId = dm.enqueue(request)
+                val deadline = System.currentTimeMillis() + 60_000L
+                var done = false
+                while (System.currentTimeMillis() < deadline) {
+                    val status = dm.query(DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        } else -1
+                    }
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        done = true
+                        break
+                    }
+                    if (status == DownloadManager.STATUS_FAILED) break
+                    delay(1_000L)
+                }
+                if (!done) return@runCatching null
+                val tempFile = File(tempDir, tempName)
+                if (!tempFile.exists() || tempFile.length() == 0L) return@runCatching null
+                val dir = File(filesDir, "group_attachments").apply { mkdirs() }
+                val dest = File(dir, tempName)
+                if (!tempFile.renameTo(dest)) {
+                    tempFile.copyTo(dest, overwrite = true)
+                    tempFile.delete()
+                }
+                val ext = safeName.substringAfterLast('.', "").lowercase()
+                GroupAttachment(
+                    uri = FileProvider.getUriForFile(this@MainActivity, FILE_PROVIDER_AUTHORITY, dest),
+                    name = link.name,
+                    mime = android.webkit.MimeTypeMap.getSingleton()
+                        .getMimeTypeFromExtension(ext),
+                    size = dest.length()
+                )
+            }.getOrNull()
+        }
     }
 
     private fun returnToHome() {
@@ -1063,6 +1346,15 @@ class MainActivity : ComponentActivity() {
         filePathCallback: ValueCallback<Array<Uri>>,
         fileChooserParams: WebChromeClient.FileChooserParams
     ): Boolean {
+        // Cabang programatik (estafet): lampiran yang sedang dikirim langsung
+        // diserahkan ke chooser tanpa membuka pemilih file.
+        val relayUri = relayPendingAttachmentUri
+        if (relayUri != null) {
+            relayPendingAttachmentUri = null
+            relayAttachmentDelivered = true
+            filePathCallback.onReceiveValue(arrayOf(relayUri))
+            return true
+        }
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = filePathCallback
 
