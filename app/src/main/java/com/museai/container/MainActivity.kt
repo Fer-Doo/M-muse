@@ -6,6 +6,7 @@ import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -1301,38 +1302,34 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
     }
 
-    /** v1.9.7: "bangunkan" sesi giliran — ketuk TEPAT di composer (kotaknya
-     *  dibaca dari halaman lewat JS), bukan koordinat buta. Ketukan buta di
-     *  jendela kecil bisa menyasar navigasi dan memindahkan sesi ke halaman
-     *  lain (mis. daftar chat "Sasaran") sehingga prompt tidak pernah
-     *  terkirim (video 16:57: "tidak benar-benar terkirim setelah 3
-     *  percobaan"). Ketukan di composer memfokuskannya (+ keyboard muncul),
-     *  dan fokus itulah yang mengaktifkan sesi. Bila kotak composer tidak
-     *  terbaca, jatuh ke tengah-bawah (posisi composer biasanya).
-     *  Mengembalikan cara ketukan dilakukan, untuk log teknis. */
+    /** v1.9.12: "bangunkan hantu" (ghost) — aktifkan sesi TANPA keyboard.
+     *  (1) fokuskan composer lewat JS (tidak memunculkan keyboard),
+     *  (2) satu ketukan di tengah area chat (gestur, terbukti mengaktifkan
+     *  sesi sejak v1.9.4; bukan di composer, jadi keyboard tidak muncul),
+     *  (3) jaring pengaman: sembunyikan keyboard bila toh sempat muncul.
+     *  Mengembalikan cara bangunkan, untuk log teknis. */
     private suspend fun wakeRelayWebView(webView: WebView): String {
-        val rect = GroupRelay.composerRect(webView)
-        return withContext(Dispatchers.Main) {
+        val focusResult = GroupRelay.focusComposer(webView)
+        val tapped = withContext(Dispatchers.Main) {
             val w = webView.width
             val h = webView.height
-            if (w <= 0 || h <= 0) return@withContext "no-view"
-            val scale = webView.scale
-            val density = webView.resources.displayMetrics.density
-            val (x, y) = if (rect != null) {
-                ((rect.x + rect.w / 2f) * scale) to ((rect.y + rect.h / 2f) * scale)
-            } else {
-                (w / 2f) to (h - 28f * density)
-            }
+            if (w <= 0 || h <= 0) return@withContext false
             webView.requestFocus()
             val downTime = SystemClock.uptimeMillis()
             webView.dispatchTouchEvent(
-                MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
+                MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, w / 2f, h / 2f, 0)
             )
             webView.dispatchTouchEvent(
-                MotionEvent.obtain(downTime, downTime + 80, MotionEvent.ACTION_UP, x, y, 0)
+                MotionEvent.obtain(downTime, downTime + 80, MotionEvent.ACTION_UP, w / 2f, h / 2f, 0)
             )
-            if (rect != null) "composer ${rect.w.toInt()}x${rect.h.toInt()} CSS px" else "fallback bawah-tengah"
+            true
         }
+        delay(700L)
+        withContext(Dispatchers.Main) {
+            val imm = webView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(webView.windowToken, 0)
+        }
+        return "ghost fokus=$focusResult ketuk-tengah=$tapped"
     }
 
     /**
@@ -1429,7 +1426,7 @@ class MainActivity : ComponentActivity() {
                         continue
                     }
                     val how = wakeRelayWebView(webView)
-                    RelayLog.add("wake-all", "bangunkan sesi ${member.label} (ketuk composer: $how)")
+                    RelayLog.add("wake-all", "bangunkan sesi ${member.label} (ghost: $how)")
                     ok++
                 } catch (e: Exception) {
                     RelayLog.add("wake-all", "${member.label}: gagal — ${e.message}")
@@ -1550,10 +1547,9 @@ class MainActivity : ComponentActivity() {
         }
         delay(800L)
 
-        // v1.9.7: bangunkan sesi — ketuk tepat di composer supaya terfokus
-        // (+ keyboard muncul) dan akun aktif.
+        // v1.9.12: bangunkan sesi cara hantu — tanpa keyboard.
         val wakeHow = wakeRelayWebView(webView)
-        RelayLog.add(tag, "bangunkan sesi ${account.label} (ketuk composer: $wakeHow)")
+        RelayLog.add(tag, "bangunkan sesi ${account.label} (ghost: $wakeHow)")
 
         // v1.9.7: pastikan masih di halaman chat setelah ketukan — bila halaman
         // berpindah (mis. ke daftar chat), muat ulang sesi dan tunggu composer.

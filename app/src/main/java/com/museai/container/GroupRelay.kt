@@ -103,6 +103,11 @@ object GroupRelay {
         }.getOrNull()
     }
 
+    /** Memfokuskan composer lewat JS (tanpa ketukan — keyboard tidak muncul).
+     *  Hasil: "focused" / "no-composer". */
+    suspend fun focusComposer(webView: WebView): String =
+        evalJs(webView, FOCUS_JS) ?: "no-composer"
+
     /** Mengisi composer dengan teks prompt. Hasil: "filled-textarea" / "filled-editable" / "no-composer". */
     suspend fun fillComposer(webView: WebView, text: String): String =
         evalJs(webView, FILL_JS.replace("__RELAY_TEXT__", JSONObject.quote(text))) ?: "no-composer"
@@ -353,6 +358,18 @@ object GroupRelay {
             var r = c.getBoundingClientRect();
             return JSON.stringify({x: r.x, y: r.y, w: r.width, h: r.height});
           } catch (e) { return ''; }
+        })()
+    """.trimIndent()
+
+    private val FOCUS_JS = """
+        (function() {
+        $FIND_COMPOSER_FN
+          try {
+            var c = relayFindComposer();
+            if (!c) return 'no-composer';
+            c.focus();
+            return 'focused';
+          } catch (e) { return 'no-composer'; }
         })()
     """.trimIndent()
 
