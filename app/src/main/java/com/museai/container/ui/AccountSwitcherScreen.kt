@@ -1,7 +1,5 @@
 package com.museai.container.ui
 
-import android.content.Context
-import android.webkit.WebView
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -116,7 +114,6 @@ fun AccountSwitcherScreen(
     relayRunningGroupId: String?,
     relayStatusText: String,
     relayStageAccountId: String?,
-    relayWebViewFactory: (Context, MuseAccount) -> WebView,
     onToggleGroupRelay: (LocalGroup, Boolean, Int) -> Unit,
     onStopRelay: () -> Unit,
     autoRunningGroupId: String?,
@@ -175,7 +172,6 @@ fun AccountSwitcherScreen(
                         relayRunningGroupId = relayRunningGroupId,
                         relayStatusText = relayStatusText,
                         relayStageAccountId = relayStageAccountId,
-                        relayWebViewFactory = relayWebViewFactory,
                         onToggleGroupRelay = onToggleGroupRelay,
                         onStopRelay = onStopRelay,
                         autoRunningGroupId = autoRunningGroupId,

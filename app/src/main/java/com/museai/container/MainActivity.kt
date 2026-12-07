@@ -18,10 +18,12 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.view.Display
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -29,11 +31,20 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.museai.container.ui.AccountFilter
@@ -149,7 +160,10 @@ class MainActivity : ComponentActivity() {
     private var autoMaxTurns: Int = 50
     private val stopAutoReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == AutoRelayService.ACTION_STOP_AUTO) stopAutoMode()
+            when (intent?.action) {
+                AutoRelayService.ACTION_STOP_AUTO -> stopAutoMode()
+                AutoRelayService.ACTION_STOP_RELAY -> stopRelay()
+            }
         }
     }
 
@@ -180,7 +194,10 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(
             this,
             stopAutoReceiver,
-            IntentFilter(AutoRelayService.ACTION_STOP_AUTO),
+            IntentFilter().apply {
+                addAction(AutoRelayService.ACTION_STOP_AUTO)
+                addAction(AutoRelayService.ACTION_STOP_RELAY)
+            },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
@@ -260,24 +277,6 @@ class MainActivity : ComponentActivity() {
                         relayRunningGroupId = relayRunningGroupId,
                         relayStatusText = relayStatusText,
                         relayStageAccountId = relayStageAccountId,
-                        relayWebViewFactory = { context, account ->
-                            registerAccountEventCallbacks(account)
-                            webViewManager.getOrCreateWebView(
-                                context = context,
-                                account = account,
-                                onProgressChanged = {},
-                                onUsageCaptured = { captured, isManual ->
-                                    handleUsageCaptured(account.id, captured, showToast = isManual)
-                                },
-                                onUsageSyncFailed = {},
-                                onRendererGone = {
-                                    warmAccountIds = webViewManager.warmAccountIds
-                                },
-                                onShowFileChooser = ::launchFileChooser
-                            ).also {
-                                warmAccountIds = webViewManager.warmAccountIds
-                            }
-                        },
                         onToggleGroupRelay = { target, enabled, rounds ->
                             setGroupRelay(target, enabled, rounds)
                         },
@@ -353,6 +352,14 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
+
+                // Panggung estafet permanen (v1.7.0) — hidup selama Activity,
+                // di luar pergantian tab/layar, supaya giliran tidak mati
+                // saat layar grup ditinggal.
+                RelayStageHost(
+                    stageAccountId = relayStageAccountId,
+                    accounts = accounts
+                )
             }
         }
 
@@ -377,7 +384,16 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
-        webViewManager.pauseAllWebViews()
+        // v1.7.0: saat estafet/otomatis berjalan, WebView giliran yang sedang
+        // jalan jangan di-pause — kalau di-pause, halaman muse.ai membeku:
+        // composer tidak pernah muncul dan balasan tidak mengalir (log
+        // 09:32 & 09:54). WebView lain tetap di-pause seperti biasa.
+        if (relayJob?.isActive == true || autoJob?.isActive == true) {
+            relayStageAccountId?.let { webViewManager.pauseOtherWebViews(exceptId = it) }
+                ?: webViewManager.pauseAllWebViews()
+        } else {
+            webViewManager.pauseAllWebViews()
+        }
         super.onPause()
     }
 
@@ -503,7 +519,9 @@ class MainActivity : ComponentActivity() {
             relayStopRequested = true
             autoJob?.cancel()
             autoRunningGroupId = null
-            AutoRelayService.stop(this)
+            if (relayJob?.isActive != true) {
+                AutoRelayService.stop(this)
+            }
         }
         groups = groups.filterNot { it.id == group.id }
         groupRepository.saveGroups(groups)
@@ -839,21 +857,36 @@ class MainActivity : ComponentActivity() {
             appendGroupMessage(group, "Sistem", "Estafet butuh minimal 2 akun anggota di grup ini.")
             return
         }
+        if (autoJob?.isActive == true || autoRunningGroupId != null) {
+            appendGroupMessage(group, "Sistem", "Estafet tidak bisa dimulai saat Mode Otomatis sedang berjalan.")
+            return
+        }
         relayStopRequested = false
+        // v1.7.0: layanan latar menjaga proses tetap hidup selama lari —
+        // tanpa ini, aplikasi yang diminimize bisa dibekukan/dimatikan
+        // sistem di tengah giliran (log 09:44: jeda 4,5 menit tanpa log,
+        // lalu aplikasi mulai ulang 09:53).
+        AutoRelayService.startRelay(this, group.name, group.relayRounds.coerceIn(1, 10))
         relayJob = lifecycleScope.launch {
-            appendGroupMessage(
-                group, "Sistem",
-                "⚡ Estafet dimulai • ${group.relayRounds.coerceIn(1, 10)} putaran • ${members.size} akun"
-            )
-            when (val outcome = runRelayLoop(group, triggerText, triggerAttachmentUri)) {
-                RelayOutcome.Completed -> appendGroupMessage(
+            try {
+                appendGroupMessage(
                     group, "Sistem",
-                    "⚡ Estafet selesai • ${group.relayRounds.coerceIn(1, 10)} putaran."
+                    "⚡ Estafet dimulai • ${group.relayRounds.coerceIn(1, 10)} putaran • ${members.size} akun"
                 )
-                RelayOutcome.Stopped -> appendGroupMessage(group, "Sistem", "⚡ Estafet dihentikan.")
-                is RelayOutcome.Failed -> appendGroupMessage(
-                    group, "Sistem", "⚡ Estafet berhenti: ${outcome.reason}"
-                )
+                when (val outcome = runRelayLoop(group, triggerText, triggerAttachmentUri)) {
+                    RelayOutcome.Completed -> appendGroupMessage(
+                        group, "Sistem",
+                        "⚡ Estafet selesai • ${group.relayRounds.coerceIn(1, 10)} putaran."
+                    )
+                    RelayOutcome.Stopped -> appendGroupMessage(group, "Sistem", "⚡ Estafet dihentikan.")
+                    is RelayOutcome.Failed -> appendGroupMessage(
+                        group, "Sistem", "⚡ Estafet berhenti: ${outcome.reason}"
+                    )
+                }
+            } finally {
+                if (autoJob?.isActive != true && autoRunningGroupId == null) {
+                    AutoRelayService.stop(this@MainActivity)
+                }
             }
         }
     }
@@ -1091,7 +1124,11 @@ class MainActivity : ComponentActivity() {
             } finally {
                 autoRunningGroupId = null
                 relayStatusText = ""
-                AutoRelayService.stop(this@MainActivity)
+                // Layanan dipakai bersama estafet manual (v1.7.0): jangan
+                // dimatikan bila ada lari manual yang masih jalan.
+                if (relayJob?.isActive != true) {
+                    AutoRelayService.stop(this@MainActivity)
+                }
             }
         }
     }
@@ -1122,6 +1159,15 @@ class MainActivity : ComponentActivity() {
             RelayLog.add("ESTAFET", "pemanasan sesi saat aplikasi dibuka: ${warmable.size} akun")
             val withCookies = webViewManager.accountsWithCookies(warmable.map { it.id })
             for (account in warmable) {
+                // v1.7.0: pemanasan BERHENTI begitu estafet/otomatis mulai —
+                // membuat WebView baru mem-pause WebView lain (pauseOthers),
+                // jadi pemanasan yang jalan berbarengan dengan giliran bisa
+                // membekukan halaman giliran itu (log 09:54: eosxda tidak
+                // pernah dapat composer sementara pemanasan denzxda jalan).
+                if (relayJob?.isActive == true || autoJob?.isActive == true) {
+                    RelayLog.add("ESTAFET", "pemanasan dihentikan — estafet/otomatis sedang berjalan")
+                    return@launch
+                }
                 if (account.id !in withCookies) {
                     RelayLog.add("ESTAFET", "lewati ${account.label} (belum login — tanpa cookie)")
                     continue
@@ -1145,6 +1191,65 @@ class MainActivity : ComponentActivity() {
                     RelayLog.add("ESTAFET", "sesi ${account.label} belum siap setelah 30 detik")
                 }
                 delay(1_500L)
+            }
+        }
+    }
+
+    /** Wadah panggung estafet permanen (v1.7.0) — diisi composable RelayStageHost. */
+    private var relayStageContainer: FrameLayout? = null
+
+    /** Menempelkan WebView giliran ke panggung permanen, bila belum menempel
+     *  di mana pun (mis. baru dibuat, atau lepas saat layar sesi ditutup).
+     *  WebView yang sedang tampil di layar sesi TIDAK dicuri — giliran tetap
+     *  jalan di WebView yang terlihat itu. */
+    private fun attachToRelayStage(webView: WebView) {
+        val container = relayStageContainer ?: return
+        if (webView.parent != null) return
+        container.removeAllViews()
+        container.addView(
+            webView,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        webView.resumeTimers()
+        webView.onResume()
+    }
+
+    /**
+     * Panggung estafet permanen (v1.7.0). WebView giliran estafet tinggal di
+     * sini — di root Activity, di luar layar grup — supaya pindah tab, tutup
+     * layar grup, atau buka tab lain tidak melepas WebView dari jendela.
+     * Sebelum ini panggungnya ada di dalam GroupChatView: begitu layar grup
+     * ditinggal, AndroidView-nya dibuang, WebView lepas dari jendela dan
+     * halamannya membeku (log 09:32 & 09:54: composer tidak pernah muncul,
+     * balasan tidak mengalir).
+     * Panggung ini tidak terlihat (alpha 0, ditaruh di luar layar) — yang
+     * terlihat hanya indikator mengetik di layar grup.
+     */
+    @Composable
+    private fun RelayStageHost(stageAccountId: String?, accounts: List<MuseAccount>) {
+        val containerRef = remember { mutableStateOf<FrameLayout?>(null) }
+        AndroidView(
+            modifier = Modifier
+                .alpha(0f)
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(0, 0) { placeable.placeRelative(3000, 0) }
+                }
+                .fillMaxWidth()
+                .height(210.dp),
+            factory = { ctx -> FrameLayout(ctx).also { relayStageContainer = it; containerRef.value = it } }
+        )
+        LaunchedEffect(stageAccountId) {
+            val id = stageAccountId ?: return@LaunchedEffect
+            val account = accounts.firstOrNull { it.id == id } ?: return@LaunchedEffect
+            if (containerRef.value == null) return@LaunchedEffect
+            val webView = obtainRelayWebView(account)
+            attachToRelayStage(webView)
+            if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
+                webView.loadUrl(account.targetUrl)
             }
         }
     }
@@ -1221,6 +1326,7 @@ class MainActivity : ComponentActivity() {
     ): RelayTurnResult {
         val tag = "ESTAFET"
         val webView = obtainRelayWebView(account)
+        attachToRelayStage(webView)
         webViewManager.resumeActiveWebView(account.id)
         RelayLog.add(tag, "--- giliran ${account.label} ---")
         RelayLog.add(tag, "prompt (${prompt.length} char): " + prompt.replace("\n", " ⏎ ").take(500))

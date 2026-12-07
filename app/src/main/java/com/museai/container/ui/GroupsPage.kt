@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.webkit.WebView
 import android.widget.Toast
 import java.io.File
 import java.io.FileInputStream
@@ -71,7 +70,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,13 +81,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -114,7 +110,6 @@ fun GroupsPage(
     relayRunningGroupId: String?,
     relayStatusText: String,
     relayStageAccountId: String?,
-    relayWebViewFactory: (Context, MuseAccount) -> WebView,
     onToggleGroupRelay: (LocalGroup, Boolean, Int) -> Unit,
     onStopRelay: () -> Unit,
     autoRunningGroupId: String?,
@@ -152,7 +147,6 @@ fun GroupsPage(
             relayRunning = relayRunningGroupId == openGroup.id,
             relayStatusText = relayStatusText,
             relayStageAccount = accounts.firstOrNull { it.id == relayStageAccountId },
-            relayWebViewFactory = relayWebViewFactory,
             onToggleRelay = { enabled, rounds -> onToggleGroupRelay(openGroup, enabled, rounds) },
             onStopRelay = onStopRelay,
             autoRunning = autoRunningGroupId == openGroup.id,
@@ -529,7 +523,6 @@ private fun GroupChatView(
     relayRunning: Boolean,
     relayStatusText: String,
     relayStageAccount: MuseAccount?,
-    relayWebViewFactory: (Context, MuseAccount) -> WebView,
     onToggleRelay: (Boolean, Int) -> Unit,
     onStopRelay: () -> Unit,
     autoRunning: Boolean,
@@ -901,35 +894,10 @@ private fun GroupChatView(
             }
         }
 
-        if (relayStageAccount != null) {
-            // The working session stays attached and fully laid out (the
-            // relay reads its page text), but it is hosted off-screen and
-            // invisible: the user only sees the typing indicator below.
-            key(relayStageAccount.id) {
-                AndroidView(
-                    modifier = Modifier
-                        .alpha(0f)
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            layout(0, 0) { placeable.placeRelative(3000, 0) }
-                        }
-                        .fillMaxWidth()
-                        .height(210.dp),
-                    factory = { ctx ->
-                        relayWebViewFactory(ctx, relayStageAccount).apply {
-                            if (url.isNullOrBlank() || url == "about:blank") {
-                                loadUrl(relayStageAccount.targetUrl)
-                            }
-                        }
-                    },
-                    update = { webView ->
-                        webView.resumeTimers()
-                        webView.onResume()
-                    }
-                )
-            }
-        }
-
+        // Panggung estafet tidak lagi di sini (v1.7.0): WebView giliran
+        // tinggal di RelayStageHost di root Activity, supaya pindah tab atau
+        // tutup layar grup tidak melepasnya dari jendela. Di sini tinggal
+        // indikator mengetik di bawah.
         LazyColumn(
             state = listState,
             modifier = Modifier
