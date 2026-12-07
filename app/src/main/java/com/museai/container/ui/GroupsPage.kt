@@ -792,12 +792,6 @@ private fun GroupChatView(
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "🤖 Mode Otomatis",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = MuseColors.TextPrimary
-                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)

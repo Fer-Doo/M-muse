@@ -636,14 +636,14 @@ internal fun MonitorHeaderBlock(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MuseColors.CanvasBg,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Hub,
                                 contentDescription = null,
                                 tint = MuseColors.Teal,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -687,14 +687,14 @@ internal fun MonitorHeaderBlock(
                         border = BorderStroke(2.dp, MuseColors.OnYellow)
                     ) {
                         Box(
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(48.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Segarkan telemetri",
                                 tint = MuseColors.OnYellow,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
