@@ -1421,8 +1421,9 @@ class MainActivity : ComponentActivity() {
                 Toast.makeText(this@MainActivity, "Grup ini belum punya anggota.", Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            Toast.makeText(this@MainActivity, "Membangunkan ${members.size} akun…", Toast.LENGTH_SHORT).show()
-            var ok = 0
+            // v1.9.37: toast "Membangunkan N akun…" dihapus (Yagi:
+            // "Ini juga hapus") — proses bangun jalan diam-diam,
+            // hasilnya tercatat di log rotasi.
             for (member in members) {
                 try {
                     val webView = obtainRelayWebView(member)
@@ -1446,12 +1447,14 @@ class MainActivity : ComponentActivity() {
                     }
                     val how = wakeRelayWebView(webView)
                     RelayLog.add("wake-all", "bangunkan sesi ${member.label} (ghost: $how)")
-                    ok++
                 } catch (e: Exception) {
                     RelayLog.add("wake-all", "${member.label}: gagal — ${e.message}")
                 }
             }
-            Toast.makeText(this@MainActivity, "Selesai: $ok dari ${members.size} akun dibangunkan.", Toast.LENGTH_SHORT).show()
+            // v1.9.37: toast selesai "Selesai: X dari N akun
+            // dibangunkan." juga dihapus — satu paket dengan toast
+            // "Membangunkan…" di atas. Peringatan (rotasi sedang
+            // jalan / grup belum punya anggota) tetap dipertahankan.
         }
     }
 
