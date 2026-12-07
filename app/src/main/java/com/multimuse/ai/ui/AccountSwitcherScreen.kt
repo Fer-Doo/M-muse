@@ -647,14 +647,15 @@ private fun MobileNavDockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // v1.9.48: tab yang dipilih jadi pil kuning (ikon+teks navy gelap);
-    // yang tidak dipilih pilnya mengikuti background teal.
-    val contentColor = if (selected) MuseColors.CanvasBg else MuseColors.OnTeal
+    // v1.9.51: tab yang dipilih jadi pil kuning (ikon+teks navy gelap);
+    // yang tidak dipilih pilnya warna background utama (CanvasBg) dengan
+    // ikon+teks terang — bukan transparan/tosca.
+    val contentColor = if (selected) MuseColors.CanvasBg else MuseColors.Ink
     Box(
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (selected) MuseColors.Yellow else Color.Transparent)
+            .background(if (selected) MuseColors.Yellow else MuseColors.CanvasBg)
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
@@ -907,9 +908,10 @@ private fun DarkPillFilterDock(
                         .weight(1f)
                         .height(38.dp)
                         .clip(CircleShape)
-                        // v1.9.48: yang dipilih jadi pil kuning; yang tidak
-                        // dipilih pilnya mengikuti background teal.
-                        .background(if (selected) MuseColors.Yellow else Color.Transparent)
+                        // v1.9.51: yang dipilih pil kuning; yang tidak
+                        // dipilih pilnya warna background utama (CanvasBg
+                        // navy gelap) — bukan transparan/tosca.
+                        .background(if (selected) MuseColors.Yellow else MuseColors.CanvasBg)
                         .clickable { onFilterSelected(filter) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -922,19 +924,20 @@ private fun DarkPillFilterDock(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
-                            color = if (selected) MuseColors.CanvasBg else MuseColors.OnTeal,
+                            color = if (selected) MuseColors.CanvasBg else MuseColors.Ink,
                             maxLines = 1
                         )
                         Surface(
                             shape = CircleShape,
-                            // v1.9.48: badge di pil kuning jadi gelap
-                            // (angka kuning); di pil teal tetap putih redup.
-                            color = if (selected) MuseColors.CanvasBg else Color.White.copy(alpha = 0.16f)
+                            // v1.9.51: badge di pil kuning jadi gelap
+                            // (angka kuning); di pil gelap jadi kuning
+                            // (angka gelap) supaya tetap kebaca.
+                            color = if (selected) MuseColors.CanvasBg else MuseColors.Yellow
                         ) {
                             Text(
                                 text = "$count",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = if (selected) MuseColors.Yellow else MuseColors.OnTeal,
+                                color = if (selected) MuseColors.Yellow else MuseColors.OnYellow,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
