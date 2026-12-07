@@ -827,6 +827,11 @@ class MainActivity : ComponentActivity() {
 
     private class RelayException(message: String) : Exception(message)
 
+    /** v1.9.3: giliran dilewati karena akun tidak konek di muse.ai
+     *  ("Tidak ada aktivitas"). Berbeda dari RelayException biasa — lari
+     *  estafet LANJUT ke anggota berikutnya, bukan berhenti total. */
+    private class MemberOfflineException(message: String) : RelayException(message)
+
     private data class RelayTurnResult(val reply: String, val attachment: GroupAttachment? = null)
 
     private fun setGroupRelay(group: LocalGroup, enabled: Boolean, rounds: Int) {
@@ -975,7 +980,19 @@ class MainActivity : ComponentActivity() {
                     }
                     val attachmentForTurn =
                         if (round == 1 && member == members.first()) triggerAttachmentUri else null
-                    val result = runRelayTurn(member, prompt, attachmentForTurn)
+                    // v1.9.3: anggota yang akunnya tidak konek dilewati saja,
+                    // lari lanjut ke anggota berikutnya (bukan berhenti total).
+                    val result = try {
+                        runRelayTurn(member, prompt, attachmentForTurn)
+                    } catch (e: MemberOfflineException) {
+                        RelayLog.add("ESTAFET", "LEWATI ${member.label}: ${e.message}")
+                        appendGroupMessage(
+                            group,
+                            "Sistem",
+                            "⚠ ${member.label} dilewati — akunnya tidak konek (Tidak ada aktivitas di muse.ai). Buka akun itu di tab Akun, pastikan hijaunya nyala."
+                        )
+                        continue
+                    }
                     appendGroupMessage(
                         group, member.label, result.reply,
                         senderId = member.id, attachment = result.attachment
@@ -1629,6 +1646,8 @@ class MainActivity : ComponentActivity() {
         var lastSummary = ""
         var sentAt = System.currentTimeMillis()
         var resent = false
+        // v1.9.3: hitung poll berturut-turut saat akun tampak tidak konek.
+        var idleStreak = 0
         while (System.currentTimeMillis() < deadline) {
             if (relayStopRequested) throw RelayException("dihentikan pengguna.")
             delay(1_000L)
@@ -1654,14 +1673,35 @@ class MainActivity : ComponentActivity() {
                 delay(700L)
                 GroupRelay.clickSend(webView)
                 sentAt = System.currentTimeMillis()
+                idleStreak = 0
                 relayStatusText = "Menunggu balasan ${account.label}…"
                 continue
             }
             if (replyNow.isEmpty()) {
                 stableText = null
                 stablePolls = 0
+                // v1.9.3: akun tidak konek di muse.ai ("Tidak ada aktivitas")
+                // tidak akan menjawab — jangan bakar waktu sampai timeout
+                // 4 menit. Bila balasan masih kosong DAN label itu tampak
+                // terus-menerus, lewati anggota ini. Batas 30 detik bila
+                // tidak sedang memproses; 120 detik bila generating==true
+                // tapi teks tak kunjung muncul (giliran paling lambat yang
+                // pernah tercatat baru keluar teks di detik ke-65, log #9).
+                if (pageTxt.contains("tidak ada aktivitas", ignoreCase = true)) {
+                    idleStreak++
+                    val limit = if (poll?.generating == true) 120 else 30
+                    if (idleStreak >= limit) {
+                        RelayLog.add(tag, "akun ${account.label} TIDAK KONEK (Tidak ada aktivitas, $idleStreak detik tanpa teks, generating=${poll?.generating}) — giliran dilewati")
+                        throw MemberOfflineException(
+                            "akun ${account.label} tidak konek (Tidak ada aktivitas di muse.ai)"
+                        )
+                    }
+                } else {
+                    idleStreak = 0
+                }
                 continue
             }
+            idleStreak = 0
             if (replyNow == stableText) {
                 stablePolls++
                 val needed = if (poll?.generating == true) 6 else 3
