@@ -907,34 +907,47 @@ private fun GroupChatView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (autoRunning) {
+                        // v1.9.55: tombol otomatis jadi ikon saja (■) —
+                        // "Mulai Otomatis" makan tempat, padahal ikon
+                        // play-nya sudah ada.
                         Surface(
                             onClick = onStopAutoMode,
-                            shape = RoundedCornerShape(50),
+                            shape = CircleShape,
                             color = MuseColors.DangerRed,
-                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                            modifier = Modifier.size(32.dp)
                         ) {
-                            Text(
-                                text = "■ Berhenti",
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MuseColors.Ink
-                            )
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "■",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MuseColors.Ink
+                                )
+                            }
                         }
                     } else if (group.relayEnabled) {
                         Surface(
                             onClick = { if (!relayRunning) onStartAutoMode() },
-                            shape = RoundedCornerShape(50),
+                            shape = CircleShape,
                             color = if (relayRunning) MuseColors.SurfaceSand else MuseColors.Teal,
-                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                            modifier = Modifier.size(32.dp)
                         ) {
-                            Text(
-                                text = "▶ Mulai Otomatis",
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
-                            )
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "▶",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
+                                )
+                            }
                         }
                     }
                     Surface(
@@ -944,7 +957,7 @@ private fun GroupChatView(
                         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                     ) {
                         Text(
-                            text = "Isi percakapan",
+                            text = "Isi chat",
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
