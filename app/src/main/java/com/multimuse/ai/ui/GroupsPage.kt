@@ -69,7 +69,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -595,6 +598,12 @@ private fun GroupChatView(
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var relayPanelExpanded by remember { mutableStateOf(false) }
     var showThemeMenu by remember { mutableStateOf(false) }
+    // v1.9.58: dialog isi manual giliran/jeda (Yagi: pil 10/25/50/100
+    // dan 5/15/30 dibuang, maunya isi sendiri).
+    var editTurns by remember { mutableStateOf(false) }
+    var editDelay by remember { mutableStateOf(false) }
+    var turnsInput by remember { mutableStateOf("") }
+    var delayInput by remember { mutableStateOf("") }
     var showRelayInfo by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -835,28 +844,40 @@ private fun GroupChatView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Maks giliran:",
+                            text = "Giliran:",
                             fontSize = 11.sp,
                             color = MuseColors.TextSecondary
                         )
-                        listOf(10, 25, 50, 100).forEach { maxTurns ->
-                            val selected = group.autoMaxTurns == maxTurns
-                            Surface(
-                                onClick = {
-                                    if (!relayRunning && !autoRunning) {
-                                        onSetAutoSettings(maxTurns, group.autoDelaySec)
-                                    }
-                                },
-                                shape = RoundedCornerShape(50),
-                                color = if (selected) MuseColors.Teal else MuseColors.SurfaceWhite,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        // v1.9.58: giliran isi manual — pil tetap (Yagi:
+                        // "Input nomer pil ok"); ketuk pil untuk ketik
+                        // angka sendiri (1–100), pil 10/25/50/100 dibuang.
+                        Surface(
+                            onClick = {
+                                if (!relayRunning && !autoRunning) {
+                                    turnsInput = group.autoMaxTurns.toString()
+                                    editTurns = true
+                                }
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MuseColors.Teal,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "$maxTurns",
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    text = "${group.autoMaxTurns}",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) MuseColors.OnTeal else MuseColors.TextPrimary
+                                    color = MuseColors.OnTeal
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Ubah giliran",
+                                    tint = MuseColors.OnTeal,
+                                    modifier = Modifier.size(12.dp)
                                 )
                             }
                         }
@@ -866,34 +887,152 @@ private fun GroupChatView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Jeda antar lari:",
+                            text = "Jeda respon:",
                             fontSize = 11.sp,
                             color = MuseColors.TextSecondary
                         )
-                        listOf(5, 15, 30).forEach { delaySec ->
-                            val selected = group.autoDelaySec == delaySec
-                            Surface(
-                                onClick = {
-                                    if (!relayRunning && !autoRunning) {
-                                        onSetAutoSettings(group.autoMaxTurns, delaySec)
-                                    }
-                                },
-                                shape = RoundedCornerShape(50),
-                                color = if (selected) MuseColors.Teal else MuseColors.SurfaceWhite,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        // v1.9.58: jeda isi manual — sama seperti giliran;
+                        // pil 5/15/30 dtk dibuang.
+                        Surface(
+                            onClick = {
+                                if (!relayRunning && !autoRunning) {
+                                    delayInput = group.autoDelaySec.toString()
+                                    editDelay = true
+                                }
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MuseColors.Teal,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "${delaySec} dtk",
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    text = "${group.autoDelaySec} dtk",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) MuseColors.OnTeal else MuseColors.TextPrimary
+                                    color = MuseColors.OnTeal
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Ubah jeda",
+                                    tint = MuseColors.OnTeal,
+                                    modifier = Modifier.size(12.dp)
                                 )
                             }
                         }
                     }
                 // v1.9.40: baris "Mulai Otomatis" dipindah ke baris aksi
                 // tunggal di bawah (samakan pil) — lihat di bawah.
+                }
+                // v1.9.58: dialog isi manual giliran (1–100) dan jeda
+                // respon dalam detik (0–120); Simpan aktif cuma kalau
+                // angkanya valid.
+                if (editTurns) {
+                    val parsed = turnsInput.trim().toIntOrNull()
+                    val valid = parsed != null && parsed in 1..100
+                    AlertDialog(
+                        onDismissRequest = { editTurns = false },
+                        containerColor = MuseColors.SurfaceWhite,
+                        title = {
+                            Text(
+                                text = "Giliran",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MuseColors.Ink
+                            )
+                        },
+                        text = {
+                            OutlinedTextField(
+                                value = turnsInput,
+                                onValueChange = { if (it.length <= 3 && it.all { c -> c.isDigit() }) turnsInput = it },
+                                singleLine = true,
+                                label = { Text("Jumlah giliran (1–100)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MuseColors.Teal,
+                                    unfocusedBorderColor = MuseColors.BorderStrong,
+                                    focusedTextColor = MuseColors.Ink,
+                                    unfocusedTextColor = MuseColors.Ink,
+                                    focusedLabelColor = MuseColors.Teal,
+                                    unfocusedLabelColor = MuseColors.TextSecondary,
+                                    cursorColor = MuseColors.Teal
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    if (valid) {
+                                        onSetAutoSettings(parsed!!.coerceIn(1, 100), group.autoDelaySec)
+                                        editTurns = false
+                                    }
+                                },
+                                enabled = valid
+                            ) {
+                                Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { editTurns = false }) {
+                                Text("Batal", color = MuseColors.TextSecondary)
+                            }
+                        }
+                    )
+                }
+                if (editDelay) {
+                    val parsed = delayInput.trim().toIntOrNull()
+                    val valid = parsed != null && parsed in 0..120
+                    AlertDialog(
+                        onDismissRequest = { editDelay = false },
+                        containerColor = MuseColors.SurfaceWhite,
+                        title = {
+                            Text(
+                                text = "Jeda respon",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MuseColors.Ink
+                            )
+                        },
+                        text = {
+                            OutlinedTextField(
+                                value = delayInput,
+                                onValueChange = { if (it.length <= 3 && it.all { c -> c.isDigit() }) delayInput = it },
+                                singleLine = true,
+                                label = { Text("Jeda dalam detik (0–120)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MuseColors.Teal,
+                                    unfocusedBorderColor = MuseColors.BorderStrong,
+                                    focusedTextColor = MuseColors.Ink,
+                                    unfocusedTextColor = MuseColors.Ink,
+                                    focusedLabelColor = MuseColors.Teal,
+                                    unfocusedLabelColor = MuseColors.TextSecondary,
+                                    cursorColor = MuseColors.Teal
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    if (valid) {
+                                        onSetAutoSettings(group.autoMaxTurns, parsed!!.coerceIn(0, 120))
+                                        editDelay = false
+                                    }
+                                },
+                                enabled = valid
+                            ) {
+                                Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { editDelay = false }) {
+                                Text("Batal", color = MuseColors.TextSecondary)
+                            }
+                        }
+                    )
                 }
                 // v1.9.40: semua aksi panel jadi SATU baris pil bulat
                 // tosca yang sama persis dengan "Mulai Otomatis"
