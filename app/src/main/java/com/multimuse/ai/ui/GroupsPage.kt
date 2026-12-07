@@ -1,4 +1,4 @@
-package com.museai.container.ui
+package com.multimuse.ai.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -92,8 +92,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.museai.container.R
-import com.museai.container.GroupChatNavigation
+import com.multimuse.ai.R
+import com.multimuse.ai.GroupChatNavigation
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

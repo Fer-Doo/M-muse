@@ -1,4 +1,4 @@
-package com.museai.container
+package com.multimuse.ai
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

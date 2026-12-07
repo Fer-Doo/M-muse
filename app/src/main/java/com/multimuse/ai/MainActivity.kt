@@ -1,4 +1,4 @@
-package com.museai.container
+package com.multimuse.ai
 
 import android.Manifest
 import android.app.Activity
@@ -70,23 +70,23 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.museai.container.ui.MuseColors
+import com.multimuse.ai.ui.MuseColors
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
-import com.museai.container.ui.AccountFilter
-import com.museai.container.ui.AccountStatus
-import com.museai.container.ui.AccountSwitcherScreen
-import com.museai.container.ui.AddAccountSheet
-import com.museai.container.ui.DailyActivityPoint
-import com.museai.container.ui.GroupAttachment
-import com.museai.container.ui.HomeTab
-import com.museai.container.ui.LocalGroup
-import com.museai.container.ui.LocalGroupMessage
-import com.museai.container.ui.HomeTelemetry
-import com.museai.container.ui.MuseAccount
-import com.museai.container.ui.MuseUsageQuota
-import com.museai.container.ui.MuseVaultTheme
-import com.museai.container.ui.WebViewWorkspaceScreen
+import com.multimuse.ai.ui.AccountFilter
+import com.multimuse.ai.ui.AccountStatus
+import com.multimuse.ai.ui.AccountSwitcherScreen
+import com.multimuse.ai.ui.AddAccountSheet
+import com.multimuse.ai.ui.DailyActivityPoint
+import com.multimuse.ai.ui.GroupAttachment
+import com.multimuse.ai.ui.HomeTab
+import com.multimuse.ai.ui.LocalGroup
+import com.multimuse.ai.ui.LocalGroupMessage
+import com.multimuse.ai.ui.HomeTelemetry
+import com.multimuse.ai.ui.MuseAccount
+import com.multimuse.ai.ui.MuseUsageQuota
+import com.multimuse.ai.ui.MuseVaultTheme
+import com.multimuse.ai.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -98,7 +98,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
-private const val FILE_PROVIDER_AUTHORITY = "com.museai.container.fileprovider"
+private const val FILE_PROVIDER_AUTHORITY = "com.multimuse.ai.fileprovider"
 private const val MAX_ATTACHMENT_BYTES = 50L * 1024L * 1024L
 
 class MainActivity : ComponentActivity() {

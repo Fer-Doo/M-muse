@@ -1,11 +1,11 @@
-package com.museai.container
+package com.multimuse.ai
 
 import android.content.Context
-import com.museai.container.ui.AccentPreset
-import com.museai.container.ui.AccountStatus
-import com.museai.container.ui.DailyActivityPoint
-import com.museai.container.ui.MuseAccount
-import com.museai.container.ui.MuseUsageQuota
+import com.multimuse.ai.ui.AccentPreset
+import com.multimuse.ai.ui.AccountStatus
+import com.multimuse.ai.ui.DailyActivityPoint
+import com.multimuse.ai.ui.MuseAccount
+import com.multimuse.ai.ui.MuseUsageQuota
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat

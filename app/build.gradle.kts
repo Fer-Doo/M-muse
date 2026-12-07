@@ -14,15 +14,15 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.museai.container"
+    namespace = "com.multimuse.ai"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.museai.container"
+        applicationId = "com.multimuse.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 72
-        versionName = "1.9.33"
+        versionCode = 73
+        versionName = "1.9.34"
     }
 
     signingConfigs {

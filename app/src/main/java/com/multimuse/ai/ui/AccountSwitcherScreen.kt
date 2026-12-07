@@ -1,4 +1,4 @@
-package com.museai.container.ui
+package com.multimuse.ai.ui
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -78,7 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.museai.container.R
+import com.multimuse.ai.R
 import java.util.Locale
 
 @Composable

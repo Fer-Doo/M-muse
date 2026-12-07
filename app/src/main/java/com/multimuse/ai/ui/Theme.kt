@@ -1,4 +1,4 @@
-package com.museai.container.ui
+package com.multimuse.ai.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background

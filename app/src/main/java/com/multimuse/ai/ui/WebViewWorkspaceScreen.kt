@@ -1,4 +1,4 @@
-package com.museai.container.ui
+package com.multimuse.ai.ui
 
 import android.content.Context
 import android.view.ViewGroup

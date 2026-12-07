@@ -1,12 +1,12 @@
-package com.museai.container
+package com.multimuse.ai
 
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Environment
 import android.os.StatFs
 import androidx.webkit.WebViewCompat
-import com.museai.container.ui.HomeTelemetry
-import com.museai.container.ui.MuseAccount
+import com.multimuse.ai.ui.HomeTelemetry
+import com.multimuse.ai.ui.MuseAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

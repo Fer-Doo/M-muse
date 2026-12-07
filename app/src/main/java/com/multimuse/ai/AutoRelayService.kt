@@ -1,4 +1,4 @@
-package com.museai.container
+package com.multimuse.ai
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -117,13 +117,13 @@ class AutoRelayService : Service() {
 
     companion object {
         /** Broadcast yang dikirim tombol "Berhenti" di notifikasi; ditangkap MainActivity. */
-        const val ACTION_STOP_AUTO = "com.museai.container.ACTION_STOP_AUTO"
-        const val ACTION_STOP_RELAY = "com.museai.container.ACTION_STOP_RELAY"
+        const val ACTION_STOP_AUTO = "com.multimuse.ai.ACTION_STOP_AUTO"
+        const val ACTION_STOP_RELAY = "com.multimuse.ai.ACTION_STOP_RELAY"
         /** v1.9.0: hentikan apa pun yang sedang berjalan (rotasi atau otomatis). */
-        const val ACTION_STOP_ALL = "com.museai.container.ACTION_STOP_ALL"
+        const val ACTION_STOP_ALL = "com.multimuse.ai.ACTION_STOP_ALL"
 
-        private const val ACTION_START = "com.museai.container.AUTO_START"
-        private const val ACTION_UPDATE = "com.museai.container.AUTO_UPDATE"
+        private const val ACTION_START = "com.multimuse.ai.AUTO_START"
+        private const val ACTION_UPDATE = "com.multimuse.ai.AUTO_UPDATE"
         private const val CHANNEL_ID = "auto_relay"
         private const val NOTIF_ID = 9101
         private const val EXTRA_GROUP_NAME = "group_name"

@@ -1,8 +1,8 @@
-package com.museai.container
+package com.multimuse.ai
 
 import android.content.Context
-import com.museai.container.ui.LocalGroup
-import com.museai.container.ui.LocalGroupMessage
+import com.multimuse.ai.ui.LocalGroup
+import com.multimuse.ai.ui.LocalGroupMessage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID

@@ -1,4 +1,4 @@
-package com.museai.container
+package com.multimuse.ai
 
 import android.content.Context
 import java.io.File

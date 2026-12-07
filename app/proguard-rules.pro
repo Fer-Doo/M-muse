@@ -1,5 +1,5 @@
 # ProGuard / R8 rules for Muse Multi
--keep class com.museai.container.** { *; }
+-keep class com.multimuse.ai.** { *; }
 
 # Keep AndroidX WebKit multi-profile interfaces & boundary classes
 -keep class androidx.webkit.** { *; }

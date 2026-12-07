@@ -1,4 +1,4 @@
-package com.museai.container.ui
+package com.multimuse.ai.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -42,7 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.museai.container.R
+import com.multimuse.ai.R
 
 @Composable
 fun SessionsPage(

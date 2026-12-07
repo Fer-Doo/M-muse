@@ -1,4 +1,4 @@
-package com.museai.container
+package com.multimuse.ai
 
 import android.webkit.WebView
 import kotlinx.coroutines.Dispatchers
