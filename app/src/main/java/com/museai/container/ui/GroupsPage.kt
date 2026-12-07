@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -610,11 +611,27 @@ private fun GroupChatView(
                     color = MuseColors.TextMuted
                 )
             }
-            IconButton(onClick = { relayPanelExpanded = !relayPanelExpanded }) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = "Pengaturan estafet",
-                    tint = MuseColors.TextPrimary
+            Box {
+                IconButton(onClick = { relayPanelExpanded = !relayPanelExpanded }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Pengaturan estafet",
+                        tint = MuseColors.TextPrimary
+                    )
+                }
+                // v1.9.8: indikator status estafet di sudut gir setelan — tosca
+                // bila estafet / mode otomatis sedang jalan, abu-abu bila mati.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-6).dp, y = 6.dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (relayRunning || autoRunning) MuseColors.Teal
+                            else MuseColors.TextMuted
+                        )
+                        .border(1.5.dp, MuseColors.CanvasBg, CircleShape)
                 )
             }
         }
