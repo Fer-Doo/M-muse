@@ -3,8 +3,11 @@ package com.museai.container
 import android.Manifest
 import android.app.Activity
 import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
@@ -139,6 +142,17 @@ class MainActivity : ComponentActivity() {
     private var relayStatusText by mutableStateOf("")
     private var relayStageAccountId by mutableStateOf<String?>(null)
 
+    // --- Mode Otomatis (akun anggota terus saling membalas sendiri, riset) ---
+    private var autoJob: Job? = null
+    private var autoRunningGroupId by mutableStateOf<String?>(null)
+    private var autoTurnsUsed: Int = 0
+    private var autoMaxTurns: Int = 50
+    private val stopAutoReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AutoRelayService.ACTION_STOP_AUTO) stopAutoMode()
+        }
+    }
+
     // --- Lampiran grup (foto/video/file, dua arah) ---
     private var pendingGroupAttachment by mutableStateOf<GroupAttachment?>(null)
     private var relayPendingAttachmentUri: Uri? = null
@@ -163,6 +177,12 @@ class MainActivity : ComponentActivity() {
         MuseNotificationHelper.ensureChannels(this)
         requestNotificationPermissionIfNeeded()
         handleNotificationIntent(intent)
+        ContextCompat.registerReceiver(
+            this,
+            stopAutoReceiver,
+            IntentFilter(AutoRelayService.ACTION_STOP_AUTO),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
 
         if (!webViewManager.isMultiProfileSupported) {
             Toast.makeText(
@@ -258,6 +278,12 @@ class MainActivity : ComponentActivity() {
                             setGroupRelay(target, enabled, rounds)
                         },
                         onStopRelay = { stopRelay() },
+                        autoRunningGroupId = autoRunningGroupId,
+                        onSetAutoSettings = { target, maxTurns, delaySec ->
+                            setAutoSettings(target, maxTurns, delaySec)
+                        },
+                        onStartAutoMode = { target -> startAutoMode(target) },
+                        onStopAutoMode = { stopAutoMode() },
                         onDownloadGroupTranscript = { target -> downloadGroupTranscript(target) },
                         onShareGroupTranscript = { target ->
                             shareText("Log percakapan grup ${target.name}", buildTranscript(target))
@@ -438,6 +464,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteGroup(group: LocalGroup) {
+        if (autoRunningGroupId == group.id) {
+            relayStopRequested = true
+            autoJob?.cancel()
+            autoRunningGroupId = null
+            AutoRelayService.stop(this)
+        }
         groups = groups.filterNot { it.id == group.id }
         groupRepository.saveGroups(groups)
         groupMessages = groupMessages.filterNot { it.groupId == group.id }
@@ -748,6 +780,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private sealed interface RelayOutcome {
+        data object Completed : RelayOutcome
+        data object Stopped : RelayOutcome
+        data class Failed(val reason: String) : RelayOutcome
+    }
+
     private fun startRelay(group: LocalGroup, triggerText: String, triggerAttachmentUri: Uri? = null) {
         val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
         if (members.size < 2) {
@@ -756,78 +794,265 @@ class MainActivity : ComponentActivity() {
         }
         relayStopRequested = false
         relayJob = lifecycleScope.launch {
-            relayRunningGroupId = group.id
-            val rounds = group.relayRounds.coerceIn(1, 10)
-            val transcript = mutableListOf<Pair<String, String>>()
-            transcript.add("Kamu" to triggerText)
-            val seenCount = HashMap<String, Int>()
-            try {
-                RelayLog.add(
-                    "ESTAFET",
-                    "MULAI grup \"${group.name}\" • $rounds putaran • anggota: " +
-                        members.joinToString(", ") { it.label } +
-                        " • pemicu: \"$triggerText\""
+            appendGroupMessage(
+                group, "Sistem",
+                "⚡ Estafet dimulai • ${group.relayRounds.coerceIn(1, 10)} putaran • ${members.size} akun"
+            )
+            when (val outcome = runRelayLoop(group, triggerText, triggerAttachmentUri)) {
+                RelayOutcome.Completed -> appendGroupMessage(
+                    group, "Sistem",
+                    "⚡ Estafet selesai • ${group.relayRounds.coerceIn(1, 10)} putaran."
                 )
-                appendGroupMessage(group, "Sistem", "⚡ Estafet dimulai • $rounds putaran • ${members.size} akun")
-                var stopped = false
-                for (round in 1..rounds) {
-                    if (stopped) break
-                    for (member in members) {
-                        if (relayStopRequested) {
-                            stopped = true
+                RelayOutcome.Stopped -> appendGroupMessage(group, "Sistem", "⚡ Estafet dihentikan.")
+                is RelayOutcome.Failed -> appendGroupMessage(
+                    group, "Sistem", "⚡ Estafet berhenti: ${outcome.reason}"
+                )
+            }
+        }
+    }
+
+    /**
+     * Satu lari estafet (relayRounds putaran): tiap anggota membalas bergiliran
+     * lewat sesi muse.ai-nya. Dipakai estafet manual maupun Mode Otomatis.
+     * [onMemberTurn] dipanggil setiap satu giliran anggota selesai (untuk
+     * menghitung cap Mode Otomatis); [statusTextFor] boleh mengganti teks
+     * status tiap giliran (progres Mode Otomatis).
+     */
+    private suspend fun runRelayLoop(
+        group: LocalGroup,
+        triggerText: String,
+        triggerAttachmentUri: Uri? = null,
+        onMemberTurn: ((MuseAccount) -> Unit)? = null,
+        statusTextFor: ((MuseAccount, Int, Int) -> String)? = null
+    ): RelayOutcome {
+        val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
+        if (members.size < 2) return RelayOutcome.Failed("butuh minimal 2 akun anggota di grup ini.")
+        relayRunningGroupId = group.id
+        val rounds = group.relayRounds.coerceIn(1, 10)
+        val transcript = mutableListOf<Pair<String, String>>()
+        transcript.add("Kamu" to triggerText)
+        val seenCount = HashMap<String, Int>()
+        try {
+            RelayLog.add(
+                "ESTAFET",
+                "MULAI grup \"${group.name}\" • $rounds putaran • anggota: " +
+                    members.joinToString(", ") { it.label } +
+                    " • pemicu: \"$triggerText\""
+            )
+            var stopped = false
+            for (round in 1..rounds) {
+                if (stopped) break
+                for (member in members) {
+                    if (relayStopRequested) {
+                        stopped = true
+                        break
+                    }
+                    val fromIndex = seenCount[member.id] ?: 0
+                    val newEntries = transcript
+                        .subList(fromIndex, transcript.size)
+                        .filter { it.first != member.label }
+                    if (newEntries.isEmpty()) continue
+                    relayStageAccountId = member.id
+                    relayStatusText = statusTextFor?.invoke(member, round, rounds)
+                        ?: "Giliran ${member.label} • putaran $round/$rounds…"
+                    val prompt = GroupRelay.buildPrompt(
+                        groupName = group.name,
+                        memberLabel = member.label,
+                        memberNames = members.map { it.label },
+                        entries = newEntries
+                    )
+                    val attachmentForTurn =
+                        if (round == 1 && member == members.first()) triggerAttachmentUri else null
+                    val result = runRelayTurn(member, prompt, attachmentForTurn)
+                    appendGroupMessage(
+                        group, member.label, result.reply,
+                        senderId = member.id, attachment = result.attachment
+                    )
+                    transcript.add(member.label to result.reply)
+                    seenCount[member.id] = transcript.size
+                    onMemberTurn?.invoke(member)
+                }
+            }
+            RelayLog.add("ESTAFET", "SELESAI grup \"${group.name}\"${if (stopped) " (dihentikan pengguna)" else ""}")
+            return if (stopped) RelayOutcome.Stopped else RelayOutcome.Completed
+        } catch (e: RelayException) {
+            RelayLog.add("ESTAFET", "BERHENTI: ${e.message}")
+            return RelayOutcome.Failed(e.message ?: "gangguan tak terduga")
+        } catch (e: CancellationException) {
+            RelayLog.add("ESTAFET", "TERPUTUS: proses estafet dibatalkan sistem (aplikasi menyegarkan tampilannya)")
+            appendGroupMessage(
+                group,
+                "Sistem",
+                "⚡ Estafet terputus di tengah jalan (aplikasi menyegarkan tampilannya). Kirim pesan lagi untuk mengulang."
+            )
+            throw e
+        } catch (e: Exception) {
+            RelayLog.add("ESTAFET", "BERHENTI (error): ${e.message}")
+            return RelayOutcome.Failed(e.message ?: "gangguan tak terduga")
+        } finally {
+            relayRunningGroupId = null
+            relayStageAccountId = null
+            relayStatusText = ""
+            relayPendingAttachmentUri = null
+            webViewManager.pauseAllWebViews()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Mode Otomatis: akun anggota terus saling membalas sendiri di latar
+    // belakang (untuk riset). Satu lari = satu estafet penuh; antar lari
+    // ada jeda; tiap giliran anggota yang selesai dihitung ke cap.
+    // Berhenti bila: cap tercapai, tombol Berhenti, atau error (kuota/auth/
+    // timeout). Loop berjalan di coroutine MainActivity — bila aplikasi
+    // digeser dari recent-apps, proses mati dan Mode Otomatis ikut berhenti.
+    // ------------------------------------------------------------------
+
+    private fun setAutoSettings(group: LocalGroup, maxTurns: Int, delaySec: Int) {
+        val updated = groups.map { item ->
+            if (item.id == group.id) {
+                item.copy(
+                    autoMaxTurns = maxTurns.coerceIn(1, 100),
+                    autoDelaySec = delaySec.coerceIn(5, 60)
+                )
+            } else {
+                item
+            }
+        }
+        groups = updated
+        groupRepository.saveGroups(updated)
+    }
+
+    /** Entri transkrip terbaru (tanpa pesan sistem) sebagai benih lari berikutnya. */
+    private fun latestTranscriptEntries(group: LocalGroup, maxEntries: Int = 8): List<Pair<String, String>> {
+        return groupMessages
+            .filter { it.groupId == group.id && it.senderId != "system" && it.text.isNotBlank() }
+            .takeLast(maxEntries)
+            .map { it.senderLabel to it.text }
+    }
+
+    private fun startAutoMode(group: LocalGroup) {
+        val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
+        if (members.size < 2) {
+            appendGroupMessage(group, "Sistem", "Mode Otomatis butuh minimal 2 akun anggota di grup ini.")
+            return
+        }
+        if (autoJob?.isActive == true || autoRunningGroupId != null) return
+        if (relayJob?.isActive == true) {
+            appendGroupMessage(group, "Sistem", "Mode Otomatis tidak bisa dimulai saat estafet sedang berjalan.")
+            return
+        }
+        if (latestTranscriptEntries(group).isEmpty()) {
+            appendGroupMessage(
+                group, "Sistem",
+                "🤖 Mode Otomatis butuh setidaknya satu pesan di grup dulu. " +
+                    "Kirim pesan (atau jalankan estafet sekali), lalu mulai Mode Otomatis."
+            )
+            return
+        }
+        val maxTurns = group.autoMaxTurns.coerceIn(1, 100)
+        val delaySec = group.autoDelaySec.coerceIn(5, 60)
+        autoMaxTurns = maxTurns
+        autoTurnsUsed = 0
+        autoRunningGroupId = group.id
+        relayStopRequested = false
+        AutoRelayService.start(this, group.name, 0, maxTurns)
+        RelayLog.add(
+            "OTOMATIS",
+            "MULAI grup \"${group.name}\" • maks $maxTurns giliran • jeda ${delaySec}dtk • anggota: " +
+                members.joinToString(", ") { it.label }
+        )
+        appendGroupMessage(
+            group, "Sistem",
+            "🤖 Mode Otomatis dimulai • maks $maxTurns giliran • jeda ${delaySec} detik antar lari. " +
+                "Akun anggota akan terus saling membalas sendiri; transkrip tersimpan otomatis di log.txt. " +
+                "Biarkan aplikasi berjalan — Mode Otomatis berhenti bila aplikasi digeser dari recent-apps."
+        )
+        autoJob = lifecycleScope.launch {
+            try {
+                var runNo = 0
+                while (autoTurnsUsed < maxTurns) {
+                    if (relayStopRequested) {
+                        appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis dihentikan.")
+                        RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\" • $autoTurnsUsed giliran")
+                        break
+                    }
+                    if (latestTranscriptEntries(group).isEmpty()) {
+                        appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis berhenti: tidak ada pesan untuk dilanjutkan.")
+                        break
+                    }
+                    runNo++
+                    RelayLog.add("OTOMATIS", "lari ke-$runNo grup \"${group.name}\" • giliran $autoTurnsUsed/$maxTurns")
+                    val turnsBeforeRun = autoTurnsUsed
+                    val outcome = runRelayLoop(
+                        group,
+                        "Lanjutkan diskusi.",
+                        null,
+                        onMemberTurn = {
+                            autoTurnsUsed++
+                            AutoRelayService.updateProgress(
+                                this@MainActivity, group.name, autoTurnsUsed, maxTurns
+                            )
+                        },
+                        statusTextFor = { member, _, _ ->
+                            "🤖 Giliran ke-${autoTurnsUsed + 1} dari maks $maxTurns • ${member.label}…"
+                        }
+                    )
+                    when (outcome) {
+                        is RelayOutcome.Failed -> {
+                            appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis berhenti: ${outcome.reason}")
+                            RelayLog.add("OTOMATIS", "BERHENTI (error) grup \"${group.name}\": ${outcome.reason}")
                             break
                         }
-                        val fromIndex = seenCount[member.id] ?: 0
-                        val newEntries = transcript
-                            .subList(fromIndex, transcript.size)
-                            .filter { it.first != member.label }
-                        if (newEntries.isEmpty()) continue
-                        relayStageAccountId = member.id
-                        relayStatusText = "Giliran ${member.label} • putaran $round/$rounds…"
-                        val prompt = GroupRelay.buildPrompt(
-                            groupName = group.name,
-                            memberLabel = member.label,
-                            memberNames = members.map { it.label },
-                            entries = newEntries
-                        )
-                        val attachmentForTurn =
-                            if (round == 1 && member == members.first()) triggerAttachmentUri else null
-                        val result = runRelayTurn(member, prompt, attachmentForTurn)
-                        appendGroupMessage(
-                            group, member.label, result.reply,
-                            senderId = member.id, attachment = result.attachment
-                        )
-                        transcript.add(member.label to result.reply)
-                        seenCount[member.id] = transcript.size
+                        RelayOutcome.Stopped -> {
+                            appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis dihentikan.")
+                            RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\" • $autoTurnsUsed giliran")
+                            break
+                        }
+                        RelayOutcome.Completed -> {
+                            // Lanjut ke lari berikut, atau selesai bila cap tercapai.
+                            // Pengaman: bila satu lari tidak menghasilkan giliran
+                            // sama sekali, berhenti daripada berputar tanpa henti.
+                            if (autoTurnsUsed == turnsBeforeRun) {
+                                appendGroupMessage(
+                                    group, "Sistem",
+                                    "🤖 Mode Otomatis berhenti: tidak ada giliran baru yang terjadi."
+                                )
+                                RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\": lari tanpa giliran")
+                                break
+                            }
+                        }
+                    }
+                    if (autoTurnsUsed >= maxTurns) {
+                        appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis selesai • $autoTurnsUsed giliran.")
+                        RelayLog.add("OTOMATIS", "SELESAI grup \"${group.name}\" • $autoTurnsUsed giliran")
+                        break
+                    }
+                    // Jeda antar lari — bisa dipotong tombol Berhenti.
+                    var waited = 0
+                    while (waited < delaySec) {
+                        if (relayStopRequested) break
+                        relayStatusText = "🤖 Mode Otomatis • jeda ${delaySec - waited} detik sebelum lari berikutnya…"
+                        delay(1_000L)
+                        waited++
+                    }
+                    if (relayStopRequested) {
+                        appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis dihentikan.")
+                        RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\" • $autoTurnsUsed giliran")
+                        break
                     }
                 }
-                RelayLog.add("ESTAFET", "SELESAI grup \"${group.name}\"${if (stopped) " (dihentikan pengguna)" else ""}")
-                appendGroupMessage(
-                    group,
-                    "Sistem",
-                    if (stopped) "⚡ Estafet dihentikan." else "⚡ Estafet selesai • $rounds putaran."
-                )
-            } catch (e: RelayException) {
-                RelayLog.add("ESTAFET", "BERHENTI: ${e.message}")
-                appendGroupMessage(group, "Sistem", "⚡ Estafet berhenti: ${e.message}")
-            } catch (e: CancellationException) {
-                RelayLog.add("ESTAFET", "TERPUTUS: proses estafet dibatalkan sistem (aplikasi menyegarkan tampilannya)")
-                appendGroupMessage(
-                    group,
-                    "Sistem",
-                    "⚡ Estafet terputus di tengah jalan (aplikasi menyegarkan tampilannya). Kirim pesan lagi untuk mengulang."
-                )
-                throw e
-            } catch (e: Exception) {
-                RelayLog.add("ESTAFET", "BERHENTI (error): ${e.message}")
-                appendGroupMessage(group, "Sistem", "⚡ Estafet berhenti: ${e.message ?: "gangguan tak terduga"}")
             } finally {
-                relayRunningGroupId = null
-                relayStageAccountId = null
+                autoRunningGroupId = null
                 relayStatusText = ""
-                relayPendingAttachmentUri = null
-                webViewManager.pauseAllWebViews()
+                AutoRelayService.stop(this@MainActivity)
             }
+        }
+    }
+
+    private fun stopAutoMode() {
+        if (autoJob?.isActive == true || autoRunningGroupId != null) {
+            relayStopRequested = true
+            relayStatusText = "Menghentikan Mode Otomatis…"
         }
     }
 
@@ -1502,6 +1727,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(stopAutoReceiver) }
         flushActiveSessionDuration()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null

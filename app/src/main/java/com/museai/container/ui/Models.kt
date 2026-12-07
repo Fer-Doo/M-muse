@@ -122,7 +122,11 @@ data class LocalGroup(
     val memberIds: List<String> = emptyList(),
     val createdAtEpochMs: Long = 0L,
     val relayEnabled: Boolean = false,
-    val relayRounds: Int = 1
+    val relayRounds: Int = 1,
+    /** Mode Otomatis: batas giliran anggota per sesi otomatis. */
+    val autoMaxTurns: Int = 50,
+    /** Mode Otomatis: jeda (detik) antar lari estafet. */
+    val autoDelaySec: Int = 15
 )
 
 @Immutable

@@ -30,7 +30,9 @@ class GroupRepository(context: Context) {
                             memberIds = members,
                             createdAtEpochMs = obj.optLong("createdAtEpochMs", 0L),
                             relayEnabled = obj.optBoolean("relayEnabled", false),
-                            relayRounds = obj.optInt("relayRounds", 1).coerceIn(1, 10)
+                            relayRounds = obj.optInt("relayRounds", 1).coerceIn(1, 10),
+                            autoMaxTurns = obj.optInt("autoMaxTurns", 50).coerceIn(1, 100),
+                            autoDelaySec = obj.optInt("autoDelaySec", 15).coerceIn(5, 60)
                         )
                     )
                 }
@@ -51,6 +53,8 @@ class GroupRepository(context: Context) {
                     .put("createdAtEpochMs", group.createdAtEpochMs)
                     .put("relayEnabled", group.relayEnabled)
                     .put("relayRounds", group.relayRounds)
+                    .put("autoMaxTurns", group.autoMaxTurns)
+                    .put("autoDelaySec", group.autoDelaySec)
             )
         }
         prefs.edit().putString(KEY_GROUPS, array.toString()).apply()

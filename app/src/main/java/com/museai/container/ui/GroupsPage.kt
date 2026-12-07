@@ -109,6 +109,10 @@ fun GroupsPage(
     relayWebViewFactory: (Context, MuseAccount) -> WebView,
     onToggleGroupRelay: (LocalGroup, Boolean, Int) -> Unit,
     onStopRelay: () -> Unit,
+    autoRunningGroupId: String?,
+    onSetAutoSettings: (LocalGroup, Int, Int) -> Unit,
+    onStartAutoMode: (LocalGroup) -> Unit,
+    onStopAutoMode: () -> Unit,
     onDownloadGroupTranscript: (LocalGroup) -> Unit,
     onShareGroupTranscript: (LocalGroup) -> Unit,
     onDownloadTechLog: () -> Unit,
@@ -143,6 +147,12 @@ fun GroupsPage(
             relayWebViewFactory = relayWebViewFactory,
             onToggleRelay = { enabled, rounds -> onToggleGroupRelay(openGroup, enabled, rounds) },
             onStopRelay = onStopRelay,
+            autoRunning = autoRunningGroupId == openGroup.id,
+            onSetAutoSettings = { maxTurns, delaySec ->
+                onSetAutoSettings(openGroup, maxTurns, delaySec)
+            },
+            onStartAutoMode = { onStartAutoMode(openGroup) },
+            onStopAutoMode = onStopAutoMode,
             onDownloadTranscript = { onDownloadGroupTranscript(openGroup) },
             onShareTranscript = { onShareGroupTranscript(openGroup) },
             onDownloadTechLog = onDownloadTechLog,
@@ -433,6 +443,10 @@ private fun GroupChatView(
     relayWebViewFactory: (Context, MuseAccount) -> WebView,
     onToggleRelay: (Boolean, Int) -> Unit,
     onStopRelay: () -> Unit,
+    autoRunning: Boolean,
+    onSetAutoSettings: (Int, Int) -> Unit,
+    onStartAutoMode: () -> Unit,
+    onStopAutoMode: () -> Unit,
     onDownloadTranscript: () -> Unit,
     onShareTranscript: () -> Unit,
     onDownloadTechLog: () -> Unit,
@@ -610,6 +624,112 @@ private fun GroupChatView(
                         }
                     }
                 }
+                if (group.relayEnabled) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "🤖 Mode Otomatis",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MuseColors.TextPrimary
+                    )
+                    Text(
+                        text = "Akun anggota terus saling membalas sendiri di latar belakang (riset). " +
+                            "Tiap giliran anggota dihitung ke maks giliran; berhenti otomatis bila cap tercapai atau ada error.",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Maks giliran:",
+                            fontSize = 11.sp,
+                            color = MuseColors.TextSecondary
+                        )
+                        listOf(10, 25, 50, 100).forEach { maxTurns ->
+                            val selected = group.autoMaxTurns == maxTurns
+                            Surface(
+                                onClick = {
+                                    if (!relayRunning && !autoRunning) {
+                                        onSetAutoSettings(maxTurns, group.autoDelaySec)
+                                    }
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) MuseColors.Teal else MuseColors.SurfaceWhite,
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                            ) {
+                                Text(
+                                    text = "$maxTurns",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else MuseColors.TextPrimary
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Jeda antar lari:",
+                            fontSize = 11.sp,
+                            color = MuseColors.TextSecondary
+                        )
+                        listOf(5, 15, 30).forEach { delaySec ->
+                            val selected = group.autoDelaySec == delaySec
+                            Surface(
+                                onClick = {
+                                    if (!relayRunning && !autoRunning) {
+                                        onSetAutoSettings(group.autoMaxTurns, delaySec)
+                                    }
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) MuseColors.Teal else MuseColors.SurfaceWhite,
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                            ) {
+                                Text(
+                                    text = "${delaySec} dtk",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else MuseColors.TextPrimary
+                                )
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (autoRunning) {
+                            Text(
+                                text = "Mode Otomatis berjalan…",
+                                fontSize = 11.sp,
+                                color = MuseColors.TealInk,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onStopAutoMode) {
+                                Text("Berhenti", color = MuseColors.DangerInk, fontSize = 12.sp)
+                            }
+                        } else {
+                            Surface(
+                                onClick = { if (!relayRunning) onStartAutoMode() },
+                                shape = RoundedCornerShape(50),
+                                color = if (relayRunning) MuseColors.SurfaceSand else MuseColors.Teal,
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                            ) {
+                                Text(
+                                    text = "▶ Mulai Otomatis",
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (relayRunning) MuseColors.TextMuted else Color.White
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "📄 Log percakapan (log.txt)",
@@ -641,7 +761,7 @@ private fun GroupChatView(
             }
         }
 
-        if (relayRunning) {
+        if (relayRunning || autoRunning) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -650,7 +770,7 @@ private fun GroupChatView(
                 color = MuseColors.TealBg
             ) {
                 Text(
-                    text = relayStatusText.ifBlank { "⚡ Estafet berjalan…" },
+                    text = relayStatusText.ifBlank { "🤖 Mode Otomatis berjalan…" },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     fontSize = 12.sp,
                     color = MuseColors.TealInk,
