@@ -662,7 +662,10 @@ internal fun MonitorHeaderBlock(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
+                            // v1.9.28: warna teks judul ngikut warna
+                            // background utama (CanvasBg navy gelap) —
+                            // teks gelap di atas kartu tosca.
+                            color = MuseColors.CanvasBg,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
