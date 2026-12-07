@@ -1,5 +1,6 @@
 package com.multimuse.ai.ui
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -23,28 +27,90 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multimuse.ai.R
 
+// v1.9.52: tema aplikasi — pil tema di pengaturan (panel gir grup).
+// Tiga warna aksen gelap; border profil (ring warna tiap akun) bukan
+// bagian tema dan tidak ikut berubah (Yagi: "Border profil jangan
+// di hitung").
+enum class MuseTheme(val label: String) {
+    TOSCA("Tosca"),
+    UNGU("Ungu"),
+    BIRU("Biru")
+}
+
+// Warna yang ikut tema: latar + permukaan + keluarga aksen. Kuning,
+// pink, lavender, oranye, teks, dan border tetap di semua tema.
+private data class ThemePalette(
+    val canvasBg: Color,
+    val surfaceWhite: Color,
+    val surfaceSand: Color,
+    val teal: Color,
+    val tealDeep: Color,
+    val tealSoft: Color,
+    val tealBg: Color,
+    val tealInk: Color,
+    val onTeal: Color
+)
+
+private val ThemePalettes = mapOf(
+    MuseTheme.TOSCA to ThemePalette(
+        canvasBg = Color(0xFF0E1821),
+        surfaceWhite = Color(0xFF16222E),
+        surfaceSand = Color(0xFF1A2835),
+        teal = Color(0xFF10E0C0),
+        tealDeep = Color(0xFF0CC7AB),
+        tealSoft = Color(0xFF123F3A),
+        tealBg = Color(0xFF0F2E2A),
+        tealInk = Color(0xFF7DF0DD),
+        onTeal = Color(0xFF052723)
+    ),
+    MuseTheme.UNGU to ThemePalette(
+        canvasBg = Color(0xFF131022),
+        surfaceWhite = Color(0xFF1B1830),
+        surfaceSand = Color(0xFF221E3D),
+        teal = Color(0xFFAFAAF5),
+        tealDeep = Color(0xFF8B85E8),
+        tealSoft = Color(0xFF26264A),
+        tealBg = Color(0xFF1D1D33),
+        tealInk = Color(0xFFC9C6FF),
+        onTeal = Color(0xFF1D1D33)
+    ),
+    MuseTheme.BIRU to ThemePalette(
+        canvasBg = Color(0xFF0D1524),
+        surfaceWhite = Color(0xFF131E30),
+        surfaceSand = Color(0xFF182740),
+        teal = Color(0xFF64A6FF),
+        tealDeep = Color(0xFF3E7FE0),
+        tealSoft = Color(0xFF16273D),
+        tealBg = Color(0xFF12233A),
+        tealInk = Color(0xFFBFD9FF),
+        onTeal = Color(0xFF0A1F33)
+    )
+)
+
 /**
  * Palet gelap Stack (v1.8.1): tema yang sama dengan Stack v1.1.3+ —
  * navy gelap (#0E1821), kartu #16222E, aksen teal terang #10E0C0.
  * Menggantikan palet terang Neo-Bento (Canvas Cream) sebelumnya.
  */
 object MuseColors {
-    val CanvasBg = Color(0xFF0E1821)
-    val SurfaceWhite = Color(0xFF16222E)
-    val SurfaceSand = Color(0xFF1A2835)
+    // v1.9.52: 9 warna ini ikut tema — state supaya seluruh UI ikut
+    // berubah saat tema diganti; sisanya tetap di semua tema.
+    var CanvasBg by mutableStateOf(Color(0xFF0E1821))
+    var SurfaceWhite by mutableStateOf(Color(0xFF16222E))
+    var SurfaceSand by mutableStateOf(Color(0xFF1A2835))
     val Ink = Color(0xFFEDF4F5)
 
     val TextPrimary = Color(0xFFEAF2F4)
     val TextSecondary = Color(0xFF9DB4BE)
     val TextMuted = Color(0xFF7C93A0)
 
-    val Teal = Color(0xFF10E0C0)
-    val TealDeep = Color(0xFF0CC7AB)
-    val TealSoft = Color(0xFF123F3A)
-    val TealBg = Color(0xFF0F2E2A)
-    val TealInk = Color(0xFF7DF0DD)
+    var Teal by mutableStateOf(Color(0xFF10E0C0))
+    var TealDeep by mutableStateOf(Color(0xFF0CC7AB))
+    var TealSoft by mutableStateOf(Color(0xFF123F3A))
+    var TealBg by mutableStateOf(Color(0xFF0F2E2A))
+    var TealInk by mutableStateOf(Color(0xFF7DF0DD))
     /** Teks gelap di atas permukaan teal terang (chip terpilih, tombol). */
-    val OnTeal = Color(0xFF052723)
+    var OnTeal by mutableStateOf(Color(0xFF052723))
     /** Teks gelap di atas permukaan kuning (chip terpilih, tombol). */
     val OnYellow = Color(0xFF3A2A00)
 
@@ -87,25 +153,45 @@ object MuseColors {
     val StatusNew = Yellow
     val DangerRed = Color(0xFFE5506A)
     val DangerInk = Color(0xFFFF8FA3)
+
+    /** Terapkan palet tema ke 9 warna dinamis di atas. */
+    fun applyTheme(theme: MuseTheme) {
+        val p = ThemePalettes[theme] ?: return
+        CanvasBg = p.canvasBg
+        SurfaceWhite = p.surfaceWhite
+        SurfaceSand = p.surfaceSand
+        Teal = p.teal
+        TealDeep = p.tealDeep
+        TealSoft = p.tealSoft
+        TealBg = p.tealBg
+        TealInk = p.tealInk
+        OnTeal = p.onTeal
+    }
 }
 
-private val MuseDarkColorScheme = darkColorScheme(
-    primary = MuseColors.Teal,
-    onPrimary = MuseColors.OnTeal,
-    primaryContainer = MuseColors.TealBg,
-    onPrimaryContainer = MuseColors.TealInk,
-    secondary = MuseColors.Yellow,
-    onSecondary = MuseColors.OnYellow,
-    background = MuseColors.CanvasBg,
-    onBackground = MuseColors.TextPrimary,
-    surface = MuseColors.SurfaceWhite,
-    onSurface = MuseColors.TextPrimary,
-    surfaceVariant = MuseColors.SurfaceSand,
-    onSurfaceVariant = MuseColors.TextSecondary,
-    outline = MuseColors.BorderSubtle,
-    error = MuseColors.DangerRed,
-    onError = Color.White
-)
+// v1.9.52: tema aktif + penyimpanan pilihan (SharedPreferences).
+object ThemeState {
+    private const val PREFS_NAME = "muse_multi_settings"
+    private const val KEY_THEME = "theme"
+    var current by mutableStateOf(MuseTheme.TOSCA)
+        private set
+
+    fun loadAndApply(context: Context) {
+        val name = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_THEME, null)
+        val theme = runCatching { MuseTheme.valueOf(name ?: "") }
+            .getOrDefault(MuseTheme.TOSCA)
+        current = theme
+        MuseColors.applyTheme(theme)
+    }
+
+    fun select(context: Context, theme: MuseTheme) {
+        current = theme
+        MuseColors.applyTheme(theme)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_THEME, theme.name).apply()
+    }
+}
 
 // v1.9.44: font default Neue Einstellung — keluarga lengkap 9 bobot
 // (file dari Yagi), jadi tiap gaya teks pakai bobot yang semestinya.
@@ -230,8 +316,27 @@ val MuseTypography = Typography(
 fun MuseVaultTheme(
     content: @Composable () -> Unit
 ) {
+    // v1.9.52: skema warna dihitung dari MuseColors saat ini supaya ikut
+    // tema yang dipilih (baca state = ikut recompose saat tema berubah).
+    val colorScheme = darkColorScheme(
+        primary = MuseColors.Teal,
+        onPrimary = MuseColors.OnTeal,
+        primaryContainer = MuseColors.TealBg,
+        onPrimaryContainer = MuseColors.TealInk,
+        secondary = MuseColors.Yellow,
+        onSecondary = MuseColors.OnYellow,
+        background = MuseColors.CanvasBg,
+        onBackground = MuseColors.TextPrimary,
+        surface = MuseColors.SurfaceWhite,
+        onSurface = MuseColors.TextPrimary,
+        surfaceVariant = MuseColors.SurfaceSand,
+        onSurfaceVariant = MuseColors.TextSecondary,
+        outline = MuseColors.BorderSubtle,
+        error = MuseColors.DangerRed,
+        onError = Color.White
+    )
     MaterialTheme(
-        colorScheme = MuseDarkColorScheme,
+        colorScheme = colorScheme,
         typography = MuseTypography,
         content = content
     )

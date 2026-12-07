@@ -86,6 +86,7 @@ import com.multimuse.ai.ui.HomeTelemetry
 import com.multimuse.ai.ui.MuseAccount
 import com.multimuse.ai.ui.MuseUsageQuota
 import com.multimuse.ai.ui.MuseVaultTheme
+import com.multimuse.ai.ui.ThemeState
 import com.multimuse.ai.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -207,6 +208,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // v1.9.52: terapkan tema tersimpan sebelum UI pertama digambar.
+        ThemeState.loadAndApply(this)
 
         enableHighRefreshRate()
         configureSystemBars(isHome = true)

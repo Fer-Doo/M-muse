@@ -979,6 +979,38 @@ private fun GroupChatView(
                         )
                     }
                 }
+                // v1.9.52: pil tema di pengaturan — 3 warna (Tosca/Ungu/
+                // Biru); berlaku ke seluruh aplikasi dan tersimpan.
+                // Border profil (ring warna tiap akun) bukan bagian tema.
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Tema:",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary
+                    )
+                    val context = LocalContext.current
+                    MuseTheme.entries.forEach { theme ->
+                        val selected = ThemeState.current == theme
+                        Surface(
+                            onClick = { ThemeState.select(context, theme) },
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) MuseColors.Teal else MuseColors.SurfaceWhite,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Text(
+                                text = theme.label,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) MuseColors.OnTeal else MuseColors.TextPrimary
+                            )
+                        }
+                    }
+                }
             }
         }
         }
