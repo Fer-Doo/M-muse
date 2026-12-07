@@ -81,7 +81,6 @@ fun MonitorPage(
             MonitorHeaderBlock(
                 eyebrow = "MUSE MULTI • TELEMETRY",
                 title = "System Monitor",
-                subtitle = "Statistik sesi, RAM, storage & probe",
                 telemetry = telemetry,
                 onRefresh = onRefreshTelemetry
             )

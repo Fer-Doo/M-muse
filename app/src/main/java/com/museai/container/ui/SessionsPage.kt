@@ -80,7 +80,6 @@ fun SessionsPage(
             MonitorHeaderBlock(
                 eyebrow = "MUSE MULTI • RUNTIME",
                 title = "Sesi & Memori",
-                subtitle = "Kelola tab aktif di RAM & cookie login",
                 telemetry = telemetry,
                 onRefresh = onRefreshTelemetry
             )
