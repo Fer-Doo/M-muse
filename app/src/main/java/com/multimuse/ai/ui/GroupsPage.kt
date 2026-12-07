@@ -27,6 +27,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -554,6 +556,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun GroupChatView(
     group: LocalGroup,
     accounts: List<MuseAccount>,
@@ -1031,40 +1034,43 @@ private fun GroupChatView(
                         expanded = showThemeMenu,
                         onDismissRequest = { showThemeMenu = false }
                     ) {
-                        MuseTheme.entries.forEach { theme ->
-                            val selected = ThemeState.current == theme
-                            Surface(
-                                onClick = {
-                                    ThemeState.select(context, theme)
-                                    showThemeMenu = false
-                                },
-                                shape = RoundedCornerShape(50),
-                                color = theme.accent,
-                                border = BorderStroke(
-                                    if (selected) 2.dp else 1.dp,
-                                    if (selected) MuseColors.Ink else MuseColors.BorderSubtle
-                                ),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = theme.label,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = theme.onAccent
-                                    )
-                                    if (selected) {
-                                        Text(
-                                            text = "✓",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = theme.onAccent
+                        // v1.9.56: isi kapsul jadi dot warna gaya BEUI
+                        // color-selector (link Yagi) — 8 dot, 2 baris;
+                        // yang dipilih dikasih cincin warnanya. Ketuk
+                        // dot langsung terapkan tema + kapsul tertutup.
+                        FlowRow(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            maxItemsInEachRow = 4,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            MuseTheme.entries.forEach { theme ->
+                                val selected = ThemeState.current == theme
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) Color.Transparent
+                                            else Color.White.copy(alpha = 0.08f)
                                         )
-                                    }
+                                        .border(
+                                            width = if (selected) 2.dp else 0.dp,
+                                            color = if (selected) theme.accent else Color.Transparent,
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            ThemeState.select(context, theme)
+                                            showThemeMenu = false
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(theme.accent)
+                                    )
                                 }
                             }
                         }
