@@ -934,9 +934,10 @@ class MainActivity : ComponentActivity() {
                         "⚡ Estafet selesai • ${group.relayRounds.coerceIn(1, 10)} putaran."
                     )
                     RelayOutcome.Stopped -> appendGroupMessage(group, "Sistem", "⚡ Estafet dihentikan.")
-                    is RelayOutcome.Failed -> appendGroupMessage(
-                        group, "Sistem", "⚡ Estafet berhenti: ${outcome.reason}"
-                    )
+                    // v1.9.17: bubble "⚡ Estafet berhenti" dihapus atas permintaan
+                    // Yagi — kegagalan tetap tercatat di log teknis, tapi tidak
+                    // lagi muncul sebagai bubble di chat grup.
+                    is RelayOutcome.Failed -> Unit
                 }
             } finally {
                 MuseNotificationHelper.cancelRelayNotification(this@MainActivity, group.id)
