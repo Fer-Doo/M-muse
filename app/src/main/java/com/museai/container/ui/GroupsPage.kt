@@ -936,23 +936,10 @@ private fun GroupChatView(
         }
         }
 
-        if (relayRunning || autoRunning) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = MuseColors.TealBg
-            ) {
-                Text(
-                    text = relayStatusText.ifBlank { "🤖 Mode Otomatis berjalan…" },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    fontSize = 12.sp,
-                    color = MuseColors.TealInk,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
+        // v1.9.23: banner status "Menunggu balasan …" dihapus atas
+        // permintaan Yagi — status lari tetap terlihat dari gelembung
+        // "Estafet dimulai/selesai", indikator mengetik, dan titik di
+        // header grup.
 
         // Panggung estafet tidak lagi di sini (v1.7.0): WebView giliran
         // tinggal di RelayStageHost di root Activity, supaya pindah tab atau
