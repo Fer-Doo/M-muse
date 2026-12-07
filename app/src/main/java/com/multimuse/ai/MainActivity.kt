@@ -290,6 +290,7 @@ class MainActivity : ComponentActivity() {
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
                         onResetSession = { target -> resetAccountSession(target) },
                         onDeleteAccount = { target -> deleteAccount(target) },
+                        onReorderAccounts = { ordered -> reorderAccounts(ordered) },
                         onCloseWarmTab = { target -> closeWarmTab(target) },
                         onCloseAllWarmTabs = { closeAllWarmTabs() },
                         onCreateGroup = { name, memberIds -> createGroup(name, memberIds) },
@@ -2019,6 +2020,17 @@ class MainActivity : ComponentActivity() {
                 item
             }
         }
+        accounts = updated
+        accountRepository.saveAccounts(updated)
+    }
+
+    private fun reorderAccounts(orderedFiltered: List<MuseAccount>) {
+        // v1.9.42: susun ulang kartu profil — urutan baru dari layar
+        // Akun (yang terfilter) digabung kembali ke daftar penuh:
+        // akun yang tidak terfilter tetap di tempatnya.
+        val filteredIds = orderedFiltered.map { it.id }.toSet()
+        val iterator = orderedFiltered.iterator()
+        val updated = accounts.map { if (it.id in filteredIds) iterator.next() else it }
         accounts = updated
         accountRepository.saveAccounts(updated)
     }
