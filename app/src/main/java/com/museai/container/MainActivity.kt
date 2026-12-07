@@ -32,15 +32,27 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,9 +60,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.museai.container.ui.MuseColors
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.museai.container.ui.AccountFilter
@@ -73,6 +92,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -1313,18 +1333,42 @@ class MainActivity : ComponentActivity() {
      * v1.9.4: panggung TERLIHAT sebagai jendela kecil saat estafet berjalan —
      * sesi muse.ai hanya aktif kalau dibuka (terlihat) dan diklik. Saat tidak
      * ada lari, panggung kembali tersembunyi (alpha 0, di luar layar).
+     * v1.9.5: jendela bisa digeser (seret bilah atas) dan dikecilkan/dibesarkan
+     * (ketuk ⤢/⤡) — keluhan "nutupin". Satu AndroidView yang sama dipertahankan
+     * di semua keadaan supaya WebView tidak pernah lepas.
      */
     @Composable
     private fun RelayStageHost(stageAccountId: String?, accounts: List<MuseAccount>) {
         val containerRef = remember { mutableStateOf<FrameLayout?>(null) }
         val running = stageAccountId != null
+        val stageLabel = accounts.firstOrNull { it.id == stageAccountId }?.label ?: ""
+        var small by remember { mutableStateOf(true) }
+        val density = LocalDensity.current
+        val config = LocalConfiguration.current
+        val cardWidthDp = if (small) 200.dp else 320.dp
+        val cardHeightDp = if (small) 140.dp else 220.dp
+        val maxX = with(density) { (config.screenWidthDp.dp - cardWidthDp).toPx().roundToInt().coerceAtLeast(0) }
+        val maxY = with(density) { (config.screenHeightDp.dp - cardHeightDp).toPx().roundToInt().coerceAtLeast(0) }
+        // Posisi awal: kanan bawah, 12dp dari tepi, 104dp dari bawah (di atas dock).
+        val initialOffset = with(density) {
+            IntOffset(
+                (config.screenWidthDp.dp - cardWidthDp - 12.dp).toPx().roundToInt().coerceAtLeast(0),
+                (config.screenHeightDp.dp - cardHeightDp - 104.dp).toPx().roundToInt().coerceAtLeast(0)
+            )
+        }
+        var stageOffset by remember { mutableStateOf<IntOffset?>(null) }
+        val offset = (stageOffset ?: initialOffset).let {
+            IntOffset(it.x.coerceIn(0, maxX), it.y.coerceIn(0, maxY))
+        }
         Box(modifier = Modifier.fillMaxSize()) {
-            AndroidView(
+            Column(
                 modifier = if (running) {
                     Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 12.dp, bottom = 104.dp)
-                        .size(320.dp, 220.dp)
+                        .offset { offset }
+                        .width(cardWidthDp)
+                        .background(MuseColors.SurfaceWhite, RoundedCornerShape(12.dp))
+                        .border(1.dp, MuseColors.Teal, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
                 } else {
                     Modifier
                         .alpha(0f)
@@ -1333,10 +1377,52 @@ class MainActivity : ComponentActivity() {
                             layout(0, 0) { placeable.placeRelative(3000, 0) }
                         }
                         .fillMaxWidth()
-                        .height(210.dp)
-                },
-                factory = { ctx -> FrameLayout(ctx).also { relayStageContainer = it; containerRef.value = it } }
-            )
+                }
+            ) {
+                if (running) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(30.dp)
+                            .background(MuseColors.TealBg)
+                            .pointerInput(Unit) {
+                                detectDragGestures { _, dragAmount ->
+                                    stageOffset = (stageOffset ?: initialOffset).let {
+                                        IntOffset(
+                                            (it.x + dragAmount.x.roundToInt()).coerceIn(0, maxX),
+                                            (it.y + dragAmount.y.roundToInt()).coerceIn(0, maxY)
+                                        )
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "⚡ $stageLabel",
+                            color = MuseColors.Teal,
+                            fontSize = 12.sp
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = if (small) "⤢" else "⤡",
+                            color = MuseColors.Teal,
+                            fontSize = 14.sp,
+                            modifier = Modifier.clickable { small = !small }
+                        )
+                    }
+                }
+                key("relay-stage-view") {
+                    AndroidView(
+                        modifier = if (running) {
+                            Modifier.fillMaxWidth().height(cardHeightDp)
+                        } else {
+                            Modifier.fillMaxWidth().height(210.dp)
+                        },
+                        factory = { ctx -> FrameLayout(ctx).also { relayStageContainer = it; containerRef.value = it } }
+                    )
+                }
+            }
         }
         LaunchedEffect(stageAccountId) {
             val id = stageAccountId ?: return@LaunchedEffect
