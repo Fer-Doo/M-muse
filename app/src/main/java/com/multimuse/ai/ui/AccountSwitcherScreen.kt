@@ -827,7 +827,9 @@ internal fun MonitorHeaderBlock(
 
                         val (statusBg, statusTextColor, statusText) = when {
                             telemetry.isProbing -> Triple(MuseColors.YellowSoft, MuseColors.YellowInk, "Uji")
-                            telemetry.museOnline == true -> Triple(MuseColors.TealBg, MuseColors.TealInk, "Online")
+                            // v1.9.47: pil Online latar kuning, teks warna
+                            // background utama (CanvasBg navy gelap).
+                            telemetry.museOnline == true -> Triple(MuseColors.Yellow, MuseColors.CanvasBg, "Online")
                             telemetry.museOnline == false -> Triple(MuseColors.PinkSoft, MuseColors.PinkDeep, "Offline")
                             else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
                         }
