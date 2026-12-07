@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.QueryStats
@@ -641,20 +640,16 @@ internal fun MonitorHeaderBlock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MuseColors.CanvasBg,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Hub,
-                                contentDescription = null,
-                                tint = MuseColors.Teal,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
+                    // v1.9.30: logo header jadi gambar M Yagi — tanpa
+                    // background tile (tile gelap dihapus) dan background
+                    // putih gambar sudah dibuat transparan, jadi M hitam
+                    // + titik kuning langsung kelihatan di atas kartu tosca.
+                    Image(
+                        painter = painterResource(R.drawable.ic_muse_header),
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        contentScale = ContentScale.Fit
+                    )
 
                     Row(
                         modifier = Modifier.weight(1f),
