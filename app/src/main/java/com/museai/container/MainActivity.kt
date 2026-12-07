@@ -1300,27 +1300,38 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
     }
 
-    /** v1.9.6: ketuk COMPOSER, bukan tengah chat — menurut Yagi, akun mati
-     *  ("off") karena tidak ada keyboard; keyboard hanya muncul kalau composer
-     *  difokuskan lewat ketukan. Composer muse.ai adalah bilah tetap di bawah
-     *  layar, jadi ketuk di tengah-bawah WebView (28dp dari tepi bawah).
-     *  Ketukan ini memfokuskan composer (+ memunculkan keyboard); fokusnya
-     *  yang mengaktifkan sesi. Harus dipanggil di thread Main. */
-    private fun wakeRelayWebView(webView: WebView) {
-        webView.requestFocus()
-        val w = webView.width
-        val h = webView.height
-        if (w <= 0 || h <= 0) return
-        val density = webView.resources.displayMetrics.density
-        val x = w / 2f
-        val y = h - 28f * density
-        val downTime = SystemClock.uptimeMillis()
-        webView.dispatchTouchEvent(
-            MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
-        )
-        webView.dispatchTouchEvent(
-            MotionEvent.obtain(downTime, downTime + 80, MotionEvent.ACTION_UP, x, y, 0)
-        )
+    /** v1.9.7: "bangunkan" sesi giliran — ketuk TEPAT di composer (kotaknya
+     *  dibaca dari halaman lewat JS), bukan koordinat buta. Ketukan buta di
+     *  jendela kecil bisa menyasar navigasi dan memindahkan sesi ke halaman
+     *  lain (mis. daftar chat "Sasaran") sehingga prompt tidak pernah
+     *  terkirim (video 16:57: "tidak benar-benar terkirim setelah 3
+     *  percobaan"). Ketukan di composer memfokuskannya (+ keyboard muncul),
+     *  dan fokus itulah yang mengaktifkan sesi. Bila kotak composer tidak
+     *  terbaca, jatuh ke tengah-bawah (posisi composer biasanya).
+     *  Mengembalikan cara ketukan dilakukan, untuk log teknis. */
+    private suspend fun wakeRelayWebView(webView: WebView): String {
+        val rect = GroupRelay.composerRect(webView)
+        return withContext(Dispatchers.Main) {
+            val w = webView.width
+            val h = webView.height
+            if (w <= 0 || h <= 0) return@withContext "no-view"
+            val scale = webView.scale
+            val density = webView.resources.displayMetrics.density
+            val (x, y) = if (rect != null) {
+                ((rect.x + rect.w / 2f) * scale) to ((rect.y + rect.h / 2f) * scale)
+            } else {
+                (w / 2f) to (h - 28f * density)
+            }
+            webView.requestFocus()
+            val downTime = SystemClock.uptimeMillis()
+            webView.dispatchTouchEvent(
+                MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
+            )
+            webView.dispatchTouchEvent(
+                MotionEvent.obtain(downTime, downTime + 80, MotionEvent.ACTION_UP, x, y, 0)
+            )
+            if (rect != null) "composer ${rect.w.toInt()}x${rect.h.toInt()} CSS px" else "fallback bawah-tengah"
+        }
     }
 
     /**
@@ -1548,10 +1559,37 @@ class MainActivity : ComponentActivity() {
         }
         delay(800L)
 
-        // v1.9.6: bangunkan sesi — ketuk composer supaya terfokus (+ keyboard
-        // muncul) dan akun aktif.
-        withContext(Dispatchers.Main) { wakeRelayWebView(webView) }
-        RelayLog.add(tag, "bangunkan sesi ${account.label} (ketuk composer)")
+        // v1.9.7: bangunkan sesi — ketuk tepat di composer supaya terfokus
+        // (+ keyboard muncul) dan akun aktif.
+        val wakeHow = wakeRelayWebView(webView)
+        RelayLog.add(tag, "bangunkan sesi ${account.label} (ketuk composer: $wakeHow)")
+
+        // v1.9.7: pastikan masih di halaman chat setelah ketukan — bila halaman
+        // berpindah (mis. ke daftar chat), muat ulang sesi dan tunggu composer.
+        var composerState2 = GroupRelay.checkComposer(webView)
+        if (composerState2 != "ready") {
+            RelayLog.add(tag, "composer ${account.label} hilang setelah ketukan ($composerState2) — muat ulang halaman")
+            withContext(Dispatchers.Main) { webView.loadUrl(account.targetUrl) }
+            val recoverStart = System.currentTimeMillis()
+            var recovered = false
+            while (System.currentTimeMillis() - recoverStart < 30_000L) {
+                if (relayStopRequested) throw RelayException("dihentikan pengguna.")
+                composerState2 = GroupRelay.checkComposer(webView)
+                if (composerState2 == "ready") { recovered = true; break }
+                if (composerState2 == "login") {
+                    throw RelayException(
+                        "akun ${account.label} belum login di muse.ai. Buka akunnya di tab Akun, login dulu, lalu coba lagi."
+                    )
+                }
+                delay(1_000L)
+            }
+            if (!recovered) {
+                throw RelayException(
+                    "kolom chat muse.ai untuk akun ${account.label} tidak ditemukan setelah muat ulang (halaman berpindah saat membangunkan sesi)."
+                )
+            }
+            delay(800L)
+        }
 
         val baseline = GroupRelay.probeState(webView)
         RelayLog.add(tag, "baseline ${account.label}: ${describeProbe(baseline)}")

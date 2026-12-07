@@ -86,6 +86,23 @@ object GroupRelay {
     suspend fun checkComposer(webView: WebView): String =
         evalJs(webView, CHECK_JS) ?: "no-composer"
 
+    /** Kotak composer di viewport (CSS px) — untuk ketukan bangunkan yang tepat
+     *  sasaran. Null bila composer tidak ada. */
+    data class ComposerRect(val x: Float, val y: Float, val w: Float, val h: Float)
+
+    suspend fun composerRect(webView: WebView): ComposerRect? {
+        val raw = evalJs(webView, COMPOSER_RECT_JS) ?: return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            ComposerRect(
+                obj.optDouble("x", -1.0).toFloat(),
+                obj.optDouble("y", -1.0).toFloat(),
+                obj.optDouble("w", 0.0).toFloat(),
+                obj.optDouble("h", 0.0).toFloat()
+            ).takeIf { it.x >= 0 && it.w > 0 && it.h > 0 }
+        }.getOrNull()
+    }
+
     /** Mengisi composer dengan teks prompt. Hasil: "filled-textarea" / "filled-editable" / "no-composer". */
     suspend fun fillComposer(webView: WebView, text: String): String =
         evalJs(webView, FILL_JS.replace("__RELAY_TEXT__", JSONObject.quote(text))) ?: "no-composer"
@@ -324,6 +341,18 @@ object GroupRelay {
           var p = (location.pathname || '').toLowerCase();
           if (p.indexOf('login') !== -1 || p.indexOf('auth') !== -1) return 'login';
           return 'no-composer';
+        })()
+    """.trimIndent()
+
+    private val COMPOSER_RECT_JS = """
+        (function() {
+        $FIND_COMPOSER_FN
+          try {
+            var c = relayFindComposer();
+            if (!c) return '';
+            var r = c.getBoundingClientRect();
+            return JSON.stringify({x: r.x, y: r.y, w: r.width, h: r.height});
+          } catch (e) { return ''; }
         })()
     """.trimIndent()
 
