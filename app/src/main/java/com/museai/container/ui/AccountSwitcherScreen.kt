@@ -638,21 +638,18 @@ internal fun MonitorHeaderBlock(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    // v1.9.31: jarak logo–judul 4dp supaya M nyambung
-                    // dengan "USE MULTI" (dulu 12dp).
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // v1.9.32: presisi wordmark — M dikecilin 60dp →
-                    // 54dp ("kegedean") dan digeser naik 16dp supaya
-                    // bawah M sejajar dengan bawah teks "USE MULTI"
-                    // (di v1.9.31 M-nya ngegantung 31px di bawah teks);
-                    // diukur dari screenshot vs simulasi Yagi.
+                    // v1.9.33: logo header ganti ke logo cakram
+                    // (M tosca di lingkaran navy, ic_muse_logo — sama
+                    // dengan avatar/launcher); ukuran 48dp, presisi
+                    // sama dengan tombol refresh kuning (lingkaran
+                    // 48dp). Logo ini solid (bukan transparan), jadi
+                    // langsung dipakai apa adanya.
                     Image(
-                        painter = painterResource(R.drawable.ic_muse_header),
+                        painter = painterResource(R.drawable.ic_muse_logo),
                         contentDescription = null,
-                        modifier = Modifier
-                            .height(54.dp)
-                            .offset(y = (-16).dp),
+                        modifier = Modifier.size(48.dp),
                         contentScale = ContentScale.Fit
                     )
 
@@ -662,9 +659,7 @@ internal fun MonitorHeaderBlock(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            // v1.9.31: "MUSE MULTI" ditulis "USE MULTI" —
-                            // huruf M-nya adalah logo di sebelah kiri.
-                            text = if (title == "MUSE MULTI") "USE MULTI" else title,
+                            text = title,
                             style = MaterialTheme.typography.headlineSmall,
                             // v1.9.28: warna teks judul ngikut warna
                             // background utama (CanvasBg navy gelap) —
