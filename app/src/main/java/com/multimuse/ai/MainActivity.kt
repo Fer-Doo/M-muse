@@ -1605,14 +1605,9 @@ class MainActivity : ComponentActivity() {
         val baseAssistant = baseline?.assistantCount ?: 0
         val baseUser = baseline?.userCount ?: 0
 
-        // Jeda penyelesaian 1 detik (v1.6.8): kolom chat bisa tampil sebelum
-        // klien chat halaman selesai inisialisasi — kirim terlalu dini membuat
-        // pesan hilang diam-diam, tapi verifikasi kirim yang ketat (prompt
-        // harus tampak di halaman, sampai 3 percobaan + kirim ulang) yang
-        // menjadi pengamannya sekarang, bukan jeda panjang ini.
-        RelayLog.add(tag, "jeda penyelesaian 1 detik…")
-        delay(1_000L)
-
+        // v1.9.38: jeda penyelesaian 1 detik DIHAPUS (Yagi: "potong jeda") —
+        // pengaman kirim yang ketat (prompt harus tampak di halaman, sampai
+        // 3 percobaan + kirim ulang) sudah cukup; hemat ~1 dtk/giliran.
         RelayLog.add(tag, "sensus DOM ${account.label}: " + GroupRelay.domCensus(webView).take(900))
 
         // Lampiran balasan yang sudah ada di halaman (acuan untuk mendeteksi
@@ -1882,7 +1877,11 @@ class MainActivity : ComponentActivity() {
             idleStreak = 0
             if (replyNow == stableText) {
                 stablePolls++
-                val needed = if (poll?.generating == true) 6 else 3
+                // v1.9.38: syarat stabil dipotong 3→2 poll saat tidak
+                // generating (Yagi: "potong jeda") — model sudah berhenti,
+                // teks sama 2 dtk berturut-turut = selesai. Saat generating
+                // tetap 6 poll; filter label status tetap jalan.
+                val needed = if (poll?.generating == true) 6 else 2
                 if (stablePolls >= needed) {
                     RelayLog.add(tag, "balasan DITERIMA dari ${account.label} (${replyNow.length} char)")
                     return finishTurn(replyNow)
