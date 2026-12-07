@@ -22,6 +22,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -886,46 +888,54 @@ private fun GroupChatView(
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (autoRunning) {
+                // v1.9.40: baris "Mulai Otomatis" dipindah ke baris aksi
+                // tunggal di bawah (samakan pil) — lihat di bawah.
+                }
+                // v1.9.40: semua aksi panel jadi SATU baris pil bulat
+                // tosca yang sama persis dengan "Mulai Otomatis"
+                // (Yagi: "samakan kek yg bulat otomatis" + "layout
+                // biar ngga kosong") — baris log terpisah ("Simpan"),
+                // divider, dan tombol "Hapus grup" merah dihapus;
+                // panel jadi rapat tanpa ruang kosong.
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (autoRunning) {
+                        Surface(
+                            onClick = onStopAutoMode,
+                            shape = RoundedCornerShape(50),
+                            color = MuseColors.DangerRed,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
                             Text(
-                                text = "Mode Otomatis berjalan…",
-                                fontSize = 11.sp,
-                                color = MuseColors.TealInk,
+                                text = "■ Berhenti",
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f)
+                                color = MuseColors.Ink
                             )
-                            TextButton(onClick = onStopAutoMode) {
-                                Text("Berhenti", color = MuseColors.DangerInk, fontSize = 12.sp)
-                            }
-                        } else {
-                            Surface(
-                                onClick = { if (!relayRunning) onStartAutoMode() },
-                                shape = RoundedCornerShape(50),
-                                color = if (relayRunning) MuseColors.SurfaceSand else MuseColors.Teal,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                            ) {
-                                Text(
-                                    text = "▶ Mulai Otomatis",
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
-                                )
-                            }
+                        }
+                    } else if (group.relayEnabled) {
+                        Surface(
+                            onClick = { if (!relayRunning) onStartAutoMode() },
+                            shape = RoundedCornerShape(50),
+                            color = if (relayRunning) MuseColors.SurfaceSand else MuseColors.Teal,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Text(
+                                text = "▶ Mulai Otomatis",
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
+                            )
                         }
                     }
-                }
-                // v1.9.25: label dipendekkan, "Bagikan" dihapus, "Unduh"
-                // jadi "Simpan" berbentuk pil tosca yang sama dengan
-                // "Mulai Otomatis" (sejajar dengannya).
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Log percakapan",
-                        fontSize = 11.sp,
-                        color = MuseColors.TextSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
                     Surface(
                         onClick = onDownloadTranscript,
                         shape = RoundedCornerShape(50),
@@ -933,21 +943,13 @@ private fun GroupChatView(
                         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                     ) {
                         Text(
-                            text = "Simpan",
+                            text = "Isi percakapan",
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MuseColors.OnTeal
                         )
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Log rotasi",
-                        fontSize = 11.sp,
-                        color = MuseColors.TextSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
                     Surface(
                         onClick = onDownloadTechLog,
                         shape = RoundedCornerShape(50),
@@ -955,31 +957,25 @@ private fun GroupChatView(
                         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                     ) {
                         Text(
-                            text = "Simpan",
+                            text = "Log bug",
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MuseColors.OnTeal
                         )
                     }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp)
-                        .height(1.dp)
-                        .background(MuseColors.BorderSubtle)
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = { confirmDelete = true }) {
+                    Surface(
+                        onClick = { confirmDelete = true },
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
                         Text(
-                            "Hapus grup",
+                            text = "Hapus grup",
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                             fontSize = 12.sp,
-                            color = MuseColors.DangerInk,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
                         )
                     }
                 }

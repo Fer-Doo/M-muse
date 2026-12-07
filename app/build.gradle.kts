@@ -21,8 +21,8 @@ android {
         applicationId = "com.multimuse.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 78
-        versionName = "1.9.39"
+        versionCode = 79
+        versionName = "1.9.40"
     }
 
     signingConfigs {
