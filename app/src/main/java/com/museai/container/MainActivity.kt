@@ -1300,19 +1300,20 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
     }
 
-    /** v1.9.4: "bangunkan" sesi giliran — muse.ai hanya mengaktifkan akun
-     *  yang dibuka (terlihat) dan diklik. Panggung kini terlihat saat lari
-     *  berjalan (lihat RelayStageHost), dan ketukan ini memberi fokus +
-     *  gestur ke halaman: requestFocus + satu ketukan (MotionEvent) di
-     *  tengah area chat, bukan di composer (supaya keyboard tidak muncul).
-     *  Harus dipanggil di thread Main. */
+    /** v1.9.6: ketuk COMPOSER, bukan tengah chat — menurut Yagi, akun mati
+     *  ("off") karena tidak ada keyboard; keyboard hanya muncul kalau composer
+     *  difokuskan lewat ketukan. Composer muse.ai adalah bilah tetap di bawah
+     *  layar, jadi ketuk di tengah-bawah WebView (28dp dari tepi bawah).
+     *  Ketukan ini memfokuskan composer (+ memunculkan keyboard); fokusnya
+     *  yang mengaktifkan sesi. Harus dipanggil di thread Main. */
     private fun wakeRelayWebView(webView: WebView) {
         webView.requestFocus()
         val w = webView.width
         val h = webView.height
         if (w <= 0 || h <= 0) return
+        val density = webView.resources.displayMetrics.density
         val x = w / 2f
-        val y = h / 2f
+        val y = h - 28f * density
         val downTime = SystemClock.uptimeMillis()
         webView.dispatchTouchEvent(
             MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
@@ -1547,10 +1548,10 @@ class MainActivity : ComponentActivity() {
         }
         delay(800L)
 
-        // v1.9.4: bangunkan sesi — ketuk halaman sekali supaya akun aktif
-        // (muse.ai hanya mengaktifkan akun yang dibuka dan diklik).
+        // v1.9.6: bangunkan sesi — ketuk composer supaya terfokus (+ keyboard
+        // muncul) dan akun aktif.
         withContext(Dispatchers.Main) { wakeRelayWebView(webView) }
-        RelayLog.add(tag, "bangunkan sesi ${account.label} (ketuk halaman)")
+        RelayLog.add(tag, "bangunkan sesi ${account.label} (ketuk composer)")
 
         val baseline = GroupRelay.probeState(webView)
         RelayLog.add(tag, "baseline ${account.label}: ${describeProbe(baseline)}")
