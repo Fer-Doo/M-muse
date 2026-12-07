@@ -612,10 +612,16 @@ internal fun MonitorHeaderBlock(
             color = MuseColors.Teal,
             modifier = Modifier.fillMaxWidth()
         ) {
+            // v1.9.22: isi header (logo + judul + refresh) diratakan ke
+            // tengah-tengah kartu — sebelumnya barisnya nempel di atas karena
+            // tinggi Box mengikuti cakram kuning 96dp, menyisakan ruang
+            // kosong di bawah. Cakramnya sendiri tetap di pojok (align
+            // TopEnd), hanya baris konten yang di-center.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp)),
+                contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
