@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.view.Display
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
@@ -31,8 +32,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.layout
@@ -1274,6 +1280,28 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
     }
 
+    /** v1.9.4: "bangunkan" sesi giliran — muse.ai hanya mengaktifkan akun
+     *  yang dibuka (terlihat) dan diklik. Panggung kini terlihat saat lari
+     *  berjalan (lihat RelayStageHost), dan ketukan ini memberi fokus +
+     *  gestur ke halaman: requestFocus + satu ketukan (MotionEvent) di
+     *  tengah area chat, bukan di composer (supaya keyboard tidak muncul).
+     *  Harus dipanggil di thread Main. */
+    private fun wakeRelayWebView(webView: WebView) {
+        webView.requestFocus()
+        val w = webView.width
+        val h = webView.height
+        if (w <= 0 || h <= 0) return
+        val x = w / 2f
+        val y = h / 2f
+        val downTime = SystemClock.uptimeMillis()
+        webView.dispatchTouchEvent(
+            MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
+        )
+        webView.dispatchTouchEvent(
+            MotionEvent.obtain(downTime, downTime + 80, MotionEvent.ACTION_UP, x, y, 0)
+        )
+    }
+
     /**
      * Panggung estafet permanen (v1.7.0). WebView giliran estafet tinggal di
      * sini — di root Activity, di luar layar grup — supaya pindah tab, tutup
@@ -1282,23 +1310,34 @@ class MainActivity : ComponentActivity() {
      * ditinggal, AndroidView-nya dibuang, WebView lepas dari jendela dan
      * halamannya membeku (log 09:32 & 09:54: composer tidak pernah muncul,
      * balasan tidak mengalir).
-     * Panggung ini tidak terlihat (alpha 0, ditaruh di luar layar) — yang
-     * terlihat hanya indikator mengetik di layar grup.
+     * v1.9.4: panggung TERLIHAT sebagai jendela kecil saat estafet berjalan —
+     * sesi muse.ai hanya aktif kalau dibuka (terlihat) dan diklik. Saat tidak
+     * ada lari, panggung kembali tersembunyi (alpha 0, di luar layar).
      */
     @Composable
     private fun RelayStageHost(stageAccountId: String?, accounts: List<MuseAccount>) {
         val containerRef = remember { mutableStateOf<FrameLayout?>(null) }
-        AndroidView(
-            modifier = Modifier
-                .alpha(0f)
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    layout(0, 0) { placeable.placeRelative(3000, 0) }
-                }
-                .fillMaxWidth()
-                .height(210.dp),
-            factory = { ctx -> FrameLayout(ctx).also { relayStageContainer = it; containerRef.value = it } }
-        )
+        val running = stageAccountId != null
+        Box(modifier = Modifier.fillMaxSize()) {
+            AndroidView(
+                modifier = if (running) {
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = 104.dp)
+                        .size(320.dp, 220.dp)
+                } else {
+                    Modifier
+                        .alpha(0f)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(0, 0) { placeable.placeRelative(3000, 0) }
+                        }
+                        .fillMaxWidth()
+                        .height(210.dp)
+                },
+                factory = { ctx -> FrameLayout(ctx).also { relayStageContainer = it; containerRef.value = it } }
+            )
+        }
         LaunchedEffect(stageAccountId) {
             val id = stageAccountId ?: return@LaunchedEffect
             val account = accounts.firstOrNull { it.id == id } ?: return@LaunchedEffect
@@ -1421,6 +1460,11 @@ class MainActivity : ComponentActivity() {
             )
         }
         delay(800L)
+
+        // v1.9.4: bangunkan sesi — ketuk halaman sekali supaya akun aktif
+        // (muse.ai hanya mengaktifkan akun yang dibuka dan diklik).
+        withContext(Dispatchers.Main) { wakeRelayWebView(webView) }
+        RelayLog.add(tag, "bangunkan sesi ${account.label} (ketuk halaman)")
 
         val baseline = GroupRelay.probeState(webView)
         RelayLog.add(tag, "baseline ${account.label}: ${describeProbe(baseline)}")
