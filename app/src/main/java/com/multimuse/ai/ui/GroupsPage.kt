@@ -469,7 +469,32 @@ private fun GroupCard(
 
 @Composable
 private fun MemberAvatarStack(members: List<MuseAccount>) {
-    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+    // v1.9.35: avatar mengecil kalau anggota kebanyakan — tadinya
+    // 10 avatar 40dp (= 392dp) menghimpit kolom teks sampai teks
+    // "11 anggota • 20:16" terlipat vertikal satu huruf per baris
+    // dan kartu jadi tinggi. Sekarang ukuran + jumlah tampil
+    // menyesuaikan jumlah anggota (maks 138dp).
+    val avatarSize = when {
+        members.size <= 3 -> 40.dp
+        members.size <= 6 -> 32.dp
+        else -> 28.dp
+    }
+    val overlap = when {
+        members.size <= 3 -> (-8).dp
+        members.size <= 6 -> (-7).dp
+        else -> (-6).dp
+    }
+    val visibleCount = when {
+        members.size <= 3 -> members.size
+        members.size <= 6 -> 6
+        else -> 5
+    }
+    val letterSize = when {
+        members.size <= 3 -> 14.sp
+        members.size <= 6 -> 12.sp
+        else -> 11.sp
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(overlap)) {
         if (members.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -486,10 +511,10 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
                 )
             }
         } else {
-            members.take(10).forEach { member ->
+            members.take(visibleCount).forEach { member ->
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(avatarSize)
                         .clip(CircleShape)
                         .background(member.accentColor),
                     contentAlignment = Alignment.Center
@@ -498,23 +523,23 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
                         text = member.initials,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = letterSize
                     )
                 }
             }
-            if (members.size > 10) {
+            if (members.size > visibleCount) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(avatarSize)
                         .clip(CircleShape)
                         .background(MuseColors.SurfaceSand),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "+${members.size - 10}",
+                        text = "+${members.size - visibleCount}",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        fontSize = 10.sp
                     )
                 }
             }
