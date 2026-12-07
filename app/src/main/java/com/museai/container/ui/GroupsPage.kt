@@ -885,32 +885,51 @@ private fun GroupChatView(
                         }
                     }
                 }
+                // v1.9.25: label dipendekkan, "Bagikan" dihapus, "Unduh"
+                // jadi "Simpan" berbentuk pil tosca yang sama dengan
+                // "Mulai Otomatis" (sejajar dengannya).
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "📄 Log percakapan (log.txt)",
+                        text = "📄 Log percakapan",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onDownloadTranscript) {
-                        Text("Unduh", fontSize = 12.sp)
-                    }
-                    TextButton(onClick = onShareTranscript) {
-                        Text("Bagikan", fontSize = 12.sp)
+                    Surface(
+                        onClick = onDownloadTranscript,
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Simpan",
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
+                        )
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "🔧 Log teknis rotasi",
+                        text = "🔧 Log rotasi",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onDownloadTechLog) {
-                        Text("Unduh", fontSize = 12.sp)
-                    }
-                    TextButton(onClick = onShareTechLog) {
-                        Text("Bagikan", fontSize = 12.sp)
+                    Surface(
+                        onClick = onDownloadTechLog,
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Simpan",
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
+                        )
                     }
                 }
                 Box(

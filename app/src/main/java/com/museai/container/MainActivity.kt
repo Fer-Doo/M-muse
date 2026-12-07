@@ -330,8 +330,8 @@ class MainActivity : ComponentActivity() {
                         onDownloadTechLog = { downloadTechLog() },
                         onShareTechLog = {
                             shareText(
-                                "Log teknis rotasi Muse Multi",
-                                RelayLog.fullText().ifBlank { "(log teknis masih kosong)" }
+                                "Log rotasi Muse Multi",
+                                RelayLog.fullText().ifBlank { "(log rotasi masih kosong)" }
                             )
                         }
                     )
@@ -720,11 +720,11 @@ class MainActivity : ComponentActivity() {
 
     private fun downloadTechLog() {
         val fileName = "log-teknis-rotasi.txt"
-        val text = RelayLog.fullText().ifBlank { "(log teknis masih kosong)" }
+        val text = RelayLog.fullText().ifBlank { "(log rotasi masih kosong)" }
         val ok = saveTextToDownloads(fileName, text)
         Toast.makeText(
             this,
-            if (ok) "Log teknis tersimpan: Unduhan/$fileName" else "Gagal menyimpan log teknis",
+            if (ok) "Log rotasi tersimpan: Unduhan/$fileName" else "Gagal menyimpan log rotasi",
             Toast.LENGTH_LONG
         ).show()
     }
