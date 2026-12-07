@@ -437,7 +437,11 @@ private fun GroupCard(
                 }
                 DropdownMenu(
                     expanded = menuExpanded,
-                    onDismissRequest = onToggleMenu
+                    onDismissRequest = onToggleMenu,
+                    // v1.9.39: warna menu disamakan dengan background
+                    // utama (Yagi: "ubah sesuai background") — sebelumnya
+                    // pakai warna default Material (abu-ungu #201D24).
+                    containerColor = MuseColors.CanvasBg
                 ) {
                     DropdownMenuItem(
                         text = { Text(if (group.pinned) "Lepas sematan" else "Sematkan") },
@@ -1097,7 +1101,10 @@ private fun GroupChatView(
                 }
                 DropdownMenu(
                     expanded = showAttachMenu,
-                    onDismissRequest = { showAttachMenu = false }
+                    onDismissRequest = { showAttachMenu = false },
+                    // v1.9.39: sama seperti menu grup — samakan dengan
+                    // background utama, bukan warna default Material.
+                    containerColor = MuseColors.CanvasBg
                 ) {
                     DropdownMenuItem(
                         text = { Text("Kamera") },
