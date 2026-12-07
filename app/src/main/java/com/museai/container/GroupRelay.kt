@@ -379,7 +379,9 @@ object GroupRelay {
         $FIND_COMPOSER_FN
           var c = relayFindComposer();
           if (!c) return 'no-composer';
-          try { c.focus(); } catch (e) {}
+          // v1.9.13: JANGAN panggil c.focus() — fokus (apalagi dalam jendela
+          // aktivasi gestur) memunculkan keyboard. Setter + event di bawah
+          // tidak butuh fokus untuk mengisi composer.
           if (c.tagName === 'TEXTAREA') {
             var setter = Object.getOwnPropertyDescriptor(
               window.HTMLTextAreaElement.prototype, 'value'

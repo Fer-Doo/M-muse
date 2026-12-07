@@ -1302,14 +1302,16 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
     }
 
-    /** v1.9.12: "bangunkan hantu" (ghost) — aktifkan sesi TANPA keyboard.
-     *  (1) fokuskan composer lewat JS (tidak memunculkan keyboard),
-     *  (2) satu ketukan di tengah area chat (gestur, terbukti mengaktifkan
-     *  sesi sejak v1.9.4; bukan di composer, jadi keyboard tidak muncul),
-     *  (3) jaring pengaman: sembunyikan keyboard bila toh sempat muncul.
-     *  Mengembalikan cara bangunkan, untuk log teknis. */
+    /** v1.9.13: "bangunkan hantu" v2 — aktifkan sesi TANPA fokus dan TANPA
+     *  keyboard. v1.9.12 masih memunculkan keyboard: fokus JS (di wake
+     *  maupun di isi composer) yang jatuh dalam jendela aktivasi gestur
+     *  ketukan dianggap gestur pengguna dan membuka keyboard. Karena itu
+     *  v1.9.13 menghapus SEMUA pemanggilan focus(): wake hanya satu ketukan
+     *  di tengah area chat (gestur, terbukti mengaktifkan sesi sejak
+     *  v1.9.4), dan isi composer hanya setter + event (tidak butuh fokus).
+     *  Jaring pengaman: 700ms setelah ketuk, sembunyikan keyboard bila toh
+     *  sempat muncul. Mengembalikan cara bangunkan, untuk log teknis. */
     private suspend fun wakeRelayWebView(webView: WebView): String {
-        val focusResult = GroupRelay.focusComposer(webView)
         val tapped = withContext(Dispatchers.Main) {
             val w = webView.width
             val h = webView.height
@@ -1329,7 +1331,7 @@ class MainActivity : ComponentActivity() {
             val imm = webView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.hideSoftInputFromWindow(webView.windowToken, 0)
         }
-        return "ghost fokus=$focusResult ketuk-tengah=$tapped"
+        return "ghost v2 tanpa-fokus ketuk-tengah=$tapped"
     }
 
     /**
