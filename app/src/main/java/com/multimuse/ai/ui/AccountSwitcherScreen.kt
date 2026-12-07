@@ -647,12 +647,14 @@ private fun MobileNavDockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor = if (selected) MuseColors.Ink else MuseColors.OnTeal
+    // v1.9.48: tab yang dipilih jadi pil kuning (ikon+teks navy gelap);
+    // yang tidak dipilih pilnya mengikuti background teal.
+    val contentColor = if (selected) MuseColors.CanvasBg else MuseColors.OnTeal
     Box(
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (selected) MuseColors.CanvasBg else Color.Transparent)
+            .background(if (selected) MuseColors.Yellow else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
@@ -673,7 +675,7 @@ private fun MobileNavDockItem(
                         modifier = Modifier
                             .offset(x = 10.dp, y = (-4).dp)
                             .clip(CircleShape)
-                            .background(MuseColors.Yellow)
+                            .background(if (selected) MuseColors.CanvasBg else MuseColors.Yellow)
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
@@ -683,7 +685,7 @@ private fun MobileNavDockItem(
                                 lineHeight = 9.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            color = MuseColors.OnYellow,
+                            color = if (selected) MuseColors.Yellow else MuseColors.OnYellow,
                             maxLines = 1
                         )
                     }
@@ -902,9 +904,9 @@ private fun DarkPillFilterDock(
                         .weight(1f)
                         .height(38.dp)
                         .clip(CircleShape)
-                        // v1.9.46: yang belum diklik (tidak terpilih) juga
-                        // berupa pil — kuning — bukan teks polos di atas teal.
-                        .background(if (selected) MuseColors.CanvasBg else MuseColors.Yellow)
+                        // v1.9.48: yang dipilih jadi pil kuning; yang tidak
+                        // dipilih pilnya mengikuti background teal.
+                        .background(if (selected) MuseColors.Yellow else Color.Transparent)
                         .clickable { onFilterSelected(filter) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -917,19 +919,19 @@ private fun DarkPillFilterDock(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
-                            color = if (selected) MuseColors.Ink else MuseColors.OnTeal,
+                            color = if (selected) MuseColors.CanvasBg else MuseColors.OnTeal,
                             maxLines = 1
                         )
                         Surface(
                             shape = CircleShape,
-                            // v1.9.46: badge angka di pil kuning jadi gelap
-                            // (angka kuning) supaya tetap kebaca.
-                            color = if (selected) MuseColors.Yellow else MuseColors.CanvasBg
+                            // v1.9.48: badge di pil kuning jadi gelap
+                            // (angka kuning); di pil teal tetap putih redup.
+                            color = if (selected) MuseColors.CanvasBg else Color.White.copy(alpha = 0.16f)
                         ) {
                             Text(
                                 text = "$count",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = if (selected) MuseColors.OnYellow else MuseColors.Yellow,
+                                color = if (selected) MuseColors.Yellow else MuseColors.OnTeal,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
