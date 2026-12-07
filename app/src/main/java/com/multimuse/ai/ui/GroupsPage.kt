@@ -905,47 +905,37 @@ private fun GroupChatView(
                             )
                         }
                         if (autoRunning) {
-                            // v1.9.55: tombol otomatis jadi ikon saja (■) —
-                            // "Mulai Otomatis" makan tempat, padahal ikon
-                            // play-nya sudah ada.
+                            // v1.9.61: tombol otomatis jadi tulisan lagi
+                            // (Yagi: "Tulis otomatis jangan pake simbol")
+                            // — "Berhenti" saat jalan.
                             Surface(
                                 onClick = onStopAutoMode,
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(50),
                                 color = MuseColors.DangerRed,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-                                modifier = Modifier.size(32.dp)
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                             ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "■",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MuseColors.Ink
-                                    )
-                                }
+                                Text(
+                                    text = "Berhenti",
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MuseColors.Ink
+                                )
                             }
                         } else if (group.relayEnabled) {
                             Surface(
                                 onClick = { if (!relayRunning) onStartAutoMode() },
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(50),
                                 color = if (relayRunning) MuseColors.SurfaceSand else MuseColors.Teal,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-                                modifier = Modifier.size(32.dp)
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                             ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "▶",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
-                                    )
-                                }
+                                Text(
+                                    text = "Otomatis",
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
+                                )
                             }
                         }
                     }
