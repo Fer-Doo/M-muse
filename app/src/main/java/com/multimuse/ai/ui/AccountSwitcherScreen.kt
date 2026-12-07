@@ -900,7 +900,9 @@ private fun DarkPillFilterDock(
                         .weight(1f)
                         .height(38.dp)
                         .clip(CircleShape)
-                        .background(if (selected) MuseColors.CanvasBg else Color.Transparent)
+                        // v1.9.46: yang belum diklik (tidak terpilih) juga
+                        // berupa pil — kuning — bukan teks polos di atas teal.
+                        .background(if (selected) MuseColors.CanvasBg else MuseColors.Yellow)
                         .clickable { onFilterSelected(filter) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -918,12 +920,14 @@ private fun DarkPillFilterDock(
                         )
                         Surface(
                             shape = CircleShape,
-                            color = if (selected) MuseColors.Yellow else Color.White.copy(alpha = 0.16f)
+                            // v1.9.46: badge angka di pil kuning jadi gelap
+                            // (angka kuning) supaya tetap kebaca.
+                            color = if (selected) MuseColors.Yellow else MuseColors.CanvasBg
                         ) {
                             Text(
                                 text = "$count",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = if (selected) MuseColors.OnYellow else MuseColors.OnTeal,
+                                color = if (selected) MuseColors.OnYellow else MuseColors.Yellow,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
