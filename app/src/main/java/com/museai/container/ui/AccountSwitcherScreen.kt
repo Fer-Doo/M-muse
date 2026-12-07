@@ -579,7 +579,9 @@ internal fun MonitorHeaderBlock(
                     letterSpacing = 0.7.sp,
                     fontWeight = FontWeight.ExtraBold
                 ),
-                color = MuseColors.TextSecondary
+                // v1.9.29: label eyebrow (CONSOLE/TELEMETRY/RUNTIME)
+                // kuning atas permintaan Yagi.
+                color = MuseColors.Yellow
             )
             Surface(
                 shape = CircleShape,

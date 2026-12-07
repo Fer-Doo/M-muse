@@ -243,7 +243,9 @@ private fun GroupListView(
                 Text(
                     text = "GRUP",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MuseColors.TextMuted,
+                    // v1.9.29: label eyebrow GRUP kuning, sama seperti
+                    // CONSOLE/TELEMETRY/RUNTIME.
+                    color = MuseColors.Yellow,
                     fontWeight = FontWeight.Bold
                 )
                 Row(
