@@ -69,6 +69,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.museai.container.R
+import com.museai.container.GroupChatNavigation
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -129,6 +131,21 @@ fun GroupsPage(
     var openGroupId by remember { mutableStateOf<String?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     val openGroup = groups.firstOrNull { it.id == openGroupId }
+
+    // v1.9.0: cerminkan grup yang dibuka ke MainActivity (untuk melewati
+    // notifikasi saat grup sedang dilihat), dan buka grup dari ketukan
+    // notifikasi (pendingOpenGroupId dari MainActivity).
+    DisposableEffect(openGroupId) {
+        GroupChatNavigation.openGroupId = openGroupId
+        onDispose { GroupChatNavigation.openGroupId = null }
+    }
+    val pendingGroupId = GroupChatNavigation.pendingOpenGroupId
+    LaunchedEffect(pendingGroupId) {
+        if (pendingGroupId != null && groups.any { it.id == pendingGroupId }) {
+            openGroupId = pendingGroupId
+            GroupChatNavigation.pendingOpenGroupId = null
+        }
+    }
 
     if (openGroup != null) {
         GroupChatView(

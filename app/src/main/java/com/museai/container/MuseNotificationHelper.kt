@@ -10,12 +10,20 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 
 object MuseNotificationHelper {
     const val EXTRA_ACCOUNT_ID = "extra_account_id"
+    const val EXTRA_GROUP_ID = "extra_group_id"
     private const val CHANNEL_MESSAGES = "muse_incoming_messages"
     private const val CHANNEL_APPROVALS = "muse_approvals"
+    private const val MAX_RELAY_HISTORY = 7
+
+    private data class RelayTurn(val sender: String, val text: String, val timeMs: Long)
+
+    /** Riwayat giliran per grup (di memori) untuk gaya percakapan notifikasi. */
+    private val relayHistories = mutableMapOf<String, MutableList<RelayTurn>>()
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -66,6 +74,82 @@ object MuseNotificationHelper {
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(("msg_$accountId").hashCode(), notification)
+        }
+    }
+
+    /**
+     * Notifikasi satu giliran estafet (v1.9.0): muncul seperti notifikasi chat
+     * (MessagingStyle) — satu notifikasi per grup, diperbarui tiap giliran,
+     * terlihat di lock screen (VISIBILITY_PUBLIC, channel HIGH). Ketuk untuk
+     * membuka grup; tombol Berhenti menghentikan estafet/otomatis.
+     */
+    fun showRelayTurn(
+        context: Context,
+        groupId: String,
+        groupName: String,
+        senderLabel: String,
+        replyText: String
+    ) {
+        if (!canPostNotifications(context)) return
+        ensureChannels(context)
+
+        val text = replyText.trim().take(800).ifEmpty { "membalas di grup $groupName" }
+        val history = relayHistories.getOrPut(groupId) { mutableListOf() }
+        history.add(RelayTurn(senderLabel, text, System.currentTimeMillis()))
+        while (history.size > MAX_RELAY_HISTORY) history.removeAt(0)
+
+        val style = NotificationCompat.MessagingStyle(
+            Person.Builder().setName("Kamu").build()
+        ).apply {
+            setConversationTitle("⚡ $groupName")
+            isGroupConversation = true
+            history.forEach { turn ->
+                addMessage(
+                    NotificationCompat.MessagingStyle.Message(
+                        turn.text,
+                        turn.timeMs,
+                        Person.Builder().setName(turn.sender).build()
+                    )
+                )
+            }
+        }
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_GROUP_ID, groupId)
+        }
+        val openPending = PendingIntent.getActivity(
+            context, groupId.hashCode(), openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopPending = PendingIntent.getBroadcast(
+            context, ("stop_all_$groupId").hashCode(),
+            Intent(AutoRelayService.ACTION_STOP_ALL),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setStyle(style)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(openPending)
+            .addAction(0, "Berhenti", stopPending)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(("relay_$groupId").hashCode(), notification)
+        }
+    }
+
+    /** Hapus notifikasi obrolan grup saat estafet/otomatis berakhir. */
+    fun cancelRelayNotification(context: Context, groupId: String) {
+        relayHistories.remove(groupId)
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(("relay_$groupId").hashCode())
         }
     }
 

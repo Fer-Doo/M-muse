@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
@@ -29,6 +30,11 @@ import androidx.core.content.ContextCompat
  */
 class AutoRelayService : Service() {
 
+    /** Wake lock parsial (v1.9.0): CPU tetap menyala saat layar mati di tengah
+     *  lari, supaya giliran tidak tertahan Doze. Dilepas di onDestroy; ikut
+     *  mati bila proses dibunuh sistem. */
+    private var wakeLock: PowerManager.WakeLock? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -36,9 +42,22 @@ class AutoRelayService : Service() {
         ensureChannel()
     }
 
+    override fun onDestroy() {
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+        wakeLock = null
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START, ACTION_UPDATE -> {
+                if (intent.action == ACTION_START && wakeLock == null) {
+                    val pm = getSystemService(POWER_SERVICE) as? PowerManager
+                    wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "muse-multi:relay")?.apply {
+                        setReferenceCounted(false)
+                        runCatching { acquire() }
+                    }
+                }
                 val groupName = intent.getStringExtra(EXTRA_GROUP_NAME) ?: "Grup"
                 val turns = intent.getIntExtra(EXTRA_TURNS, 0)
                 val maxTurns = intent.getIntExtra(EXTRA_MAX_TURNS, 50)
@@ -100,6 +119,8 @@ class AutoRelayService : Service() {
         /** Broadcast yang dikirim tombol "Berhenti" di notifikasi; ditangkap MainActivity. */
         const val ACTION_STOP_AUTO = "com.museai.container.ACTION_STOP_AUTO"
         const val ACTION_STOP_RELAY = "com.museai.container.ACTION_STOP_RELAY"
+        /** v1.9.0: hentikan apa pun yang sedang berjalan (estafet atau otomatis). */
+        const val ACTION_STOP_ALL = "com.museai.container.ACTION_STOP_ALL"
 
         private const val ACTION_START = "com.museai.container.AUTO_START"
         private const val ACTION_UPDATE = "com.museai.container.AUTO_UPDATE"

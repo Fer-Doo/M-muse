@@ -163,6 +163,10 @@ class MainActivity : ComponentActivity() {
             when (intent?.action) {
                 AutoRelayService.ACTION_STOP_AUTO -> stopAutoMode()
                 AutoRelayService.ACTION_STOP_RELAY -> stopRelay()
+                AutoRelayService.ACTION_STOP_ALL -> {
+                    stopRelay()
+                    stopAutoMode()
+                }
             }
         }
     }
@@ -197,6 +201,7 @@ class MainActivity : ComponentActivity() {
             IntentFilter().apply {
                 addAction(AutoRelayService.ACTION_STOP_AUTO)
                 addAction(AutoRelayService.ACTION_STOP_RELAY)
+                addAction(AutoRelayService.ACTION_STOP_ALL)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
@@ -373,6 +378,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        GroupChatNavigation.appInForeground = true
         val currentId = activeAccountId
         if (currentId != null) {
             if (sessionStartElapsedMs == 0L) {
@@ -385,6 +391,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        GroupChatNavigation.appInForeground = false
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
         // v1.7.0: saat estafet/otomatis berjalan, WebView giliran yang sedang
@@ -899,6 +906,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             } finally {
+                MuseNotificationHelper.cancelRelayNotification(this@MainActivity, group.id)
                 if (autoJob?.isActive != true && autoRunningGroupId == null) {
                     AutoRelayService.stop(this@MainActivity)
                 }
@@ -975,6 +983,13 @@ class MainActivity : ComponentActivity() {
                     transcript.add(member.label to result.reply)
                     seenCount[member.id] = transcript.size
                     onMemberTurn?.invoke(member)
+                    // v1.9.0: notifikasi obrolan di lock screen — kecuali pengguna
+                    // sedang melihat grup ini di foreground.
+                    if (!(GroupChatNavigation.appInForeground && GroupChatNavigation.openGroupId == group.id)) {
+                        MuseNotificationHelper.showRelayTurn(
+                            this@MainActivity, group.id, group.name, member.label, result.reply
+                        )
+                    }
                 }
             }
             RelayLog.add("ESTAFET", "SELESAI grup \"${group.name}\"${if (stopped) " (dihentikan pengguna)" else ""}")
@@ -1148,6 +1163,7 @@ class MainActivity : ComponentActivity() {
             } finally {
                 autoRunningGroupId = null
                 relayStatusText = ""
+                MuseNotificationHelper.cancelRelayNotification(this@MainActivity, group.id)
                 // Layanan dipakai bersama estafet manual (v1.7.0): jangan
                 // dimatikan bila ada lari manual yang masih jalan.
                 if (relayJob?.isActive != true) {
@@ -1934,6 +1950,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
+        // v1.9.0: ketukan notifikasi obrolan grup -> buka tab Grup + grup itu.
+        val targetGroupId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_GROUP_ID)
+        if (targetGroupId != null && groups.any { it.id == targetGroupId }) {
+            selectedHomeTab = HomeTab.GROUPS
+            GroupChatNavigation.pendingOpenGroupId = targetGroupId
+        }
         val targetAccountId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_ACCOUNT_ID) ?: return
         val target = accounts.firstOrNull { it.id == targetAccountId } ?: return
         openAccount(target)
