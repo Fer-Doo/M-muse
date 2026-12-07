@@ -140,6 +140,50 @@ object GroupRelay {
     suspend fun clickAttach(webView: WebView): String =
         evalJs(webView, ATTACH_JS) ?: "no-attach"
 
+    /** Mengklik langsung input file tersembunyi di composer (paling andal:
+     *  selalu memicu pemilih file WebView). Hasil: "clicked-input" / "no-input". */
+    suspend fun clickAttachInput(webView: WebView): String =
+        evalJs(webView, ATTACH_INPUT_JS) ?: "no-input"
+
+    /** Mengklik butir menu lampiran (bila tombol lampiran membuka menu dulu).
+     *  Hasil: "clicked-menu" / "no-menu". */
+    suspend fun clickAttachMenu(webView: WebView): String =
+        evalJs(webView, ATTACH_MENU_JS) ?: "no-menu"
+
+    private val ATTACH_INPUT_JS = """
+        (function() {
+          var inputs = document.querySelectorAll('input[type="file"]');
+          for (var i = 0; i < inputs.length; i++) {
+            var inp = inputs[i];
+            if (inp.disabled) continue;
+            inp.click();
+            return 'clicked-input';
+          }
+          return 'no-input';
+        })()
+    """.trimIndent()
+
+    private val ATTACH_MENU_JS = """
+        (function() {
+          var cands = document.querySelectorAll(
+            '[role="menuitem"], [role="option"], button, [role="button"]'
+          );
+          for (var i = 0; i < cands.length; i++) {
+            var el = cands[i];
+            var r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            var t = ((el.getAttribute('aria-label') || '') + ' ' +
+              (el.textContent || '')).toLowerCase();
+            if (t.indexOf('lampirkan') !== -1) continue;
+            if (/unggah|pilih file|pilih foto|dari galeri|dokumen|\bfile\b|\bfoto\b/.test(t)) {
+              el.click();
+              return 'clicked-menu';
+            }
+          }
+          return 'no-menu';
+        })()
+    """.trimIndent()
+
     data class AttachmentLink(val href: String, val name: String)
 
     /** Tautan berkas di halaman (kandidat lampiran pada balasan akun). */

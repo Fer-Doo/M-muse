@@ -922,21 +922,30 @@ class MainActivity : ComponentActivity() {
             relayPendingAttachmentUri = attachmentUri
             relayAttachmentDelivered = false
             relayStatusText = "Melampirkan file ke ${account.label}…"
-            val attachResult = GroupRelay.clickAttach(webView)
-            RelayLog.add(tag, "lampirkan ke ${account.label}: $attachResult")
-            if (attachResult == "clicked") {
-                val attachStart = System.currentTimeMillis()
-                while (System.currentTimeMillis() - attachStart < 6_000L) {
-                    if (relayAttachmentDelivered) break
-                    delay(500L)
+            // Urutan percobaan (pelajaran dari log 2026-12-07 07:15: tombol
+            // "Lampirkan file" bisa diklik tapi tidak membuka pemilih file):
+            // 1) input file tersembunyi, 2) tombol lampiran, 3) butir menunya.
+            val attachSteps = listOf(
+                "input" to suspend { GroupRelay.clickAttachInput(webView) },
+                "tombol" to suspend { GroupRelay.clickAttach(webView) },
+                "menu" to suspend { GroupRelay.clickAttachMenu(webView) }
+            )
+            for ((stepName, step) in attachSteps) {
+                if (relayAttachmentDelivered) break
+                val result = step()
+                RelayLog.add(tag, "lampirkan ke ${account.label} [$stepName]: $result")
+                if (result.startsWith("clicked")) {
+                    val attachStart = System.currentTimeMillis()
+                    while (System.currentTimeMillis() - attachStart < 2_500L) {
+                        if (relayAttachmentDelivered) break
+                        delay(500L)
+                    }
                 }
-                if (relayAttachmentDelivered) {
-                    RelayLog.add(tag, "lampiran TERPASANG di sesi ${account.label}")
-                } else {
-                    RelayLog.add(tag, "lampiran tidak terpasang di sesi ${account.label} (chooser tidak terbuka) — lanjut teks saja")
-                }
+            }
+            if (relayAttachmentDelivered) {
+                RelayLog.add(tag, "lampiran TERPASANG di sesi ${account.label}")
             } else {
-                RelayLog.add(tag, "tombol lampiran tidak ditemukan di sesi ${account.label} — lanjut teks saja")
+                RelayLog.add(tag, "lampiran tidak terpasang di sesi ${account.label} (chooser tidak terbuka) — lanjut teks saja")
             }
             relayPendingAttachmentUri = null
         }
