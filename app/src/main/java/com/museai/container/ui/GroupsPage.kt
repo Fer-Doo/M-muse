@@ -890,7 +890,7 @@ private fun GroupChatView(
                 // "Mulai Otomatis" (sejajar dengannya).
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "📄 Log percakapan",
+                        text = "Log percakapan",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary,
                         modifier = Modifier.weight(1f)
@@ -912,7 +912,7 @@ private fun GroupChatView(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "🔧 Log rotasi",
+                        text = "Log rotasi",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary,
                         modifier = Modifier.weight(1f)
