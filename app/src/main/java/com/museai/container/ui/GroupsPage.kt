@@ -614,7 +614,7 @@ private fun GroupChatView(
                 ) {
                     Text(
                         text = "${members.size} anggota • " +
-                            (if (group.relayEnabled) "⚡ estafet" else "grup lokal"),
+                            (if (group.relayEnabled) "⚡estafet" else "grup lokal"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextMuted
                     )
