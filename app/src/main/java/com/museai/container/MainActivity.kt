@@ -825,7 +825,7 @@ class MainActivity : ComponentActivity() {
     // Estafet grup: pesan diteruskan bergiliran ke sesi muse.ai tiap akun.
     // ------------------------------------------------------------------
 
-    private class RelayException(message: String) : Exception(message)
+    private open class RelayException(message: String) : Exception(message)
 
     /** v1.9.3: giliran dilewati karena akun tidak konek di muse.ai
      *  ("Tidak ada aktivitas"). Berbeda dari RelayException biasa — lari
