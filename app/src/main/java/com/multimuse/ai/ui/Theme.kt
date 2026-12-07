@@ -48,8 +48,9 @@ enum class MuseTheme(val label: String) {
     val onAccent: Color get() = ThemePalettes[this]?.onTeal ?: Color(0xFF052723)
 }
 
-// Warna yang ikut tema: latar + permukaan + keluarga aksen. Kuning,
-// pink, lavender, oranye, teks, dan border tetap di semua tema.
+// Warna yang ikut tema: latar + permukaan + keluarga aksen + warna pil
+// yang dipilih. Kuning (sebagai warna aksen umum), pink, lavender,
+// oranye, teks, dan border tetap di semua tema.
 private data class ThemePalette(
     val canvasBg: Color,
     val surfaceWhite: Color,
@@ -59,7 +60,11 @@ private data class ThemePalette(
     val tealSoft: Color,
     val tealBg: Color,
     val tealInk: Color,
-    val onTeal: Color
+    val onTeal: Color,
+    // v1.9.57: pil yang dipilih ikut tema (Tosca tetap kuning;
+    // Merah pakai pink muda supaya beda dari Pink).
+    val pill: Color,
+    val onPill: Color
 )
 
 private val ThemePalettes = mapOf(
@@ -72,7 +77,9 @@ private val ThemePalettes = mapOf(
         tealSoft = Color(0xFF16273D),
         tealBg = Color(0xFF12233A),
         tealInk = Color(0xFFBFD9FF),
-        onTeal = Color(0xFF0A1F33)
+        onTeal = Color(0xFF0A1F33),
+        pill = Color(0xFFBFD9FF),
+        onPill = Color(0xFF0A1F33)
     ),
     MuseTheme.UNGU to ThemePalette(
         canvasBg = Color(0xFF131022),
@@ -83,7 +90,9 @@ private val ThemePalettes = mapOf(
         tealSoft = Color(0xFF26264A),
         tealBg = Color(0xFF1D1D33),
         tealInk = Color(0xFFC9C6FF),
-        onTeal = Color(0xFF1D1D33)
+        onTeal = Color(0xFF1D1D33),
+        pill = Color(0xFFC9C6FF),
+        onPill = Color(0xFF1D1D33)
     ),
     MuseTheme.PINK to ThemePalette(
         canvasBg = Color(0xFF1A1017),
@@ -94,7 +103,9 @@ private val ThemePalettes = mapOf(
         tealSoft = Color(0xFF3D1E28),
         tealBg = Color(0xFF2A1620),
         tealInk = Color(0xFFFF8FA3),
-        onTeal = Color(0xFF2A1620)
+        onTeal = Color(0xFF2A1620),
+        pill = Color(0xFFFF8FA3),
+        onPill = Color(0xFF2A1620)
     ),
     MuseTheme.MERAH to ThemePalette(
         canvasBg = Color(0xFF1A0F10),
@@ -105,7 +116,9 @@ private val ThemePalettes = mapOf(
         tealSoft = Color(0xFF3D1E24),
         tealBg = Color(0xFF2A1619),
         tealInk = Color(0xFFFF8FA3),
-        onTeal = Color(0xFF2A1619)
+        onTeal = Color(0xFF2A1619),
+        pill = Color(0xFFFFB3C7),
+        onPill = Color(0xFF2A1619)
     ),
     MuseTheme.ORANYE to ThemePalette(
         canvasBg = Color(0xFF171208),
@@ -116,7 +129,9 @@ private val ThemePalettes = mapOf(
         tealSoft = Color(0xFF3D2A18),
         tealBg = Color(0xFF2E2113),
         tealInk = Color(0xFFFFC79B),
-        onTeal = Color(0xFF2E2113)
+        onTeal = Color(0xFF2E2113),
+        pill = Color(0xFFFFC79B),
+        onPill = Color(0xFF2E2113)
     ),
     MuseTheme.AMBER to ThemePalette(
         canvasBg = Color(0xFF141109),
@@ -127,7 +142,9 @@ private val ThemePalettes = mapOf(
         tealSoft = Color(0xFF4A3A10),
         tealBg = Color(0xFF2A2410),
         tealInk = Color(0xFFFFD97A),
-        onTeal = Color(0xFF3A2A00)
+        onTeal = Color(0xFF3A2A00),
+        pill = Color(0xFFFFD97A),
+        onPill = Color(0xFF3A2A00)
     ),
     MuseTheme.HIJAU to ThemePalette(
         canvasBg = Color(0xFF0B1410),
@@ -138,7 +155,9 @@ private val ThemePalettes = mapOf(
         tealSoft = Color(0xFF123F2A),
         tealBg = Color(0xFF0F2E1E),
         tealInk = Color(0xFFA3F7BE),
-        onTeal = Color(0xFF06110A)
+        onTeal = Color(0xFF06110A),
+        pill = Color(0xFFA3F7BE),
+        onPill = Color(0xFF06110A)
     ),
     MuseTheme.TOSCA to ThemePalette(
         canvasBg = Color(0xFF0E1821),
@@ -149,7 +168,9 @@ private val ThemePalettes = mapOf(
         tealSoft = Color(0xFF123F3A),
         tealBg = Color(0xFF0F2E2A),
         tealInk = Color(0xFF7DF0DD),
-        onTeal = Color(0xFF052723)
+        onTeal = Color(0xFF052723),
+        pill = Color(0xFFF6B531),
+        onPill = Color(0xFF052723)
     )
 )
 
@@ -177,6 +198,9 @@ object MuseColors {
     var TealInk by mutableStateOf(Color(0xFF7DF0DD))
     /** Teks gelap di atas permukaan teal terang (chip terpilih, tombol). */
     var OnTeal by mutableStateOf(Color(0xFF052723))
+    // v1.9.57: warna pil yang dipilih ikut tema (Tosca tetap kuning).
+    var Pill by mutableStateOf(Color(0xFFF6B531))
+    var OnPill by mutableStateOf(Color(0xFF052723))
     /** Teks gelap di atas permukaan kuning (chip terpilih, tombol). */
     val OnYellow = Color(0xFF3A2A00)
 
@@ -232,6 +256,8 @@ object MuseColors {
         TealBg = p.tealBg
         TealInk = p.tealInk
         OnTeal = p.onTeal
+        Pill = p.pill
+        OnPill = p.onPill
     }
 }
 

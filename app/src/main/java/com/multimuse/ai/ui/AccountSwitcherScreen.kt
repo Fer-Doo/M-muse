@@ -647,15 +647,15 @@ private fun MobileNavDockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // v1.9.51: tab yang dipilih jadi pil kuning (ikon+teks navy gelap);
+    // v1.9.57: tab yang dipilih jadi pil warna tema (ikon+teks gelap);
     // yang tidak dipilih pilnya warna background utama (CanvasBg) dengan
     // ikon+teks terang — bukan transparan/tosca.
-    val contentColor = if (selected) MuseColors.CanvasBg else MuseColors.Ink
+    val contentColor = if (selected) MuseColors.OnPill else MuseColors.Ink
     Box(
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (selected) MuseColors.Yellow else MuseColors.CanvasBg)
+            .background(if (selected) MuseColors.Pill else MuseColors.CanvasBg)
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
@@ -676,7 +676,7 @@ private fun MobileNavDockItem(
                         modifier = Modifier
                             .offset(x = 10.dp, y = (-4).dp)
                             .clip(CircleShape)
-                            .background(if (selected) MuseColors.CanvasBg else MuseColors.Yellow)
+                            .background(if (selected) MuseColors.OnPill else MuseColors.Yellow)
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
@@ -686,7 +686,7 @@ private fun MobileNavDockItem(
                                 lineHeight = 9.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            color = if (selected) MuseColors.Yellow else MuseColors.OnYellow,
+                            color = if (selected) MuseColors.Pill else MuseColors.OnYellow,
                             maxLines = 1
                         )
                     }
@@ -830,13 +830,13 @@ internal fun MonitorHeaderBlock(
 
                         val (statusBg, statusTextColor, statusText) = when {
                             telemetry.isProbing -> Triple(MuseColors.YellowSoft, MuseColors.YellowInk, "Uji")
-                            // v1.9.47: pil Online latar kuning, teks warna
-                            // background utama (CanvasBg navy gelap).
-                            telemetry.museOnline == true -> Triple(MuseColors.Yellow, MuseColors.CanvasBg, "Online")
+                            // v1.9.57: pil Online/Offline ikut tema.
+                            telemetry.museOnline == true -> Triple(MuseColors.Pill, MuseColors.OnPill, "Online")
                             // v1.9.50: pil Offline sama seperti Online —
                             // latar kuning, teks warna background utama.
                             // (v1.9.49 sempat toska, dikoreksi Yagi.)
-                            telemetry.museOnline == false -> Triple(MuseColors.Yellow, MuseColors.CanvasBg, "Offline")
+                            // v1.9.57: keduanya ikut warna pil tema.
+                            telemetry.museOnline == false -> Triple(MuseColors.Pill, MuseColors.OnPill, "Offline")
                             else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
                         }
                         Surface(
@@ -908,10 +908,10 @@ private fun DarkPillFilterDock(
                         .weight(1f)
                         .height(38.dp)
                         .clip(CircleShape)
-                        // v1.9.51: yang dipilih pil kuning; yang tidak
+                        // v1.9.57: yang dipilih pil warna tema; yang tidak
                         // dipilih pilnya warna background utama (CanvasBg
                         // navy gelap) — bukan transparan/tosca.
-                        .background(if (selected) MuseColors.Yellow else MuseColors.CanvasBg)
+                        .background(if (selected) MuseColors.Pill else MuseColors.CanvasBg)
                         .clickable { onFilterSelected(filter) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -924,20 +924,20 @@ private fun DarkPillFilterDock(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
-                            color = if (selected) MuseColors.CanvasBg else MuseColors.Ink,
+                            color = if (selected) MuseColors.OnPill else MuseColors.Ink,
                             maxLines = 1
                         )
                         Surface(
                             shape = CircleShape,
-                            // v1.9.51: badge di pil kuning jadi gelap
-                            // (angka kuning); di pil gelap jadi kuning
+                            // v1.9.57: badge di pil tema jadi gelap
+                            // (angka warna pil); di pil gelap jadi kuning
                             // (angka gelap) supaya tetap kebaca.
-                            color = if (selected) MuseColors.CanvasBg else MuseColors.Yellow
+                            color = if (selected) MuseColors.OnPill else MuseColors.Yellow
                         ) {
                             Text(
                                 text = "$count",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = if (selected) MuseColors.Yellow else MuseColors.OnYellow,
+                                color = if (selected) MuseColors.Pill else MuseColors.OnYellow,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
