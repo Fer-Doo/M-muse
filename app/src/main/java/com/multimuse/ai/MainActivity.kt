@@ -1410,12 +1410,27 @@ class MainActivity : ComponentActivity() {
      *  composer tepat sasaran (wakeRelayWebView) supaya sesi aktif. Panggung
      *  tetap tersembunyi; ketukan bekerja pada WebView yang terpasang.
      *  Ditolak bila rotasi / mode otomatis grup itu sedang jalan. */
+    // v1.9.41: penjaga wake-all — ketukan titik indikator berulang
+    // (log 21:29: 185 entri wake-all dalam 5 detik, ~17 lari tumpang
+    // tindih) membuat keyboard terus muncul-tenggelam di layar grup:
+    // tiap lari memanggil requestFocus() + ketuk hantu di WebView
+    // tersembunyi, dan sembunyikan-keyboard 700ms tiap anggota tidak
+    // pernah menetap karena lari lain mengetuk lagi. Selama satu
+    // wake-all grup masih jalan, ketukan berikutnya diabaikan.
+    private var wakeAllRunningGroupId: String? = null
+
     private fun wakeAllMembers(group: LocalGroup) {
         if (relayRunningGroupId == group.id || autoRunningGroupId == group.id) {
             Toast.makeText(this, "Rotasi sedang jalan — tunggu selesai dulu.", Toast.LENGTH_SHORT).show()
             return
         }
+        if (wakeAllRunningGroupId == group.id) {
+            RelayLog.add("wake-all", "masih jalan — ketukan diabaikan")
+            return
+        }
+        wakeAllRunningGroupId = group.id
         lifecycleScope.launch {
+            try {
             val members = accounts.filter { it.id in group.memberIds }
             if (members.isEmpty()) {
                 Toast.makeText(this@MainActivity, "Grup ini belum punya anggota.", Toast.LENGTH_SHORT).show()
@@ -1455,6 +1470,15 @@ class MainActivity : ComponentActivity() {
             // dibangunkan." juga dihapus — satu paket dengan toast
             // "Membangunkan…" di atas. Peringatan (rotasi sedang
             // jalan / grup belum punya anggota) tetap dipertahankan.
+            } finally {
+                wakeAllRunningGroupId = null
+                // v1.9.41: pastikan keyboard turun setelah seluruh
+                // lari wake-all selesai (bukan hanya tiap anggota).
+                withContext(Dispatchers.Main) {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                    imm?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+                }
+            }
         }
     }
 
