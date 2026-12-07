@@ -363,7 +363,6 @@ private fun AccountsPage(
             MonitorHeaderBlock(
                 eyebrow = "MUSE MULTI • CONSOLE",
                 title = "Muse Multi",
-                subtitle = "Multi-Profile Container • muse.ai",
                 telemetry = telemetry,
                 onRefresh = onRefreshTelemetry
             )
@@ -550,7 +549,6 @@ private fun MobileNavDockItem(
 internal fun MonitorHeaderBlock(
     eyebrow: String,
     title: String,
-    subtitle: String,
     telemetry: HomeTelemetry,
     onRefresh: () -> Unit
 ) {
@@ -620,8 +618,8 @@ internal fun MonitorHeaderBlock(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 34.dp, y = (-42).dp)
-                        .size(125.dp)
+                        .offset(x = 28.dp, y = (-36).dp)
+                        .size(96.dp)
                         .clip(CircleShape)
                         .background(MuseColors.Yellow)
                 )
@@ -629,67 +627,55 @@ internal fun MonitorHeaderBlock(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = MuseColors.CanvasBg,
-                        modifier = Modifier.size(46.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Hub,
                                 contentDescription = null,
                                 tint = MuseColors.Teal,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
 
-                    Column(
+                    Row(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            val (statusBg, statusTextColor, statusText) = when {
-                                telemetry.isProbing -> Triple(MuseColors.YellowSoft, MuseColors.YellowInk, "Uji")
-                                telemetry.museOnline == true -> Triple(MuseColors.TealBg, MuseColors.TealInk, "Online")
-                                telemetry.museOnline == false -> Triple(MuseColors.PinkSoft, MuseColors.PinkDeep, "Offline")
-                                else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = statusBg
-                            ) {
-                                Text(
-                                    text = statusText,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = statusTextColor,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
                         Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFE3F3EE),
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+
+                        val (statusBg, statusTextColor, statusText) = when {
+                            telemetry.isProbing -> Triple(MuseColors.YellowSoft, MuseColors.YellowInk, "Uji")
+                            telemetry.museOnline == true -> Triple(MuseColors.TealBg, MuseColors.TealInk, "Online")
+                            telemetry.museOnline == false -> Triple(MuseColors.PinkSoft, MuseColors.PinkDeep, "Offline")
+                            else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = statusBg
+                        ) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = statusTextColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
                     Surface(
