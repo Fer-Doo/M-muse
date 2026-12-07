@@ -642,14 +642,17 @@ internal fun MonitorHeaderBlock(
                     // dengan "USE MULTI" (dulu 12dp).
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // v1.9.31: wordmark — logo M jadi huruf pertama
-                    // judul ("MUSE MULTI" ditulis "M" logo + "USE MULTI",
-                    // nyambung seperti simulasi Yagi); M dibesarkan jadi
-                    // 60dp agar dominan. Tab lain tetap judul penuh.
+                    // v1.9.32: presisi wordmark — M dikecilin 60dp →
+                    // 54dp ("kegedean") dan digeser naik 16dp supaya
+                    // bawah M sejajar dengan bawah teks "USE MULTI"
+                    // (di v1.9.31 M-nya ngegantung 31px di bawah teks);
+                    // diukur dari screenshot vs simulasi Yagi.
                     Image(
                         painter = painterResource(R.drawable.ic_muse_header),
                         contentDescription = null,
-                        modifier = Modifier.height(60.dp),
+                        modifier = Modifier
+                            .height(54.dp)
+                            .offset(y = (-16).dp),
                         contentScale = ContentScale.Fit
                     )
 
