@@ -868,24 +868,15 @@ private fun GroupChatView(
                             color = MuseColors.Teal,
                             border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                         ) {
-                            Row(
+                            // v1.9.60: simbol pensil dibuang (Yagi) — pil
+                            // tetap bisa diketuk untuk isi angka.
+                            Text(
+                                text = "${group.autoMaxTurns}",
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "${group.autoMaxTurns}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MuseColors.OnTeal
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "Ubah giliran",
-                                    tint = MuseColors.OnTeal,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MuseColors.OnTeal
+                            )
                         }
                         Text(
                             text = "Jeda respon:",
@@ -905,24 +896,13 @@ private fun GroupChatView(
                             color = MuseColors.Teal,
                             border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                         ) {
-                            Row(
+                            Text(
+                                text = "${group.autoDelaySec} dtk",
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "${group.autoDelaySec} dtk",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MuseColors.OnTeal
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "Ubah jeda",
-                                    tint = MuseColors.OnTeal,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MuseColors.OnTeal
+                            )
                         }
                         if (autoRunning) {
                             // v1.9.55: tombol otomatis jadi ikon saja (■) —
