@@ -442,7 +442,7 @@ private fun MobileFloatingNavDock(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(30.dp),
-        color = MuseColors.Ink,
+        color = MuseColors.Teal,
         shadowElevation = 6.dp
     ) {
         Row(
@@ -487,7 +487,7 @@ private fun MobileNavDockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor = if (selected) MuseColors.Ink else MuseColors.TextSecondary
+    val contentColor = if (selected) MuseColors.Ink else MuseColors.OnTeal
     Box(
         modifier = modifier
             .height(48.dp)
@@ -523,7 +523,7 @@ private fun MobileNavDockItem(
                                 lineHeight = 9.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            color = MuseColors.Ink,
+                            color = MuseColors.OnYellow,
                             maxLines = 1
                         )
                     }

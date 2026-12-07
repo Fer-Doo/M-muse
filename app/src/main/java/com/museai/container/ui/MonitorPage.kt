@@ -284,7 +284,7 @@ private fun HeroSessionSummaryCard(
                     )
                     Surface(
                         shape = CircleShape,
-                        color = MuseColors.Ink
+                        color = MuseColors.Teal
                     ) {
                         Text(
                             text = "$activeCount Aktif • $newCount Baru",
