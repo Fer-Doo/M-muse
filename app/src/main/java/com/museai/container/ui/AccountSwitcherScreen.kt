@@ -792,9 +792,9 @@ private fun AccountProfileCard(
         borderColor = if (isWarmInRam) account.accentColor else MuseColors.BorderSubtle,
         borderWidth = if (isWarmInRam) 1.5.dp else 1.dp,
         shadowElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().fillMaxHeight()
     ) {
-        Column {
+        Column(modifier = Modifier.fillMaxHeight()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -859,50 +859,6 @@ private fun AccountProfileCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        StatusBadge(status = account.status)
-
-                        if (account.unreadCount > 0) {
-                            CompactTagPill(
-                                text = "✉ ${account.unreadCount} pesan",
-                                bg = MuseColors.PinkBg,
-                                fg = MuseColors.PinkDeep
-                            )
-                        }
-
-                        if (account.pendingApprovalsCount > 0) {
-                            CompactTagPill(
-                                text = "${account.pendingApprovalsCount} approval",
-                                bg = MuseColors.YellowBg,
-                                fg = MuseColors.YellowInk
-                            )
-                        }
-
-                        VmStatePill(
-                            vmState = account.vmState,
-                            sessionExpired = account.sessionExpired
-                        )
-
-                        if (hasSavedCookie) {
-                            CompactTagPill(
-                                text = "Cookie Tersimpan",
-                                bg = MuseColors.LavenderBg,
-                                fg = MuseColors.LavenderDeep
-                            )
-                        }
-
-                        if (isWarmInRam) {
-                            CompactTagPill(
-                                text = "RAM Aktif",
-                                bg = MuseColors.TealSoft,
-                                fg = MuseColors.TealInk
-                            )
-                        }
-                    }
                 }
 
                 Box {
@@ -965,6 +921,57 @@ private fun AccountProfileCard(
                 }
             }
 
+            // v1.9.21: chip status pindah ke lebar penuh kartu — di kolom nama
+            // yang sempit (avatar 48dp + menu ⋮), "VM unknown" dan
+            // "Cookie Tersimpan" terpotong ("VM unknow" / "Cookie Tersim").
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                StatusBadge(status = account.status)
+
+                if (account.unreadCount > 0) {
+                    CompactTagPill(
+                        text = "✉ ${account.unreadCount} pesan",
+                        bg = MuseColors.PinkBg,
+                        fg = MuseColors.PinkDeep
+                    )
+                }
+
+                if (account.pendingApprovalsCount > 0) {
+                    CompactTagPill(
+                        text = "${account.pendingApprovalsCount} approval",
+                        bg = MuseColors.YellowBg,
+                        fg = MuseColors.YellowInk
+                    )
+                }
+
+                VmStatePill(
+                    vmState = account.vmState,
+                    sessionExpired = account.sessionExpired
+                )
+
+                if (hasSavedCookie) {
+                    CompactTagPill(
+                        text = "Cookie Tersimpan",
+                        bg = MuseColors.LavenderBg,
+                        fg = MuseColors.LavenderDeep
+                    )
+                }
+
+                if (isWarmInRam) {
+                    CompactTagPill(
+                        text = "RAM Aktif",
+                        bg = MuseColors.TealSoft,
+                        fg = MuseColors.TealInk
+                    )
+                }
+            }
+
             account.usageQuota?.let { quota ->
                 AccountUsageQuotaSection(
                     quota = quota,
@@ -974,6 +981,11 @@ private fun AccountProfileCard(
                         .padding(bottom = 8.dp)
                 )
             }
+
+            // v1.9.21: Spacer mendorong baris Buka + bar pemakaian ke bawah
+            // kartu, jadi semua kartu sebaris tingginya sama dan tombolnya
+            // sejajar.
+            Spacer(modifier = Modifier.weight(1f))
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -1024,14 +1036,17 @@ private fun AccountProfileCard(
                         }
 
                         Text(
+                            // v1.9.21: awalan "Dibuka " dibuang (baris di atasnya
+                            // sudah "Nx dibuka") dan boleh 2 baris supaya tidak
+                            // terpotong di tengah kata ("Dibuka 0...").
                             text = if (account.usageQuota == null) {
-                                "muse.ai • ${account.lastOpenedText} • Buka akun utk auto-sync"
+                                "muse.ai • ${account.lastOpenedText.removePrefix("Dibuka ")} • Buka akun utk auto-sync"
                             } else {
-                                "muse.ai • ${account.lastOpenedText}"
+                                "muse.ai • ${account.lastOpenedText.removePrefix("Dibuka ")}"
                             },
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                             color = MuseColors.TextMuted,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -1138,12 +1153,11 @@ private fun AccountUsageQuotaSection(
                     weeklyPct >= 70 -> MuseColors.Yellow
                     else -> MuseColors.Teal
                 }
-                val rightLabel = buildString {
-                    append("$weeklyPct% used")
-                    if (quota.weeklyResetText.isNotEmpty()) {
-                        append(" • Reset ${quota.weeklyResetText}")
-                    }
-                }
+                // v1.9.21: nilai dipendekkan jadi "$pct% used" saja — tambahan
+                // "• Reset Batas mingguan" membuat baris terpotong di tengah
+                // kata ("Reset Batas mi..."). Detail reset tetap ada di tab
+                // Monitor.
+                val rightLabel = "$weeklyPct% used"
                 QuotaBarRow(
                     title = "Weekly",
                     valueText = rightLabel,
@@ -1154,16 +1168,11 @@ private fun AccountUsageQuotaSection(
 
             if (quota.additionalUsedPercent != null || quota.additionalLeftText.isNotEmpty()) {
                 val extraPct = quota.additionalUsedPercent ?: 0
-                val rightLabel = buildString {
-                    if (quota.additionalUsedPercent != null) {
-                        append("${quota.additionalUsedPercent}% used")
-                    }
-                    if (quota.additionalLeftText.isNotEmpty()) {
-                        if (isNotEmpty()) append(" • ")
-                        append(quota.additionalLeftText)
-                    }
-                }
-                val title = if (quota.additionalPermanent) "Additional • Permanen" else "Additional"
+                // v1.9.21: judul "Additional • Permanen" terlalu panjang dan
+                // nilai "0% used • 0..." terpotong — dipendekkan jadi
+                // "Additional" + "0% used".
+                val rightLabel = "$extraPct% used"
+                val title = "Additional"
                 QuotaBarRow(
                     title = title,
                     valueText = rightLabel,
