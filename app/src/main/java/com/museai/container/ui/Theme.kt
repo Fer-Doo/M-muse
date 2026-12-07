@@ -9,7 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,48 +22,52 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Palet Neo-Bento Editorial terinspirasi monitor.gtplabs.id:
- * Canvas Cream (#FAF4DF), Ink (#1B1B1F), Teal (#2A7566),
- * Yellow (#F6B531), Pink (#F4768B), Lavender (#AFAAF5), Orange (#F59A5B).
+ * Palet gelap Stack (v1.8.1): tema yang sama dengan Stack v1.1.3+ —
+ * navy gelap (#0E1821), kartu #16222E, aksen teal terang #10E0C0.
+ * Menggantikan palet terang Neo-Bento (Canvas Cream) sebelumnya.
  */
 object MuseColors {
-    val CanvasBg = Color(0xFFFAF4DF)
-    val SurfaceWhite = Color(0xFFFFFFFF)
-    val SurfaceSand = Color(0xFFEFE7CB)
-    val Ink = Color(0xFF1B1B1F)
+    val CanvasBg = Color(0xFF0E1821)
+    val SurfaceWhite = Color(0xFF16222E)
+    val SurfaceSand = Color(0xFF1A2835)
+    val Ink = Color(0xFFEDF4F5)
 
-    val TextPrimary = Color(0xFF1B1B1F)
-    val TextSecondary = Color(0xFF46443C)
-    val TextMuted = Color(0xFF5E5A4D)
+    val TextPrimary = Color(0xFFEAF2F4)
+    val TextSecondary = Color(0xFF9DB4BE)
+    val TextMuted = Color(0xFF7C93A0)
 
-    val Teal = Color(0xFF2A7566)
-    val TealDeep = Color(0xFF1F5E52)
-    val TealSoft = Color(0xFFBFE3D8)
-    val TealBg = Color(0xFFE6F4EF)
-    val TealInk = Color(0xFF14493F)
+    val Teal = Color(0xFF10E0C0)
+    val TealDeep = Color(0xFF0CC7AB)
+    val TealSoft = Color(0xFF123F3A)
+    val TealBg = Color(0xFF0F2E2A)
+    val TealInk = Color(0xFF7DF0DD)
+    /** Teks gelap di atas permukaan teal terang (chip terpilih, tombol). */
+    val OnTeal = Color(0xFF052723)
+    /** Teks gelap di atas permukaan kuning (chip terpilih, tombol). */
+    val OnYellow = Color(0xFF3A2A00)
 
     val Yellow = Color(0xFFF6B531)
-    val YellowSoft = Color(0xFFFFE08A)
-    val YellowBg = Color(0xFFFFF6D4)
-    val YellowInk = Color(0xFF5C3D00)
+    val YellowSoft = Color(0xFF4A3A10)
+    val YellowBg = Color(0xFF2A2410)
+    val YellowInk = Color(0xFFFFD97A)
 
     val Pink = Color(0xFFF4768B)
-    val PinkSoft = Color(0xFFFFC9D2)
-    val PinkBg = Color(0xFFFFEDEF)
-    val PinkDeep = Color(0xFFA3203E)
+    val PinkSoft = Color(0xFF3D1E28)
+    val PinkBg = Color(0xFF2A1620)
+    val PinkDeep = Color(0xFFFF8FA3)
 
     val Lavender = Color(0xFFAFAAF5)
-    val LavenderSoft = Color(0xFFD5D2FF)
-    val LavenderBg = Color(0xFFEEEDFF)
-    val LavenderDeep = Color(0xFF4F49C4)
+    val LavenderSoft = Color(0xFF26264A)
+    val LavenderBg = Color(0xFF1D1D33)
+    val LavenderDeep = Color(0xFFC9C6FF)
 
     val Orange = Color(0xFFF59A5B)
-    val OrangeSoft = Color(0xFFFFD2AE)
-    val OrangeBg = Color(0xFFFFEBDB)
-    val OrangeInk = Color(0xFF6E3300)
+    val OrangeSoft = Color(0xFF3D2A18)
+    val OrangeBg = Color(0xFF2E2113)
+    val OrangeInk = Color(0xFFFFC79B)
 
-    val BorderSubtle = Color(0x1F1B1B1F)
-    val BorderStrong = Color(0x381B1B1F)
+    val BorderSubtle = Color(0xFF21303F)
+    val BorderStrong = Color(0xFF2E4256)
 
     // Dark workspace tokens for WebView screen (muse.ai)
     val ObsidianBg = Color(0xFF060A07)
@@ -80,20 +84,20 @@ object MuseColors {
     val StatusActive = Teal
     val StatusNew = Yellow
     val DangerRed = Color(0xFFE5506A)
-    val DangerInk = Color(0xFF8F1530)
+    val DangerInk = Color(0xFFFF8FA3)
 }
 
-private val MuseLightColorScheme = lightColorScheme(
+private val MuseDarkColorScheme = darkColorScheme(
     primary = MuseColors.Teal,
-    onPrimary = Color.White,
+    onPrimary = MuseColors.OnTeal,
     primaryContainer = MuseColors.TealBg,
     onPrimaryContainer = MuseColors.TealInk,
     secondary = MuseColors.Yellow,
-    onSecondary = MuseColors.Ink,
+    onSecondary = MuseColors.OnYellow,
     background = MuseColors.CanvasBg,
-    onBackground = MuseColors.Ink,
+    onBackground = MuseColors.TextPrimary,
     surface = MuseColors.SurfaceWhite,
-    onSurface = MuseColors.Ink,
+    onSurface = MuseColors.TextPrimary,
     surfaceVariant = MuseColors.SurfaceSand,
     onSurfaceVariant = MuseColors.TextSecondary,
     outline = MuseColors.BorderSubtle,
@@ -164,7 +168,7 @@ fun MuseVaultTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = MuseLightColorScheme,
+        colorScheme = MuseDarkColorScheme,
         typography = MuseTypography,
         content = content
     )

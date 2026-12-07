@@ -487,7 +487,7 @@ private fun MobileNavDockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor = if (selected) MuseColors.Ink else Color(0xFFCFCBB8)
+    val contentColor = if (selected) MuseColors.Ink else MuseColors.TextSecondary
     Box(
         modifier = modifier
             .height(48.dp)
@@ -765,7 +765,7 @@ private fun DarkPillFilterDock(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
-                            color = if (selected) MuseColors.Ink else Color(0xFFE8E4D2),
+                            color = if (selected) MuseColors.Ink else MuseColors.TextSecondary,
                             maxLines = 1
                         )
                         Surface(
@@ -775,7 +775,7 @@ private fun DarkPillFilterDock(
                             Text(
                                 text = "$count",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = if (selected) MuseColors.Ink else Color(0xFFF4F0DE),
+                                color = if (selected) MuseColors.OnYellow else MuseColors.TextSecondary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -1067,13 +1067,13 @@ private fun AccountProfileCard(
                             Text(
                                 text = "Buka",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (isWarmInRam) MuseColors.Ink else Color.White,
+                                color = if (isWarmInRam) MuseColors.OnYellow else MuseColors.OnTeal,
                                 maxLines = 1
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                                 contentDescription = "Buka ${account.label}",
-                                tint = if (isWarmInRam) MuseColors.Ink else Color.White,
+                                tint = if (isWarmInRam) MuseColors.OnYellow else MuseColors.OnTeal,
                                 modifier = Modifier.size(15.dp)
                             )
                         }

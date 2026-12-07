@@ -459,8 +459,8 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun configureSystemBars(isHome: Boolean) {
         if (isHome) {
-            window.statusBarColor = 0xFF2A7566.toInt()
-            window.navigationBarColor = 0xFFFAF4DF.toInt()
+            window.statusBarColor = 0xFF0E1821.toInt()
+            window.navigationBarColor = 0xFF0E1821.toInt()
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = false
                 isAppearanceLightNavigationBars = true

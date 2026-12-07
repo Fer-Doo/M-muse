@@ -833,7 +833,7 @@ private fun TelemetryTile(
                     modifier = Modifier
                         .size(26.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .background(Color.White.copy(alpha = 0.85f)),
+                        .background(Color.White.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -861,7 +861,7 @@ private fun TelemetryTile(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.78f))
+                    .background(Color.White.copy(alpha = 0.14f))
             ) {
                 Box(
                     modifier = Modifier

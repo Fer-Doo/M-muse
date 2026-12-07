@@ -466,7 +466,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
                 Icon(
                     imageVector = Icons.Rounded.Groups,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MuseColors.OnTeal,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -492,7 +492,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(MuseColors.Ink),
+                        .background(MuseColors.SurfaceSand),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -717,7 +717,7 @@ private fun GroupChatView(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) Color.White else MuseColors.TextPrimary
+                                    color = if (selected) MuseColors.OnTeal else MuseColors.TextPrimary
                                 )
                             }
                         }
@@ -792,7 +792,7 @@ private fun GroupChatView(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) Color.White else MuseColors.TextPrimary
+                                    color = if (selected) MuseColors.OnTeal else MuseColors.TextPrimary
                                 )
                             }
                         }
@@ -823,7 +823,7 @@ private fun GroupChatView(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) Color.White else MuseColors.TextPrimary
+                                    color = if (selected) MuseColors.OnTeal else MuseColors.TextPrimary
                                 )
                             }
                         }
@@ -852,7 +852,7 @@ private fun GroupChatView(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (relayRunning) MuseColors.TextMuted else Color.White
+                                    color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
                                 )
                             }
                         }
@@ -1091,7 +1091,11 @@ private fun GroupChatView(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Send,
                         contentDescription = "Kirim",
-                        tint = Color.White,
+                        tint = if (draft.isBlank() && pendingAttachment == null) {
+                            Color.White
+                        } else {
+                            MuseColors.OnTeal
+                        },
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1604,7 +1608,7 @@ private fun MessageBubble(
                     Text(
                         text = message.text,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        color = Color.White,
+                        color = MuseColors.OnTeal,
                         fontSize = 14.sp
                     )
                 }

@@ -107,7 +107,7 @@ fun SessionsPage(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.85f)),
+                                    .background(Color.White.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -248,7 +248,7 @@ fun SessionsPage(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                                     contentDescription = "Buka ${account.label}",
-                                    tint = Color.White,
+                                    tint = MuseColors.OnTeal,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
