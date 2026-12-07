@@ -98,20 +98,22 @@ object MuseNotificationHelper {
         history.add(RelayTurn(senderLabel, text, System.currentTimeMillis()))
         while (history.size > MAX_RELAY_HISTORY) history.removeAt(0)
 
+        // JANGAN pakai .apply { } di sini: NotificationCompat.Style punya
+        // metode Java apply(NotificationBuilderWithBuilderAccessor) yang
+        // menabrak scope function apply() Kotlin (build 1.9.0 gagal karena ini).
         val style = NotificationCompat.MessagingStyle(
             Person.Builder().setName("Kamu").build()
-        ).apply {
-            setConversationTitle("⚡ $groupName")
-            isGroupConversation = true
-            history.forEach { turn ->
-                addMessage(
-                    NotificationCompat.MessagingStyle.Message(
-                        turn.text,
-                        turn.timeMs,
-                        Person.Builder().setName(turn.sender).build()
-                    )
+        )
+        style.setConversationTitle("⚡ $groupName")
+        style.setGroupConversation(true)
+        history.forEach { turn ->
+            style.addMessage(
+                NotificationCompat.MessagingStyle.Message(
+                    turn.text,
+                    turn.timeMs,
+                    Person.Builder().setName(turn.sender).build()
                 )
-            }
+            )
         }
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
