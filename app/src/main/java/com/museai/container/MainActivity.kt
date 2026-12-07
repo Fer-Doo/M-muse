@@ -142,6 +142,11 @@ class MainActivity : ComponentActivity() {
     private var relayStatusText by mutableStateOf("")
     private var relayStageAccountId by mutableStateOf<String?>(null)
 
+    /** Kapan sesi akun ini terakhir terbukti siap (kolom chat terlihat).
+     *  Dipakai untuk memangkas jeda penyelesaian 4 detik pada giliran
+     *  berikutnya bila sesi sudah hangat cukup lama. */
+    private val warmedAtMs = mutableMapOf<String, Long>()
+
     // --- Mode Otomatis (akun anggota terus saling membalas sendiri, riset) ---
     private var autoJob: Job? = null
     private var autoRunningGroupId by mutableStateOf<String?>(null)
@@ -355,6 +360,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        // v1.6.7: panaskan sesi anggota grup di latar supaya estafet tidak
+        // mulai dari nol tiap giliran (lihat warmGroupSessions).
+        warmGroupSessions()
     }
 
     override fun onResume() {
@@ -1099,6 +1108,52 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Pemanasan sesi anggota grup saat aplikasi dibuka (v1.6.7).
+     *  Estafet memakai WebView yang sama dengan tab Akun (obtainRelayWebView
+     *  mengambil dari cache hangat dulu), jadi kalau sesi anggota sudah
+     *  dimuat sejak aplikasi dibuka, giliran pertama tidak perlu menunggu
+     *  WebView dibuat + halaman muse.ai dimuat dari nol.
+     *  Berjalan di latar, satu akun per satu, hanya untuk akun yang punya
+     *  cookie (sudah login). Batasnya RAM: maksimal 3 WebView hangat
+     *  (MAX_WARM_WEBVIEWS) — anggota di luar itu tetap dingin dan
+     *  dipanaskan saat gilirannya tiba, seperti sebelumnya. */
+    private fun warmGroupSessions() {
+        lifecycleScope.launch {
+            val memberIds = groups.flatMap { it.memberIds }.distinct()
+            val warmable = memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
+                .filter { webViewManager.peekWebView(it.id) == null }
+            if (warmable.isEmpty()) return@launch
+            RelayLog.add("ESTAFET", "pemanasan sesi saat aplikasi dibuka: ${warmable.size} akun anggota")
+            val withCookies = webViewManager.accountsWithCookies(warmable.map { it.id })
+            for (account in warmable) {
+                if (account.id !in withCookies) {
+                    RelayLog.add("ESTAFET", "lewati ${account.label} (belum login — tanpa cookie)")
+                    continue
+                }
+                val webView = runCatching { obtainRelayWebView(account) }.getOrNull()
+                if (webView == null) {
+                    RelayLog.add("ESTAFET", "pemanasan ${account.label} gagal")
+                    continue
+                }
+                // Tunggu sampai kolom chat benar-benar terlihat — baru
+                // sesinya terhitung hangat; kalau tidak, pemanasan sia-sia.
+                val readyStart = System.currentTimeMillis()
+                var ready = false
+                while (System.currentTimeMillis() - readyStart < 30_000L) {
+                    if (GroupRelay.checkComposer(webView) == "ready") { ready = true; break }
+                    delay(1_000L)
+                }
+                if (ready) {
+                    warmedAtMs[account.id] = System.currentTimeMillis()
+                    RelayLog.add("ESTAFET", "sesi ${account.label} hangat")
+                } else {
+                    RelayLog.add("ESTAFET", "sesi ${account.label} belum siap setelah 30 detik")
+                }
+                delay(1_500L)
+            }
+        }
+    }
+
     private suspend fun obtainRelayWebView(account: MuseAccount): WebView {
         webViewManager.peekWebView(account.id)?.let { return it }
         return withContext(Dispatchers.Main) {
@@ -1170,6 +1225,10 @@ class MainActivity : ComponentActivity() {
         attachmentUri: Uri? = null
     ): RelayTurnResult {
         val tag = "ESTAFET"
+        // Sesi hangat = sudah terbukti siap >10 detik lalu (dipanaskan saat
+        // aplikasi dibuka, atau giliran sebelumnya). Sesi hangat tidak butuh
+        // jeda penyelesaian 4 detik — klien chat-nya sudah selesai init.
+        val wasWarm = System.currentTimeMillis() - (warmedAtMs[account.id] ?: 0L) > 10_000L
         val webView = obtainRelayWebView(account)
         webViewManager.resumeActiveWebView(account.id)
         RelayLog.add(tag, "--- giliran ${account.label} ---")
@@ -1199,7 +1258,7 @@ class MainActivity : ComponentActivity() {
                     "akun ${account.label} belum login di muse.ai. Buka akunnya di tab Akun, login dulu, lalu coba lagi."
                 )
             }
-            delay(1_200L)
+            delay(1_000L)
         }
         if (composerState != "ready") {
             RelayLog.add(tag, "composer tidak siap: ${describeProbe(GroupRelay.probeState(webView))}")
@@ -1216,8 +1275,14 @@ class MainActivity : ComponentActivity() {
 
         // Jeda penyelesaian: kolom chat bisa tampil sebelum klien chat halaman
         // selesai inisialisasi — kirim terlalu dini membuat pesan hilang diam-diam.
-        RelayLog.add(tag, "menunggu klien chat siap penuh (4 detik)…")
-        delay(4_000L)
+        if (wasWarm) {
+            RelayLog.add(tag, "sesi ${account.label} sudah hangat — jeda penyelesaian dipangkas ke 1 detik")
+            delay(1_000L)
+        } else {
+            RelayLog.add(tag, "menunggu klien chat siap penuh (4 detik)…")
+            delay(4_000L)
+        }
+        warmedAtMs[account.id] = System.currentTimeMillis()
 
         RelayLog.add(tag, "sensus DOM ${account.label}: " + GroupRelay.domCensus(webView).take(900))
 
@@ -1335,7 +1400,7 @@ class MainActivity : ComponentActivity() {
                 val fillResult = GroupRelay.fillComposer(webView, prompt)
                 RelayLog.add(tag, "percobaan #$attempt isi composer ${account.label}: $fillResult")
                 if (fillResult == "no-composer") {
-                    delay(1_200L)
+                    delay(1_000L)
                     continue
                 }
                 delay(700L)
@@ -1360,7 +1425,7 @@ class MainActivity : ComponentActivity() {
             var genEmptyStreak = 0
             while (System.currentTimeMillis() - watchStart < 12_000L) {
                 if (relayStopRequested) throw RelayException("dihentikan pengguna.")
-                delay(1_500L)
+                delay(1_000L)
                 val p = GroupRelay.probeState(webView)
                 RelayLog.add(tag, "percobaan #$attempt verifikasi: ${describeProbe(p)}")
                 val occNow = occOf(GroupRelay.pageText(webView))
@@ -1381,7 +1446,7 @@ class MainActivity : ComponentActivity() {
             }
             if (!sent) {
                 RelayLog.add(tag, "percobaan #$attempt TIDAK terbukti terkirim")
-                delay(1_500L)
+                delay(1_000L)
             }
         }
         if (!sent) {
@@ -1404,7 +1469,7 @@ class MainActivity : ComponentActivity() {
         var resent = false
         while (System.currentTimeMillis() < deadline) {
             if (relayStopRequested) throw RelayException("dihentikan pengguna.")
-            delay(1_500L)
+            delay(1_000L)
             pollNo++
             val poll = GroupRelay.probeState(webView)
             val pageTxt = GroupRelay.pageText(webView)
