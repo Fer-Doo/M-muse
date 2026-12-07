@@ -107,10 +107,18 @@ private val MuseDarkColorScheme = darkColorScheme(
     onError = Color.White
 )
 
-// v1.9.43: font default Neue Einstellung SemiBold (file dari Yagi) —
-// satu bobot (600) dipakai untuk semua gaya teks aplikasi.
+// v1.9.44: font default Neue Einstellung — keluarga lengkap 9 bobot
+// (file dari Yagi), jadi tiap gaya teks pakai bobot yang semestinya.
 val NeueEinstellung = FontFamily(
-    Font(R.font.neue_einstellung_semibold, FontWeight.SemiBold)
+    Font(R.font.neue_einstellung_thin, FontWeight.Thin),
+    Font(R.font.neue_einstellung_extralight, FontWeight.ExtraLight),
+    Font(R.font.neue_einstellung_light, FontWeight.Light),
+    Font(R.font.neue_einstellung_regular, FontWeight.Normal),
+    Font(R.font.neue_einstellung_medium, FontWeight.Medium),
+    Font(R.font.neue_einstellung_semibold, FontWeight.SemiBold),
+    Font(R.font.neue_einstellung_bold, FontWeight.Bold),
+    Font(R.font.neue_einstellung_extrabold, FontWeight.ExtraBold),
+    Font(R.font.neue_einstellung_black, FontWeight.Black)
 )
 
 val MuseTypography = Typography(
