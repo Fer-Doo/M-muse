@@ -20,6 +20,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,6 +124,7 @@ fun GroupsPage(
     onSetAutoSettings: (LocalGroup, Int, Int) -> Unit,
     onStartAutoMode: (LocalGroup) -> Unit,
     onStopAutoMode: () -> Unit,
+    onWakeAllMembers: (LocalGroup) -> Unit,
     onDownloadGroupTranscript: (LocalGroup) -> Unit,
     onShareGroupTranscript: (LocalGroup) -> Unit,
     onDownloadTechLog: () -> Unit,
@@ -178,6 +180,7 @@ fun GroupsPage(
             },
             onStartAutoMode = { onStartAutoMode(openGroup) },
             onStopAutoMode = onStopAutoMode,
+            onWakeAll = { onWakeAllMembers(openGroup) },
             onDownloadTranscript = { onDownloadGroupTranscript(openGroup) },
             onShareTranscript = { onShareGroupTranscript(openGroup) },
             onDownloadTechLog = onDownloadTechLog,
@@ -553,6 +556,7 @@ private fun GroupChatView(
     onSetAutoSettings: (Int, Int) -> Unit,
     onStartAutoMode: () -> Unit,
     onStopAutoMode: () -> Unit,
+    onWakeAll: () -> Unit,
     onDownloadTranscript: () -> Unit,
     onShareTranscript: () -> Unit,
     onDownloadTechLog: () -> Unit,
@@ -619,20 +623,29 @@ private fun GroupChatView(
                         tint = MuseColors.TextPrimary
                     )
                 }
-                // v1.9.8: indikator status estafet di sudut gir setelan — tosca
+                // v1.9.9: indikator status estafet di sudut gir setelan — tosca
                 // bila estafet / mode otomatis sedang jalan, abu-abu bila mati.
+                // Titiknya bisa diketuk untuk membangunkan semua anggota grup
+                // (ketuk composer tiap sesi supaya akun aktif).
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .offset(x = (-6).dp, y = 6.dp)
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (relayRunning || autoRunning) MuseColors.Teal
-                            else MuseColors.TextMuted
-                        )
-                        .border(1.5.dp, MuseColors.CanvasBg, CircleShape)
-                )
+                        .size(24.dp)
+                        .clickable { onWakeAll() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (relayRunning || autoRunning) MuseColors.Teal
+                                else MuseColors.TextMuted
+                            )
+                            .border(1.5.dp, MuseColors.CanvasBg, CircleShape)
+                    )
+                }
             }
         }
 

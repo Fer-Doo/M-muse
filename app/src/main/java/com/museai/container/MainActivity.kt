@@ -321,6 +321,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onStartAutoMode = { target -> startAutoMode(target) },
                         onStopAutoMode = { stopAutoMode() },
+                        onWakeAllMembers = { target -> wakeAllMembers(target) },
                         onDownloadGroupTranscript = { target -> downloadGroupTranscript(target) },
                         onShareGroupTranscript = { target ->
                             shareText("Log percakapan grup ${target.name}", buildTranscript(target))
@@ -1350,87 +1351,26 @@ class MainActivity : ComponentActivity() {
      * di semua keadaan supaya WebView tidak pernah lepas.
      */
     @Composable
+    /** Panggung estafet — SELALU tersembunyi (v1.9.9). WebView giliran tetap
+     *  terpasang di sini (satu FrameLayout, satu AndroidView, key tetap) agar
+     *  sesi tetap hidup dan bisa dibangunkan lewat ketukan composer; jendelanya
+     *  sendiri tidak pernah muncul di layar (Yagi: "tab ngga perlu muncul").
+     *  Bangunkan manual lewat titik indikator di gir setelan. */
     private fun RelayStageHost(stageAccountId: String?, accounts: List<MuseAccount>) {
         val containerRef = remember { mutableStateOf<FrameLayout?>(null) }
-        val running = stageAccountId != null
-        val stageLabel = accounts.firstOrNull { it.id == stageAccountId }?.label ?: ""
-        var small by remember { mutableStateOf(true) }
-        val density = LocalDensity.current
-        val config = LocalConfiguration.current
-        val cardWidthDp = if (small) 200.dp else 320.dp
-        val cardHeightDp = if (small) 140.dp else 220.dp
-        val maxX = with(density) { (config.screenWidthDp.dp - cardWidthDp).toPx().roundToInt().coerceAtLeast(0) }
-        val maxY = with(density) { (config.screenHeightDp.dp - cardHeightDp).toPx().roundToInt().coerceAtLeast(0) }
-        // Posisi awal: kanan bawah, 12dp dari tepi, 104dp dari bawah (di atas dock).
-        val initialOffset = with(density) {
-            IntOffset(
-                (config.screenWidthDp.dp - cardWidthDp - 12.dp).toPx().roundToInt().coerceAtLeast(0),
-                (config.screenHeightDp.dp - cardHeightDp - 104.dp).toPx().roundToInt().coerceAtLeast(0)
-            )
-        }
-        var stageOffset by remember { mutableStateOf<IntOffset?>(null) }
-        val offset = (stageOffset ?: initialOffset).let {
-            IntOffset(it.x.coerceIn(0, maxX), it.y.coerceIn(0, maxY))
-        }
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
-                modifier = if (running) {
-                    Modifier
-                        .offset { offset }
-                        .width(cardWidthDp)
-                        .background(MuseColors.SurfaceWhite, RoundedCornerShape(12.dp))
-                        .border(1.dp, MuseColors.Teal, RoundedCornerShape(12.dp))
-                        .clip(RoundedCornerShape(12.dp))
-                } else {
-                    Modifier
-                        .alpha(0f)
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            layout(0, 0) { placeable.placeRelative(3000, 0) }
-                        }
-                        .fillMaxWidth()
-                }
-            ) {
-                if (running) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(30.dp)
-                            .background(MuseColors.TealBg)
-                            .pointerInput(Unit) {
-                                detectDragGestures { _, dragAmount ->
-                                    stageOffset = (stageOffset ?: initialOffset).let {
-                                        IntOffset(
-                                            (it.x + dragAmount.x.roundToInt()).coerceIn(0, maxX),
-                                            (it.y + dragAmount.y.roundToInt()).coerceIn(0, maxY)
-                                        )
-                                    }
-                                }
-                            }
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "⚡ $stageLabel",
-                            color = MuseColors.Teal,
-                            fontSize = 12.sp
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = if (small) "⤢" else "⤡",
-                            color = MuseColors.Teal,
-                            fontSize = 14.sp,
-                            modifier = Modifier.clickable { small = !small }
-                        )
+                modifier = Modifier
+                    .alpha(0f)
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(0, 0) { placeable.placeRelative(3000, 0) }
                     }
-                }
+                    .fillMaxWidth()
+            ) {
                 key("relay-stage-view") {
                     AndroidView(
-                        modifier = if (running) {
-                            Modifier.fillMaxWidth().height(cardHeightDp)
-                        } else {
-                            Modifier.fillMaxWidth().height(210.dp)
-                        },
+                        modifier = Modifier.fillMaxWidth().height(210.dp),
                         factory = { ctx -> FrameLayout(ctx).also { relayStageContainer = it; containerRef.value = it } }
                     )
                 }
@@ -1445,6 +1385,57 @@ class MainActivity : ComponentActivity() {
             if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
                 webView.loadUrl(account.targetUrl)
             }
+        }
+    }
+
+    /** v1.9.9: bangunkan semua anggota grup secara manual — dipicu dari titik
+     *  indikator di gir setelan. Tiap akun: pastikan WebView-nya terpasang di
+     *  panggung dan termuat, tunggu composer siap (maks 15 detik), lalu ketuk
+     *  composer tepat sasaran (wakeRelayWebView) supaya sesi aktif. Panggung
+     *  tetap tersembunyi; ketukan bekerja pada WebView yang terpasang.
+     *  Ditolak bila estafet / mode otomatis grup itu sedang jalan. */
+    private fun wakeAllMembers(group: LocalGroup) {
+        if (relayRunningGroupId == group.id || autoRunningGroupId == group.id) {
+            Toast.makeText(this, "Estafet sedang jalan — tunggu selesai dulu.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            val members = accounts.filter { it.id in group.memberIds }
+            if (members.isEmpty()) {
+                Toast.makeText(this@MainActivity, "Grup ini belum punya anggota.", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            Toast.makeText(this@MainActivity, "Membangunkan ${members.size} akun…", Toast.LENGTH_SHORT).show()
+            var ok = 0
+            for (member in members) {
+                try {
+                    val webView = obtainRelayWebView(member)
+                    withContext(Dispatchers.Main) {
+                        attachToRelayStage(webView)
+                        if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
+                            webView.loadUrl(member.targetUrl)
+                        }
+                    }
+                    var ready = GroupRelay.checkComposer(webView) == "ready"
+                    if (!ready) {
+                        val start = System.currentTimeMillis()
+                        while (System.currentTimeMillis() - start < 15_000L) {
+                            if (GroupRelay.checkComposer(webView) == "ready") { ready = true; break }
+                            delay(1_000L)
+                        }
+                    }
+                    if (!ready) {
+                        RelayLog.add("wake-all", "${member.label}: composer tidak siap — dilewati")
+                        continue
+                    }
+                    val how = wakeRelayWebView(webView)
+                    RelayLog.add("wake-all", "bangunkan sesi ${member.label} (ketuk composer: $how)")
+                    ok++
+                } catch (e: Exception) {
+                    RelayLog.add("wake-all", "${member.label}: gagal — ${e.message}")
+                }
+            }
+            Toast.makeText(this@MainActivity, "Selesai: $ok dari ${members.size} akun dibangunkan.", Toast.LENGTH_SHORT).show()
         }
     }
 
