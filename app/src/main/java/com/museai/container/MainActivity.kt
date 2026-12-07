@@ -1303,36 +1303,48 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
     }
 
-    /** v1.9.13: "bangunkan hantu" v2 — aktifkan sesi TANPA fokus dan TANPA
-     *  keyboard. v1.9.12 masih memunculkan keyboard: fokus JS (di wake
-     *  maupun di isi composer) yang jatuh dalam jendela aktivasi gestur
-     *  ketukan dianggap gestur pengguna dan membuka keyboard. Karena itu
-     *  v1.9.13 menghapus SEMUA pemanggilan focus(): wake hanya satu ketukan
-     *  di tengah area chat (gestur, terbukti mengaktifkan sesi sejak
-     *  v1.9.4), dan isi composer hanya setter + event (tidak butuh fokus).
-     *  Jaring pengaman: 700ms setelah ketuk, sembunyikan keyboard bila toh
-     *  sempat muncul. Mengembalikan cara bangunkan, untuk log teknis. */
+    /** v1.9.19: "bangunkan hantu" v3 — ketuk di AREA PESAN (di atas composer),
+     *  bukan di tengah WebView. v1.9.15 (ghost v2) masih memunculkan keyboard
+     *  sekali (video 17:54, giliran Blackxda): bila sesi sedang di halaman
+     *  beranda, composer "Kirim pesan" berada di tengah layar sehingga
+     *  ketukan tengah mengenainya. v3 membaca kotak composer lewat JS lalu
+     *  mengetuk 40dp di ATAS tepi atas composer (area pesan, tidak pernah
+     *  composer); bila kotak tidak terbaca, jatuh ke seperempat atas layar.
+     *  Tetap tanpa focus() dan dengan jaring pengaman sembunyikan keyboard
+     *  700ms setelah ketuk. Mengembalikan cara bangunkan, untuk log teknis. */
     private suspend fun wakeRelayWebView(webView: WebView): String {
+        val rect = GroupRelay.composerRect(webView)
         val tapped = withContext(Dispatchers.Main) {
             val w = webView.width
             val h = webView.height
-            if (w <= 0 || h <= 0) return@withContext false
+            if (w <= 0 || h <= 0) return@withContext "no-view"
+            val density = webView.resources.displayMetrics.density
+            val (x, y) = if (rect != null) {
+                val aboveComposer = rect.y * webView.scale - 40f * density
+                val clampedY = aboveComposer.coerceIn(
+                    16f * density,
+                    (h - 16f * density).coerceAtLeast(16f * density)
+                )
+                (w / 2f) to clampedY
+            } else {
+                (w / 2f) to (h * 0.25f)
+            }
             webView.requestFocus()
             val downTime = SystemClock.uptimeMillis()
             webView.dispatchTouchEvent(
-                MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, w / 2f, h / 2f, 0)
+                MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
             )
             webView.dispatchTouchEvent(
-                MotionEvent.obtain(downTime, downTime + 80, MotionEvent.ACTION_UP, w / 2f, h / 2f, 0)
+                MotionEvent.obtain(downTime, downTime + 80, MotionEvent.ACTION_UP, x, y, 0)
             )
-            true
+            if (rect != null) "atas-composer" else "fallback-atas"
         }
         delay(700L)
         withContext(Dispatchers.Main) {
             val imm = webView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.hideSoftInputFromWindow(webView.windowToken, 0)
         }
-        return "ghost v2 tanpa-fokus ketuk-tengah=$tapped"
+        return "ghost v3 $tapped"
     }
 
     /**
