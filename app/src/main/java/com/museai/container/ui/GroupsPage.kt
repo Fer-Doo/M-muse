@@ -685,7 +685,7 @@ private fun GroupChatView(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             shape = RoundedCornerShape(16.dp),
-            color = if (group.relayEnabled) MuseColors.YellowBg else MuseColors.SurfaceWhite,
+            color = if (group.relayEnabled) MuseColors.TealBg else MuseColors.SurfaceWhite,
             border = BorderStroke(1.dp, MuseColors.BorderSubtle)
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -797,12 +797,6 @@ private fun GroupChatView(
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = MuseColors.TextPrimary
-                    )
-                    Text(
-                        text = "Akun anggota terus saling membalas sendiri di latar belakang (riset). " +
-                            "Tiap giliran anggota dihitung ke maks giliran; berhenti otomatis bila cap tercapai atau ada error.",
-                        fontSize = 11.sp,
-                        color = MuseColors.TextSecondary
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
