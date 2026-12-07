@@ -101,7 +101,7 @@ fun AccountSwitcherScreen(
     onCloseAllWarmTabs: () -> Unit,
     onCreateGroup: (String, List<String>) -> Unit,
     onDeleteGroup: (LocalGroup) -> Unit,
-    onSendGroupMessage: (LocalGroup, String, GroupAttachment?) -> Unit,
+    onSendGroupMessage: (LocalGroup, String, GroupAttachment?, LocalGroupMessage?) -> Unit,
     pendingGroupAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,

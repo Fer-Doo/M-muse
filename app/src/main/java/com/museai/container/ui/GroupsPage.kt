@@ -19,6 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -96,7 +98,7 @@ fun GroupsPage(
     messages: List<LocalGroupMessage>,
     onCreateGroup: (String, List<String>) -> Unit,
     onDeleteGroup: (LocalGroup) -> Unit,
-    onSendMessage: (LocalGroup, String, GroupAttachment?) -> Unit,
+    onSendMessage: (LocalGroup, String, GroupAttachment?, LocalGroupMessage?) -> Unit,
     pendingGroupAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
@@ -134,7 +136,7 @@ fun GroupsPage(
                 onDeleteGroup(openGroup)
                 openGroupId = null
             },
-            onSend = { text, attachment -> onSendMessage(openGroup, text, attachment) },
+            onSend = { text, attachment, replyTo -> onSendMessage(openGroup, text, attachment, replyTo) },
             pendingAttachment = pendingGroupAttachment,
             onPickPhoto = onPickPhoto,
             onPickVideo = onPickVideo,
@@ -430,7 +432,7 @@ private fun GroupChatView(
     messages: List<LocalGroupMessage>,
     onBack: () -> Unit,
     onDelete: () -> Unit,
-    onSend: (String, GroupAttachment?) -> Unit,
+    onSend: (String, GroupAttachment?, LocalGroupMessage?) -> Unit,
     pendingAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
@@ -458,6 +460,8 @@ private fun GroupChatView(
     var draft by remember { mutableStateOf("") }
     var showAttachMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
+    var relayPanelExpanded by remember { mutableStateOf(false) }
     var showRelayInfo by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -502,6 +506,13 @@ private fun GroupChatView(
                         (if (group.relayEnabled) "⚡ mode estafet" else "grup lokal"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MuseColors.TextMuted
+                )
+            }
+            IconButton(onClick = { relayPanelExpanded = !relayPanelExpanded }) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = "Pengaturan estafet",
+                    tint = MuseColors.TextPrimary
                 )
             }
             IconButton(onClick = { confirmDelete = true }) {
@@ -555,6 +566,7 @@ private fun GroupChatView(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        if (relayPanelExpanded) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -770,6 +782,7 @@ private fun GroupChatView(
                 }
             }
         }
+        }
 
         if (relayRunning || autoRunning) {
             Surface(
@@ -840,7 +853,8 @@ private fun GroupChatView(
                 MessageBubble(
                     message = message,
                     member = members.firstOrNull { it.id == message.senderId },
-                    onOpenAttachment = onOpenAttachment
+                    onOpenAttachment = onOpenAttachment,
+                    onReply = { replyTarget = it }
                 )
             }
             if (relayRunning && relayStageAccount != null) {
@@ -856,6 +870,50 @@ private fun GroupChatView(
                 onRemove = onClearPendingAttachment,
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
+        }
+
+        if (replyTarget != null) {
+            val target = replyTarget!!
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = MuseColors.SurfaceSand
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Membalas ${target.senderLabel}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.Teal
+                        )
+                        Text(
+                            text = target.text.ifBlank { target.attachmentName ?: "Lampiran" },
+                            fontSize = 12.sp,
+                            color = MuseColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = { replyTarget = null },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Batalkan balasan",
+                            tint = MuseColors.TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
         }
 
         Row(
@@ -914,8 +972,9 @@ private fun GroupChatView(
                 onClick = {
                     val text = draft.trim()
                     if (!relayRunning && (text.isNotEmpty() || pendingAttachment != null)) {
-                        onSend(text, pendingAttachment)
+                        onSend(text, pendingAttachment, replyTarget)
                         draft = ""
+                        replyTarget = null
                     }
                 },
                 shape = CircleShape,
@@ -1293,10 +1352,46 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
 }
 
 @Composable
+private fun QuoteBlock(label: String, text: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp)
+            .background(MuseColors.SurfaceSand, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(30.dp)
+                .background(MuseColors.Teal, RoundedCornerShape(2.dp))
+        )
+        Column {
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = MuseColors.Teal
+            )
+            Text(
+                text = text,
+                fontSize = 12.sp,
+                color = MuseColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun MessageBubble(
     message: LocalGroupMessage,
     member: MuseAccount?,
-    onOpenAttachment: (String) -> Unit
+    onOpenAttachment: (String) -> Unit,
+    onReply: (LocalGroupMessage) -> Unit
 ) {
     if (message.senderId == "system" || message.senderLabel == "Sistem") {
         Box(
@@ -1321,7 +1416,9 @@ private fun MessageBubble(
     if (message.senderId != "user" || member != null) {
         // Balasan akun anggota estafet: rata kiri dengan identitas akun.
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = {}, onLongClick = { onReply(message) }),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
@@ -1345,6 +1442,12 @@ private fun MessageBubble(
                     color = MuseColors.TextMuted,
                     modifier = Modifier.padding(bottom = 2.dp, start = 2.dp)
                 )
+                if (message.replyToText != null) {
+                    QuoteBlock(
+                        label = message.replyToLabel ?: "",
+                        text = message.replyToText
+                    )
+                }
                 if (message.text.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(
@@ -1374,10 +1477,18 @@ private fun MessageBubble(
     }
 
     Box(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = {}, onLongClick = { onReply(message) }),
         contentAlignment = Alignment.CenterEnd
     ) {
         Column(horizontalAlignment = Alignment.End) {
+            if (message.replyToText != null) {
+                QuoteBlock(
+                    label = message.replyToLabel ?: "",
+                    text = message.replyToText
+                )
+            }
             if (message.text.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(
@@ -1417,6 +1528,8 @@ private fun CreateGroupDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Anggota grup = semua akun yang sudah login (status Sesi Aktif), tanpa batas jumlah.
+    val loginAccounts = accounts.filter { it.status == AccountStatus.ACTIVE }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1439,32 +1552,30 @@ private fun CreateGroupDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("5" to 5, "10" to 10, "Semua" to Int.MAX_VALUE).forEach { (label, count) ->
-                        Surface(
-                            onClick = { selectedIds = accounts.take(count).map { it.id }.toSet() },
-                            shape = RoundedCornerShape(50),
-                            color = MuseColors.TealBg,
-                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                        ) {
-                            Text(
-                                text = label,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MuseColors.TextPrimary
-                            )
-                        }
+                    Surface(
+                        onClick = { selectedIds = loginAccounts.map { it.id }.toSet() },
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.TealBg,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Pilih semua",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.TextPrimary
+                        )
                     }
                     Text(
-                        text = "${selectedIds.size} dipilih",
+                        text = "${selectedIds.size} dipilih dari ${loginAccounts.size} akun",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary,
                         modifier = Modifier.padding(start = 4.dp)
                     )
                 }
-                if (accounts.isEmpty()) {
+                if (loginAccounts.isEmpty()) {
                     Text(
-                        text = "Belum ada akun. Tambahkan akun dulu di tab Akun.",
+                        text = "Belum ada akun yang login. Buka akun dulu di tab Akun sampai statusnya Sesi Aktif.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextSecondary
                     )
@@ -1473,7 +1584,7 @@ private fun CreateGroupDialog(
                         modifier = Modifier.height(220.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        items(accounts, key = { it.id }) { account ->
+                        items(loginAccounts, key = { it.id }) { account ->
                             val checked = account.id in selectedIds
                             Surface(
                                 onClick = {

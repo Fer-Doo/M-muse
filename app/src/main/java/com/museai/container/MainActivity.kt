@@ -233,8 +233,8 @@ class MainActivity : ComponentActivity() {
                         onCloseAllWarmTabs = { closeAllWarmTabs() },
                         onCreateGroup = { name, memberIds -> createGroup(name, memberIds) },
                         onDeleteGroup = { target -> deleteGroup(target) },
-                        onSendGroupMessage = { target, text, attachment ->
-                            sendGroupMessage(target, text, attachment)
+                        onSendGroupMessage = { target, text, attachment, replyTo ->
+                            sendGroupMessage(target, text, attachment, replyTo)
                         },
                         pendingGroupAttachment = pendingGroupAttachment,
                         onPickPhoto = {
@@ -481,16 +481,27 @@ class MainActivity : ComponentActivity() {
         groupRepository.saveMessages(groupMessages)
     }
 
-    private fun sendGroupMessage(group: LocalGroup, text: String, attachment: GroupAttachment? = null) {
+    private fun sendGroupMessage(
+        group: LocalGroup,
+        text: String,
+        attachment: GroupAttachment? = null,
+        replyTo: LocalGroupMessage? = null
+    ) {
         val clean = text.trim()
         if (clean.isBlank() && attachment == null) return
-        appendGroupMessage(group, "Kamu", clean, attachment = attachment)
+        appendGroupMessage(
+            group, "Kamu", clean, attachment = attachment,
+            replyToLabel = replyTo?.senderLabel, replyToText = replyTo?.text
+        )
         pendingGroupAttachment = null
         if (group.relayEnabled && relayJob?.isActive != true) {
+            val quotePrefix = replyTo?.let {
+                "[membalas ${it.senderLabel}: ${it.text.take(200)}] "
+            } ?: ""
             val triggerText = if (attachment != null) {
                 (if (clean.isEmpty()) "" else "$clean\n") + "[lampiran: ${attachment.name}]"
             } else clean
-            startRelay(group, triggerText, attachment?.uri)
+            startRelay(group, quotePrefix + triggerText, attachment?.uri)
         }
     }
 
@@ -503,7 +514,9 @@ class MainActivity : ComponentActivity() {
             "Sistem" -> "system"
             else -> "user"
         },
-        attachment: GroupAttachment? = null
+        attachment: GroupAttachment? = null,
+        replyToLabel: String? = null,
+        replyToText: String? = null
     ) {
         if (text.isBlank() && attachment == null) return
         val message = LocalGroupMessage(
@@ -516,7 +529,9 @@ class MainActivity : ComponentActivity() {
             attachmentUri = attachment?.uri?.toString(),
             attachmentName = attachment?.name,
             attachmentMime = attachment?.mime,
-            attachmentSize = attachment?.size ?: 0L
+            attachmentSize = attachment?.size ?: 0L,
+            replyToLabel = replyToLabel,
+            replyToText = replyToText
         )
         groupMessages = groupMessages + message
         groupRepository.saveMessages(groupMessages)
@@ -544,6 +559,9 @@ class MainActivity : ComponentActivity() {
             appendLine()
             msgs.forEach { msg ->
                 appendLine("[${timeFmt.format(java.util.Date(msg.epochMs))}] ${msg.senderLabel}:")
+                if (msg.replyToLabel != null && msg.replyToText != null) {
+                    appendLine("(membalas ${msg.replyToLabel}: ${msg.replyToText.take(200)})")
+                }
                 appendLine(msg.text)
                 if (msg.attachmentName != null) {
                     appendLine("[lampiran: ${msg.attachmentName}]")

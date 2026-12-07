@@ -142,7 +142,10 @@ data class LocalGroupMessage(
     val attachmentUri: String? = null,
     val attachmentName: String? = null,
     val attachmentMime: String? = null,
-    val attachmentSize: Long = 0L
+    val attachmentSize: Long = 0L,
+    /** Balasan mengutip pesan lain: label + isi pesan yang dikutip. */
+    val replyToLabel: String? = null,
+    val replyToText: String? = null
 )
 
 /** Lampiran yang dipilih pengguna sebelum dikirim (belum tersimpan). */

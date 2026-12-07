@@ -81,7 +81,9 @@ class GroupRepository(context: Context) {
                             attachmentUri = obj.optString("attachmentUri").takeIf { it.isNotEmpty() },
                             attachmentName = obj.optString("attachmentName").takeIf { it.isNotEmpty() },
                             attachmentMime = obj.optString("attachmentMime").takeIf { it.isNotEmpty() },
-                            attachmentSize = obj.optLong("attachmentSize", 0L)
+                            attachmentSize = obj.optLong("attachmentSize", 0L),
+                            replyToLabel = obj.optString("replyToLabel").takeIf { it.isNotEmpty() },
+                            replyToText = obj.optString("replyToText").takeIf { it.isNotEmpty() }
                         )
                     )
                 }
@@ -104,6 +106,8 @@ class GroupRepository(context: Context) {
                     .put("attachmentName", message.attachmentName)
                     .put("attachmentMime", message.attachmentMime)
                     .put("attachmentSize", message.attachmentSize)
+                    .put("replyToLabel", message.replyToLabel)
+                    .put("replyToText", message.replyToText)
             )
         }
         prefs.edit().putString(KEY_MESSAGES, array.toString()).apply()

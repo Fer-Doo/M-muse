@@ -40,7 +40,9 @@ object GroupRelay {
             append(transcript)
             append("\n\nSekarang giliranmu menanggapi. Tulis balasanmu sebagai satu pesan grup: ")
             append("tanggapi isi percakapan (setuju, bantah, atau tambahkan hal baru), ")
-            append("singkat dan padat (maksimal sekitar 150 kata), tanpa sapaan pembuka yang berulang.")
+            append("singkat dan padat (maksimal sekitar 150 kata), tanpa sapaan pembuka yang berulang. ")
+            append("Bila balasanmu menanggapi satu pesan tertentu, sebut nama pengirimnya di awal ")
+            append("(misalnya \"Menanggapi ferrdo: ...\"), supaya topiknya tidak berantakan.")
         }
     }
 
