@@ -638,16 +638,18 @@ internal fun MonitorHeaderBlock(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    // v1.9.31: jarak logo–judul 4dp supaya M nyambung
+                    // dengan "USE MULTI" (dulu 12dp).
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // v1.9.30: logo header jadi gambar M Yagi — tanpa
-                    // background tile (tile gelap dihapus) dan background
-                    // putih gambar sudah dibuat transparan, jadi M hitam
-                    // + titik kuning langsung kelihatan di atas kartu tosca.
+                    // v1.9.31: wordmark — logo M jadi huruf pertama
+                    // judul ("MUSE MULTI" ditulis "M" logo + "USE MULTI",
+                    // nyambung seperti simulasi Yagi); M dibesarkan jadi
+                    // 60dp agar dominan. Tab lain tetap judul penuh.
                     Image(
                         painter = painterResource(R.drawable.ic_muse_header),
                         contentDescription = null,
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.height(60.dp),
                         contentScale = ContentScale.Fit
                     )
 
@@ -657,7 +659,9 @@ internal fun MonitorHeaderBlock(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = title,
+                            // v1.9.31: "MUSE MULTI" ditulis "USE MULTI" —
+                            // huruf M-nya adalah logo di sebelah kiri.
+                            text = if (title == "MUSE MULTI") "USE MULTI" else title,
                             style = MaterialTheme.typography.headlineSmall,
                             // v1.9.28: warna teks judul ngikut warna
                             // background utama (CanvasBg navy gelap) —
