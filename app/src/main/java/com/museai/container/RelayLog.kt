@@ -7,7 +7,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Log diagnostik estafet grup. Setiap tahap penting (buka sesi, cek composer,
+ * Log diagnostik rotasi grup. Setiap tahap penting (buka sesi, cek composer,
  * isi, kirim, verifikasi, menunggu balasan, selesai/gagal) dicatat dengan
  * cap waktu, disimpan menetap di penyimpanan internal aplikasi, dan bisa
  * diunduh / dibagikan dari halaman grup supaya mudah dibaca saat ada masalah.

@@ -88,6 +88,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -602,12 +603,12 @@ private fun GroupChatView(
                 ) {
                     Text(
                         text = "${members.size} anggota • " +
-                            (if (group.relayEnabled) "⚡estafet" else "grup lokal"),
+                            (if (group.relayEnabled) "rotasi" else "grup lokal"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextMuted
                     )
-                    // v1.9.11: indikator status estafet di samping tulisan mode —
-                    // tosca bila estafet / mode otomatis sedang jalan, abu-abu
+                    // v1.9.11: indikator status rotasi di samping tulisan mode —
+                    // tosca bila rotasi / mode otomatis sedang jalan, abu-abu
                     // bila mati. Ketuk untuk membangunkan semua anggota grup.
                     Box(
                         modifier = Modifier
@@ -631,7 +632,7 @@ private fun GroupChatView(
             IconButton(onClick = { relayPanelExpanded = !relayPanelExpanded }) {
                 Icon(
                     imageVector = Icons.Rounded.Settings,
-                    contentDescription = "Pengaturan estafet",
+                    contentDescription = "Pengaturan rotasi",
                     tint = MuseColors.TextPrimary
                 )
             }
@@ -692,7 +693,7 @@ private fun GroupChatView(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "⚡ Estafet antar-akun",
+                            text = "Rotasi antar-akun",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             color = MuseColors.TextPrimary
@@ -716,7 +717,7 @@ private fun GroupChatView(
                     IconButton(onClick = { showRelayInfo = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Info,
-                            contentDescription = "Tentang estafet",
+                            contentDescription = "Tentang rotasi",
                             tint = MuseColors.TextSecondary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -773,7 +774,7 @@ private fun GroupChatView(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "❓ Mode Tanya Jawab",
+                                text = "Mode Tanya Jawab",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = MuseColors.TextPrimary
@@ -900,7 +901,7 @@ private fun GroupChatView(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "🔧 Log teknis estafet",
+                        text = "🔧 Log teknis rotasi",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary,
                         modifier = Modifier.weight(1f)
@@ -938,10 +939,10 @@ private fun GroupChatView(
 
         // v1.9.23: banner status "Menunggu balasan …" dihapus atas
         // permintaan Yagi — status lari tetap terlihat dari gelembung
-        // "Estafet dimulai/selesai", indikator mengetik, dan titik di
+        // "Rotasi dimulai/selesai", indikator mengetik, dan titik di
         // header grup.
 
-        // Panggung estafet tidak lagi di sini (v1.7.0): WebView giliran
+        // Panggung rotasi tidak lagi di sini (v1.7.0): WebView giliran
         // tinggal di RelayStageHost di root Activity, supaya pindah tab atau
         // tutup layar grup tidak melepasnya dari jendela. Di sini tinggal
         // indikator mengetik di bawah.
@@ -1140,14 +1141,14 @@ private fun GroupChatView(
     if (showRelayInfo) {
         AlertDialog(
             onDismissRequest = { showRelayInfo = false },
-            title = { Text("Estafet antar-akun") },
+            title = { Text("Rotasi antar-akun") },
             text = {
                 Text(
                     "Pesan yang kamu kirim diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, " +
-                        "dan balasan mereka muncul di sini. Tetap di halaman grup ini selama estafet berjalan.\n\n" +
-                        "❓ Mode Tanya Jawab: tiap anggota menjawab pertanyaanmu langsung (satu putaran, tiap anggota jawab sekali), " +
+                        "dan balasan mereka muncul di sini. Tetap di halaman grup ini selama rotasi berjalan.\n\n" +
+                        "Mode Tanya Jawab: tiap anggota menjawab pertanyaanmu langsung (satu putaran, tiap anggota jawab sekali), " +
                         "tanpa menanggapi jawaban anggota lain.\n\n" +
-                        "🤖 Mode Otomatis: akun anggota terus saling membalas sendiri di latar belakang (riset) " +
+                        "Mode Otomatis: akun anggota terus saling membalas sendiri di latar belakang (riset) " +
                         "sampai batas giliran tercapai. Transkrip tersimpan otomatis di log.txt."
                 )
             },
@@ -1525,7 +1526,10 @@ private fun MessageBubble(
                     text = message.text,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     fontSize = 11.sp,
-                    color = MuseColors.TextSecondary
+                    color = MuseColors.TextSecondary,
+                    // v1.9.24: teks gelembung sistem rata tengah (permintaan
+                    // Yagi untuk gelembung "Otomatis rotasi …").
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -1533,7 +1537,7 @@ private fun MessageBubble(
     }
 
     if (message.senderId != "user" || member != null) {
-        // Balasan akun anggota estafet: rata kiri dengan identitas akun.
+        // Balasan akun anggota rotasi: rata kiri dengan identitas akun.
         Row(
             modifier = Modifier
                 .fillMaxWidth()

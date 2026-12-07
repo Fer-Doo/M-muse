@@ -173,7 +173,7 @@ class MainActivity : ComponentActivity() {
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
-    // --- Estafet grup (akun saling membalas lewat sesi muse.ai masing-masing) ---
+    // --- Rotasi grup (akun saling membalas lewat sesi muse.ai masing-masing) ---
     private var relayJob: Job? = null
     private var relayStopRequested = false
     private var relayRunningGroupId by mutableStateOf<String?>(null)
@@ -330,7 +330,7 @@ class MainActivity : ComponentActivity() {
                         onDownloadTechLog = { downloadTechLog() },
                         onShareTechLog = {
                             shareText(
-                                "Log teknis estafet Muse Multi",
+                                "Log teknis rotasi Muse Multi",
                                 RelayLog.fullText().ifBlank { "(log teknis masih kosong)" }
                             )
                         }
@@ -389,7 +389,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                // Panggung estafet permanen (v1.7.0) — hidup selama Activity,
+                // Panggung rotasi permanen (v1.7.0) — hidup selama Activity,
                 // di luar pergantian tab/layar, supaya giliran tidak mati
                 // saat layar grup ditinggal.
                 RelayStageHost(
@@ -399,7 +399,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // v1.6.7: panaskan sesi anggota grup di latar supaya estafet tidak
+        // v1.6.7: panaskan sesi anggota grup di latar supaya rotasi tidak
         // mulai dari nol tiap giliran (lihat warmGroupSessions).
         warmGroupSessions()
     }
@@ -422,7 +422,7 @@ class MainActivity : ComponentActivity() {
         GroupChatNavigation.appInForeground = false
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
-        // v1.7.0: saat estafet/otomatis berjalan, WebView giliran yang sedang
+        // v1.7.0: saat rotasi/otomatis berjalan, WebView giliran yang sedang
         // jalan jangan di-pause — kalau di-pause, halaman muse.ai membeku:
         // composer tidak pernah muncul dan balasan tidak mengalir (log
         // 09:32 & 09:54). WebView lain tetap di-pause seperti biasa.
@@ -524,9 +524,9 @@ class MainActivity : ComponentActivity() {
             .joinToString(", ") { it.label }
         appendGroupMessage(
             group, "Sistem",
-            "Grup dibuat • Anggota: $memberNames\n\n⚡ Estafet antar-akun: pesan yang kamu kirim " +
+            "Grup dibuat • Anggota: $memberNames\n\nRotasi antar-akun: pesan yang kamu kirim " +
                 "diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, dan balasan mereka muncul di sini. " +
-                "Tetap di halaman grup ini selama estafet berjalan."
+                "Tetap di halaman grup ini selama rotasi berjalan."
         )
     }
 
@@ -719,7 +719,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun downloadTechLog() {
-        val fileName = "log-teknis-estafet.txt"
+        val fileName = "log-teknis-rotasi.txt"
         val text = RelayLog.fullText().ifBlank { "(log teknis masih kosong)" }
         val ok = saveTextToDownloads(fileName, text)
         Toast.makeText(
@@ -850,20 +850,20 @@ class MainActivity : ComponentActivity() {
     }
 
     // ------------------------------------------------------------------
-    // Estafet grup: pesan diteruskan bergiliran ke sesi muse.ai tiap akun.
+    // Rotasi grup: pesan diteruskan bergiliran ke sesi muse.ai tiap akun.
     // ------------------------------------------------------------------
 
     private open class RelayException(message: String) : Exception(message)
 
     /** v1.9.3: giliran dilewati karena akun tidak konek di muse.ai
      *  ("Tidak ada aktivitas"). Berbeda dari RelayException biasa — lari
-     *  estafet LANJUT ke anggota berikutnya, bukan berhenti total. */
+     *  rotasi LANJUT ke anggota berikutnya, bukan berhenti total. */
     private class MemberOfflineException(message: String) : RelayException(message)
 
     private data class RelayTurnResult(val reply: String, val attachment: GroupAttachment? = null)
 
     private fun setGroupRelay(group: LocalGroup, enabled: Boolean, rounds: Int) {
-        RelayLog.add("ESTAFET", "mode ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\" • $rounds putaran")
+        RelayLog.add("ROTASI", "mode ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\" • $rounds putaran")
         val updated = groups.map { item ->
             if (item.id == group.id) {
                 item.copy(relayEnabled = enabled, relayRounds = rounds.coerceIn(1, 10))
@@ -875,16 +875,16 @@ class MainActivity : ComponentActivity() {
         groupRepository.saveGroups(updated)
         val fresh = updated.firstOrNull { it.id == group.id } ?: return
         if (enabled) {
-            appendGroupMessage(fresh, "Sistem", "⚡ Estafet aktif • ${fresh.relayRounds} putaran.")
+            appendGroupMessage(fresh, "Sistem", "Rotasi aktif • ${fresh.relayRounds} putaran.")
         } else {
-            appendGroupMessage(fresh, "Sistem", "⚡ Estafet dimatikan.")
+            appendGroupMessage(fresh, "Sistem", "Rotasi dimatikan.")
         }
     }
 
     /** Mode Tanya Jawab per grup (v1.8.0): disimpan, tanpa gelembung sistem
      *  — statusnya terlihat di panel pengaturan grup. */
     private fun setGroupQaMode(group: LocalGroup, enabled: Boolean) {
-        RelayLog.add("ESTAFET", "mode TANYA JAWAB ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\"")
+        RelayLog.add("ROTASI", "mode TANYA JAWAB ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\"")
         val updated = groups.map { item ->
             if (item.id == group.id) item.copy(qaMode = enabled) else item
         }
@@ -895,7 +895,7 @@ class MainActivity : ComponentActivity() {
     private fun stopRelay() {
         if (relayJob?.isActive == true) {
             relayStopRequested = true
-            relayStatusText = "Menghentikan estafet…"
+            relayStatusText = "Menghentikan rotasi…"
         }
     }
 
@@ -908,11 +908,11 @@ class MainActivity : ComponentActivity() {
     private fun startRelay(group: LocalGroup, triggerText: String, triggerAttachmentUri: Uri? = null) {
         val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
         if (members.size < 2) {
-            appendGroupMessage(group, "Sistem", "Estafet butuh minimal 2 akun anggota di grup ini.")
+            appendGroupMessage(group, "Sistem", "Rotasi butuh minimal 2 akun anggota di grup ini.")
             return
         }
         if (autoJob?.isActive == true || autoRunningGroupId != null) {
-            appendGroupMessage(group, "Sistem", "Estafet tidak bisa dimulai saat Mode Otomatis sedang berjalan.")
+            appendGroupMessage(group, "Sistem", "Rotasi tidak bisa dimulai saat Mode Otomatis sedang berjalan.")
             return
         }
         relayStopRequested = false
@@ -925,16 +925,16 @@ class MainActivity : ComponentActivity() {
             try {
                 appendGroupMessage(
                     group, "Sistem",
-                    "⚡ Estafet dimulai • ${group.relayRounds.coerceIn(1, 10)} putaran • ${members.size} akun" +
+                    "Rotasi dimulai • ${group.relayRounds.coerceIn(1, 10)} putaran • ${members.size} akun" +
                         if (group.qaMode) " • Tanya Jawab" else ""
                 )
                 when (val outcome = runRelayLoop(group, triggerText, triggerAttachmentUri, qaMode = group.qaMode)) {
                     RelayOutcome.Completed -> appendGroupMessage(
                         group, "Sistem",
-                        "⚡ Estafet selesai • ${group.relayRounds.coerceIn(1, 10)} putaran."
+                        "Rotasi selesai • ${group.relayRounds.coerceIn(1, 10)} putaran."
                     )
-                    RelayOutcome.Stopped -> appendGroupMessage(group, "Sistem", "⚡ Estafet dihentikan.")
-                    // v1.9.17: bubble "⚡ Estafet berhenti" dihapus atas permintaan
+                    RelayOutcome.Stopped -> appendGroupMessage(group, "Sistem", "Rotasi dihentikan.")
+                    // v1.9.17: bubble "Rotasi berhenti" dihapus atas permintaan
                     // Yagi — kegagalan tetap tercatat di log teknis, tapi tidak
                     // lagi muncul sebagai bubble di chat grup.
                     is RelayOutcome.Failed -> Unit
@@ -949,8 +949,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Satu lari estafet (relayRounds putaran): tiap anggota membalas bergiliran
-     * lewat sesi muse.ai-nya. Dipakai estafet manual maupun Mode Otomatis.
+     * Satu lari rotasi (relayRounds putaran): tiap anggota membalas bergiliran
+     * lewat sesi muse.ai-nya. Dipakai rotasi manual maupun Mode Otomatis.
      * [onMemberTurn] dipanggil setiap satu giliran anggota selesai (untuk
      * menghitung cap Mode Otomatis); [statusTextFor] boleh mengganti teks
      * status tiap giliran (progres Mode Otomatis).
@@ -974,7 +974,7 @@ class MainActivity : ComponentActivity() {
         val seenCount = HashMap<String, Int>()
         try {
             RelayLog.add(
-                "ESTAFET",
+                "ROTASI",
                 "MULAI grup \"${group.name}\" • $rounds putaran" +
                     (if (qaMode) " • Tanya Jawab" else "") +
                     " • anggota: " +
@@ -1014,7 +1014,7 @@ class MainActivity : ComponentActivity() {
                     val result = try {
                         runRelayTurn(member, prompt, attachmentForTurn)
                     } catch (e: MemberOfflineException) {
-                        RelayLog.add("ESTAFET", "LEWATI ${member.label}: ${e.message}")
+                        RelayLog.add("ROTASI", "LEWATI ${member.label}: ${e.message}")
                         appendGroupMessage(
                             group,
                             "Sistem",
@@ -1038,21 +1038,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            RelayLog.add("ESTAFET", "SELESAI grup \"${group.name}\"${if (stopped) " (dihentikan pengguna)" else ""}")
+            RelayLog.add("ROTASI", "SELESAI grup \"${group.name}\"${if (stopped) " (dihentikan pengguna)" else ""}")
             return if (stopped) RelayOutcome.Stopped else RelayOutcome.Completed
         } catch (e: RelayException) {
-            RelayLog.add("ESTAFET", "BERHENTI: ${e.message}")
+            RelayLog.add("ROTASI", "BERHENTI: ${e.message}")
             return RelayOutcome.Failed(e.message ?: "gangguan tak terduga")
         } catch (e: CancellationException) {
-            RelayLog.add("ESTAFET", "TERPUTUS: proses estafet dibatalkan sistem (aplikasi menyegarkan tampilannya)")
+            RelayLog.add("ROTASI", "TERPUTUS: proses rotasi dibatalkan sistem (aplikasi menyegarkan tampilannya)")
             appendGroupMessage(
                 group,
                 "Sistem",
-                "⚡ Estafet terputus di tengah jalan (aplikasi menyegarkan tampilannya). Kirim pesan lagi untuk mengulang."
+                "Rotasi terputus di tengah jalan (aplikasi menyegarkan tampilannya). Kirim pesan lagi untuk mengulang."
             )
             throw e
         } catch (e: Exception) {
-            RelayLog.add("ESTAFET", "BERHENTI (error): ${e.message}")
+            RelayLog.add("ROTASI", "BERHENTI (error): ${e.message}")
             return RelayOutcome.Failed(e.message ?: "gangguan tak terduga")
         } finally {
             relayRunningGroupId = null
@@ -1065,7 +1065,7 @@ class MainActivity : ComponentActivity() {
 
     // ------------------------------------------------------------------
     // Mode Otomatis: akun anggota terus saling membalas sendiri di latar
-    // belakang (untuk riset). Satu lari = satu estafet penuh; antar lari
+    // belakang (untuk riset). Satu lari = satu rotasi penuh; antar lari
     // ada jeda; tiap giliran anggota yang selesai dihitung ke cap.
     // Berhenti bila: cap tercapai, tombol Berhenti, atau error (kuota/auth/
     // timeout). Loop berjalan di coroutine MainActivity — bila aplikasi
@@ -1103,14 +1103,14 @@ class MainActivity : ComponentActivity() {
         }
         if (autoJob?.isActive == true || autoRunningGroupId != null) return
         if (relayJob?.isActive == true) {
-            appendGroupMessage(group, "Sistem", "Mode Otomatis tidak bisa dimulai saat estafet sedang berjalan.")
+            appendGroupMessage(group, "Sistem", "Mode Otomatis tidak bisa dimulai saat rotasi sedang berjalan.")
             return
         }
         if (latestTranscriptEntries(group).isEmpty()) {
             appendGroupMessage(
                 group, "Sistem",
-                "🤖 Mode Otomatis butuh setidaknya satu pesan di grup dulu. " +
-                    "Kirim pesan (atau jalankan estafet sekali), lalu mulai Mode Otomatis."
+                "Mode Otomatis butuh setidaknya satu pesan di grup dulu. " +
+                    "Kirim pesan (atau jalankan rotasi sekali), lalu mulai Mode Otomatis."
             )
             return
         }
@@ -1128,21 +1128,22 @@ class MainActivity : ComponentActivity() {
         )
         appendGroupMessage(
             group, "Sistem",
-            "🤖 Mode Otomatis dimulai • maks $maxTurns giliran • jeda ${delaySec} detik antar lari. " +
-                "Akun anggota akan terus saling membalas sendiri; transkrip tersimpan otomatis di log.txt. " +
-                "Biarkan aplikasi berjalan — Mode Otomatis berhenti bila aplikasi digeser dari recent-apps."
+            // v1.9.24: gelembung jadi satu baris pendek sesuai permintaan
+            // Yagi ("Otomatis rotasi 10 jeda 5detik anggota saling
+            // membalas", teks tengah); angka tetap dinamis dari setelan.
+            "Otomatis rotasi $maxTurns jeda ${delaySec}detik anggota saling membalas"
         )
         autoJob = lifecycleScope.launch {
             try {
                 var runNo = 0
                 while (autoTurnsUsed < maxTurns) {
                     if (relayStopRequested) {
-                        appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis dihentikan.")
+                        appendGroupMessage(group, "Sistem", "Mode Otomatis dihentikan.")
                         RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\" • $autoTurnsUsed giliran")
                         break
                     }
                     if (latestTranscriptEntries(group).isEmpty()) {
-                        appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis berhenti: tidak ada pesan untuk dilanjutkan.")
+                        appendGroupMessage(group, "Sistem", "Mode Otomatis berhenti: tidak ada pesan untuk dilanjutkan.")
                         break
                     }
                     runNo++
@@ -1159,17 +1160,17 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         statusTextFor = { member, _, _ ->
-                            "🤖 Giliran ke-${autoTurnsUsed + 1} dari maks $maxTurns • ${member.label}…"
+                            "Giliran ke-${autoTurnsUsed + 1} dari maks $maxTurns • ${member.label}…"
                         }
                     )
                     when (outcome) {
                         is RelayOutcome.Failed -> {
-                            appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis berhenti: ${outcome.reason}")
+                            appendGroupMessage(group, "Sistem", "Mode Otomatis berhenti: ${outcome.reason}")
                             RelayLog.add("OTOMATIS", "BERHENTI (error) grup \"${group.name}\": ${outcome.reason}")
                             break
                         }
                         RelayOutcome.Stopped -> {
-                            appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis dihentikan.")
+                            appendGroupMessage(group, "Sistem", "Mode Otomatis dihentikan.")
                             RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\" • $autoTurnsUsed giliran")
                             break
                         }
@@ -1180,7 +1181,7 @@ class MainActivity : ComponentActivity() {
                             if (autoTurnsUsed == turnsBeforeRun) {
                                 appendGroupMessage(
                                     group, "Sistem",
-                                    "🤖 Mode Otomatis berhenti: tidak ada giliran baru yang terjadi."
+                                    "Mode Otomatis berhenti: tidak ada giliran baru yang terjadi."
                                 )
                                 RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\": lari tanpa giliran")
                                 break
@@ -1188,7 +1189,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     if (autoTurnsUsed >= maxTurns) {
-                        appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis selesai • $autoTurnsUsed giliran.")
+                        appendGroupMessage(group, "Sistem", "Mode Otomatis selesai • $autoTurnsUsed giliran.")
                         RelayLog.add("OTOMATIS", "SELESAI grup \"${group.name}\" • $autoTurnsUsed giliran")
                         break
                     }
@@ -1196,12 +1197,12 @@ class MainActivity : ComponentActivity() {
                     var waited = 0
                     while (waited < delaySec) {
                         if (relayStopRequested) break
-                        relayStatusText = "🤖 Mode Otomatis • jeda ${delaySec - waited} detik sebelum lari berikutnya…"
+                        relayStatusText = "Mode Otomatis • jeda ${delaySec - waited} detik sebelum lari berikutnya…"
                         delay(1_000L)
                         waited++
                     }
                     if (relayStopRequested) {
-                        appendGroupMessage(group, "Sistem", "🤖 Mode Otomatis dihentikan.")
+                        appendGroupMessage(group, "Sistem", "Mode Otomatis dihentikan.")
                         RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\" • $autoTurnsUsed giliran")
                         break
                     }
@@ -1210,7 +1211,7 @@ class MainActivity : ComponentActivity() {
                 autoRunningGroupId = null
                 relayStatusText = ""
                 MuseNotificationHelper.cancelRelayNotification(this@MainActivity, group.id)
-                // Layanan dipakai bersama estafet manual (v1.7.0): jangan
+                // Layanan dipakai bersama rotasi manual (v1.7.0): jangan
                 // dimatikan bila ada lari manual yang masih jalan.
                 if (relayJob?.isActive != true) {
                     AutoRelayService.stop(this@MainActivity)
@@ -1227,7 +1228,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Pemanasan sesi saat aplikasi dibuka (v1.6.7, v1.6.9).
-     *  Estafet memakai WebView yang sama dengan tab Akun (obtainRelayWebView
+     *  Rotasi memakai WebView yang sama dengan tab Akun (obtainRelayWebView
      *  mengambil dari cache hangat dulu), jadi kalau sesi sudah dimuat sejak
      *  aplikasi dibuka, giliran pertama tidak perlu menunggu WebView dibuat
      *  + halaman muse.ai dimuat dari nol.
@@ -1242,25 +1243,25 @@ class MainActivity : ComponentActivity() {
                 .filter { webViewManager.peekWebView(it.id) == null }
                 .take(10)
             if (warmable.isEmpty()) return@launch
-            RelayLog.add("ESTAFET", "pemanasan sesi saat aplikasi dibuka: ${warmable.size} akun")
+            RelayLog.add("ROTASI", "pemanasan sesi saat aplikasi dibuka: ${warmable.size} akun")
             val withCookies = webViewManager.accountsWithCookies(warmable.map { it.id })
             for (account in warmable) {
-                // v1.7.0: pemanasan BERHENTI begitu estafet/otomatis mulai —
+                // v1.7.0: pemanasan BERHENTI begitu rotasi/otomatis mulai —
                 // membuat WebView baru mem-pause WebView lain (pauseOthers),
                 // jadi pemanasan yang jalan berbarengan dengan giliran bisa
                 // membekukan halaman giliran itu (log 09:54: eosxda tidak
                 // pernah dapat composer sementara pemanasan denzxda jalan).
                 if (relayJob?.isActive == true || autoJob?.isActive == true) {
-                    RelayLog.add("ESTAFET", "pemanasan dihentikan — estafet/otomatis sedang berjalan")
+                    RelayLog.add("ROTASI", "pemanasan dihentikan — rotasi/otomatis sedang berjalan")
                     return@launch
                 }
                 if (account.id !in withCookies) {
-                    RelayLog.add("ESTAFET", "lewati ${account.label} (belum login — tanpa cookie)")
+                    RelayLog.add("ROTASI", "lewati ${account.label} (belum login — tanpa cookie)")
                     continue
                 }
                 val webView = runCatching { obtainRelayWebView(account) }.getOrNull()
                 if (webView == null) {
-                    RelayLog.add("ESTAFET", "pemanasan ${account.label} gagal")
+                    RelayLog.add("ROTASI", "pemanasan ${account.label} gagal")
                     continue
                 }
                 // Tunggu sampai kolom chat benar-benar terlihat — baru
@@ -1272,16 +1273,16 @@ class MainActivity : ComponentActivity() {
                     delay(1_000L)
                 }
                 if (ready) {
-                    RelayLog.add("ESTAFET", "sesi ${account.label} hangat")
+                    RelayLog.add("ROTASI", "sesi ${account.label} hangat")
                 } else {
-                    RelayLog.add("ESTAFET", "sesi ${account.label} belum siap setelah 30 detik")
+                    RelayLog.add("ROTASI", "sesi ${account.label} belum siap setelah 30 detik")
                 }
                 delay(1_500L)
             }
         }
     }
 
-    /** Wadah panggung estafet permanen (v1.7.0) — diisi composable RelayStageHost. */
+    /** Wadah panggung rotasi permanen (v1.7.0) — diisi composable RelayStageHost. */
     private var relayStageContainer: FrameLayout? = null
 
     /** Menempelkan WebView giliran ke panggung permanen, bila belum menempel
@@ -1348,14 +1349,14 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Panggung estafet permanen (v1.7.0). WebView giliran estafet tinggal di
+     * Panggung rotasi permanen (v1.7.0). WebView giliran rotasi tinggal di
      * sini — di root Activity, di luar layar grup — supaya pindah tab, tutup
      * layar grup, atau buka tab lain tidak melepas WebView dari jendela.
      * Sebelum ini panggungnya ada di dalam GroupChatView: begitu layar grup
      * ditinggal, AndroidView-nya dibuang, WebView lepas dari jendela dan
      * halamannya membeku (log 09:32 & 09:54: composer tidak pernah muncul,
      * balasan tidak mengalir).
-     * v1.9.4: panggung TERLIHAT sebagai jendela kecil saat estafet berjalan —
+     * v1.9.4: panggung TERLIHAT sebagai jendela kecil saat rotasi berjalan —
      * sesi muse.ai hanya aktif kalau dibuka (terlihat) dan diklik. Saat tidak
      * ada lari, panggung kembali tersembunyi (alpha 0, di luar layar).
      * v1.9.5: jendela bisa digeser (seret bilah atas) dan dikecilkan/dibesarkan
@@ -1363,7 +1364,7 @@ class MainActivity : ComponentActivity() {
      * di semua keadaan supaya WebView tidak pernah lepas.
      */
     @Composable
-    /** Panggung estafet — SELALU tersembunyi (v1.9.9). WebView giliran tetap
+    /** Panggung rotasi — SELALU tersembunyi (v1.9.9). WebView giliran tetap
      *  terpasang di sini (satu FrameLayout, satu AndroidView, key tetap) agar
      *  sesi tetap hidup dan bisa dibangunkan lewat ketukan composer; jendelanya
      *  sendiri tidak pernah muncul di layar (Yagi: "tab ngga perlu muncul").
@@ -1405,10 +1406,10 @@ class MainActivity : ComponentActivity() {
      *  panggung dan termuat, tunggu composer siap (maks 15 detik), lalu ketuk
      *  composer tepat sasaran (wakeRelayWebView) supaya sesi aktif. Panggung
      *  tetap tersembunyi; ketukan bekerja pada WebView yang terpasang.
-     *  Ditolak bila estafet / mode otomatis grup itu sedang jalan. */
+     *  Ditolak bila rotasi / mode otomatis grup itu sedang jalan. */
     private fun wakeAllMembers(group: LocalGroup) {
         if (relayRunningGroupId == group.id || autoRunningGroupId == group.id) {
-            Toast.makeText(this, "Estafet sedang jalan — tunggu selesai dulu.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Rotasi sedang jalan — tunggu selesai dulu.", Toast.LENGTH_SHORT).show()
             return
         }
         lifecycleScope.launch {
@@ -1521,7 +1522,7 @@ class MainActivity : ComponentActivity() {
         prompt: String,
         attachmentUri: Uri? = null
     ): RelayTurnResult {
-        val tag = "ESTAFET"
+        val tag = "ROTASI"
         val webView = obtainRelayWebView(account)
         attachToRelayStage(webView)
         webViewManager.resumeActiveWebView(account.id)
@@ -1906,7 +1907,7 @@ class MainActivity : ComponentActivity() {
         val now = GroupRelay.attachmentLinks(webView)
         val baseHrefs = baseLinks.map { it.href }.toSet()
         val fresh = now.firstOrNull { it.href !in baseHrefs } ?: return null
-        RelayLog.add("ESTAFET", "lampiran balasan terdeteksi: ${fresh.name} (${fresh.href.take(120)})")
+        RelayLog.add("ROTASI", "lampiran balasan terdeteksi: ${fresh.name} (${fresh.href.take(120)})")
         return downloadSessionFile(fresh)
     }
 
@@ -1922,7 +1923,7 @@ class MainActivity : ComponentActivity() {
                 val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
                 val request = DownloadManager.Request(Uri.parse(url)).apply {
                     CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
-                    setTitle("Lampiran estafet: $safeName")
+                    setTitle("Lampiran rotasi: $safeName")
                     setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
                     setDestinationInExternalFilesDir(
                         this@MainActivity, Environment.DIRECTORY_DOWNLOADS, tempName
@@ -2136,7 +2137,7 @@ class MainActivity : ComponentActivity() {
         filePathCallback: ValueCallback<Array<Uri>>,
         fileChooserParams: WebChromeClient.FileChooserParams
     ): Boolean {
-        // Cabang programatik (estafet): lampiran yang sedang dikirim langsung
+        // Cabang programatik (rotasi): lampiran yang sedang dikirim langsung
         // diserahkan ke chooser tanpa membuka pemilih file.
         val relayUri = relayPendingAttachmentUri
         if (relayUri != null) {

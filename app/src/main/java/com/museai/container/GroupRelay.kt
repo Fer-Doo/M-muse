@@ -9,7 +9,7 @@ import org.json.JSONTokener
 import kotlin.coroutines.resume
 
 /**
- * Driver estafet grup: mengoperasikan halaman chat muse.ai di dalam WebView
+ * Driver rotasi grup: mengoperasikan halaman chat muse.ai di dalam WebView
  * milik satu akun (mengisi composer, mengirim, lalu menunggu & mengambil
  * balasan) supaya akun-akun Muse bisa saling menanggapi di dalam grup.
  *
@@ -142,7 +142,7 @@ object GroupRelay {
     suspend fun domCensus(webView: WebView): String =
         evalJs(webView, CENSUS_JS) ?: "?"
 
-    /** Potret lengkap keadaan halaman chat untuk diagnostik & verifikasi estafet. */
+    /** Potret lengkap keadaan halaman chat untuk diagnostik & verifikasi rotasi. */
     data class ProbeState(
         val url: String,
         val title: String,

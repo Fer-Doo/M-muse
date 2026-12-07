@@ -128,7 +128,7 @@ data class LocalGroup(
     val qaMode: Boolean = false,
     /** Mode Otomatis: batas giliran anggota per sesi otomatis. */
     val autoMaxTurns: Int = 50,
-    /** Mode Otomatis: jeda (detik) antar lari estafet. */
+    /** Mode Otomatis: jeda (detik) antar lari rotasi. */
     val autoDelaySec: Int = 15,
     /** Grup disematkan di atas daftar. */
     val pinned: Boolean = false

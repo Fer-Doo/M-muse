@@ -14,19 +14,19 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Layanan latar untuk estafet & Mode Otomatis: menjaga proses tetap hidup
+ * Layanan latar untuk rotasi & Mode Otomatis: menjaga proses tetap hidup
  * selama akun anggota saling membalas, menampilkan notifikasi status dengan
  * tombol "Berhenti".
  *
- * Dipakai dua mode (v1.7.0): estafet manual (satu lari penuh) dan Mode
+ * Dipakai dua mode (v1.7.0): rotasi manual (satu lari penuh) dan Mode
  * Otomatis (lari berulang). Tanpa layanan ini, aplikasi yang diminimize bisa
  * dibekukan/dimatikan sistem di tengah giliran — log 09:44: jeda 4,5 menit
  * tanpa satu baris log pun, lalu aplikasi mulai ulang 09:53.
  *
- * Loop estafetnya sendiri tetap berjalan di coroutine MainActivity (bukan di
+ * Loop rotasinya sendiri tetap berjalan di coroutine MainActivity (bukan di
  * service): bila pengguna menggeser aplikasi dari recent-apps, proses mati
- * dan estafet ikut berhenti. Service ini hanya penjaga hidup + penanda
- * status, bukan mesin estafet yang mandiri penuh.
+ * dan rotasi ikut berhenti. Service ini hanya penjaga hidup + penanda
+ * status, bukan mesin rotasi yang mandiri penuh.
  */
 class AutoRelayService : Service() {
 
@@ -103,9 +103,9 @@ class AutoRelayService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(if (isRelay) "⚡ Estafet • $groupName" else "🤖 Mode Otomatis • $groupName")
+            .setContentTitle(if (isRelay) "Rotasi • $groupName" else "Mode Otomatis • $groupName")
             .setContentText(
-                if (isRelay) "Estafet berjalan • $maxTurns putaran • akun anggota saling membalas"
+                if (isRelay) "Rotasi berjalan • $maxTurns putaran • akun anggota saling membalas"
                 else "Giliran $turns dari maks $maxTurns • akun anggota saling membalas"
             )
             .setOngoing(true)
@@ -119,7 +119,7 @@ class AutoRelayService : Service() {
         /** Broadcast yang dikirim tombol "Berhenti" di notifikasi; ditangkap MainActivity. */
         const val ACTION_STOP_AUTO = "com.museai.container.ACTION_STOP_AUTO"
         const val ACTION_STOP_RELAY = "com.museai.container.ACTION_STOP_RELAY"
-        /** v1.9.0: hentikan apa pun yang sedang berjalan (estafet atau otomatis). */
+        /** v1.9.0: hentikan apa pun yang sedang berjalan (rotasi atau otomatis). */
         const val ACTION_STOP_ALL = "com.museai.container.ACTION_STOP_ALL"
 
         private const val ACTION_START = "com.museai.container.AUTO_START"
@@ -144,7 +144,7 @@ class AutoRelayService : Service() {
             ContextCompat.startForegroundService(context, intent)
         }
 
-        /** Penjaga hidup untuk satu lari estafet manual (v1.7.0). */
+        /** Penjaga hidup untuk satu lari rotasi manual (v1.7.0). */
         fun startRelay(context: Context, groupName: String, rounds: Int) {
             val intent = Intent(context, AutoRelayService::class.java).apply {
                 action = ACTION_START

@@ -78,10 +78,10 @@ object MuseNotificationHelper {
     }
 
     /**
-     * Notifikasi satu giliran estafet (v1.9.0): muncul seperti notifikasi chat
+     * Notifikasi satu giliran rotasi (v1.9.0): muncul seperti notifikasi chat
      * (MessagingStyle) — satu notifikasi per grup, diperbarui tiap giliran,
      * terlihat di lock screen (VISIBILITY_PUBLIC, channel HIGH). Ketuk untuk
-     * membuka grup; tombol Berhenti menghentikan estafet/otomatis.
+     * membuka grup; tombol Berhenti menghentikan rotasi/otomatis.
      */
     fun showRelayTurn(
         context: Context,
@@ -104,7 +104,7 @@ object MuseNotificationHelper {
         val style = NotificationCompat.MessagingStyle(
             Person.Builder().setName("Kamu").build()
         )
-        style.setConversationTitle("⚡ $groupName")
+        style.setConversationTitle("$groupName")
         style.setGroupConversation(true)
         history.forEach { turn ->
             style.addMessage(
@@ -147,7 +147,7 @@ object MuseNotificationHelper {
         }
     }
 
-    /** Hapus notifikasi obrolan grup saat estafet/otomatis berakhir. */
+    /** Hapus notifikasi obrolan grup saat rotasi/otomatis berakhir. */
     fun cancelRelayNotification(context: Context, groupId: String) {
         relayHistories.remove(groupId)
         runCatching {

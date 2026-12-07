@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * Status navigasi chat grup yang dibagikan antara MainActivity (loop estafet,
+ * Status navigasi chat grup yang dibagikan antara MainActivity (loop rotasi,
  * intent notifikasi) dan GroupsPage (grup yang sedang dibuka).
  *
  * v1.9.0: dipakai untuk (a) melewati notifikasi giliran saat pengguna sedang
