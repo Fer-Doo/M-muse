@@ -435,14 +435,13 @@ class MainActivity : ComponentActivity() {
         GroupChatNavigation.appInForeground = false
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
-        // v1.7.0: saat rotasi/otomatis berjalan, WebView giliran yang sedang
-        // jalan jangan di-pause — kalau di-pause, halaman muse.ai membeku:
-        // composer tidak pernah muncul dan balasan tidak mengalir (log
-        // 09:32 & 09:54). WebView lain tetap di-pause seperti biasa.
-        if (relayJob?.isActive == true || autoJob?.isActive == true) {
-            relayStageAccountId?.let { webViewManager.pauseOtherWebViews(exceptId = it) }
-                ?: webViewManager.pauseAllWebViews()
-        } else {
+        // v1.9.45: saat rotasi/otomatis berjalan, JANGAN pause WebView sama
+        // sekali — Yagi: lari tidak jalan di latar belakang. v1.7.0 hanya
+        // mengecualikan giliran yang sedang jalan, tapi WebView anggota
+        // berikutnya ikut ter-pause; begitu gilirannya tiba halamannya beku
+        // dan balasan tidak mengalir. Saat tidak ada lari, pause seperti
+        // biasa (hemat baterai).
+        if (relayJob?.isActive != true && autoJob?.isActive != true) {
             webViewManager.pauseAllWebViews()
         }
         super.onPause()
@@ -1308,6 +1307,21 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
     }
 
+    /** v1.9.45: buat halaman mengira dirinya terlihat — saat aplikasi
+     *  diminimize, Chromium menandai halaman tersembunyi
+     *  (document.hidden) dan muse.ai bisa menahan/menunda balasan.
+     *  Dipanggil tiap giliran setelah halaman termuat (dan setelah muat
+     *  ulang) supaya lari tetap jalan di latar belakang. */
+    private suspend fun keepPageVisible(webView: WebView) {
+        GroupRelay.evalJs(
+            webView,
+            "(function(){try{" +
+                "Object.defineProperty(Document.prototype,'visibilityState',{get:function(){return 'visible';},configurable:true});" +
+                "Object.defineProperty(Document.prototype,'hidden',{get:function(){return false;},configurable:true});" +
+                "}catch(e){} return 'ok';})()"
+        )
+    }
+
     /** v1.9.19: "bangunkan hantu" v3 — ketuk di AREA PESAN (di atas composer),
      *  bukan di tengah WebView. v1.9.15 (ghost v2) masih memunculkan keyboard
      *  sekali (video 17:54, giliran Blackxda): bila sesi sedang di halaman
@@ -1593,6 +1607,11 @@ class MainActivity : ComponentActivity() {
             )
         }
         delay(800L)
+        // v1.9.45: halaman harus mengira dirinya terlihat — kalau aplikasi
+        // diminimize, Chromium menandai halaman tersembunyi dan muse.ai
+        // bisa menahan balasan. Dipanggil tiap giliran setelah halaman
+        // termuat (dan setelah muat ulang) supaya lari jalan di latar.
+        keepPageVisible(webView)
 
         // v1.9.12: bangunkan sesi cara hantu — tanpa keyboard.
         val wakeHow = wakeRelayWebView(webView)
@@ -1623,6 +1642,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             delay(800L)
+            keepPageVisible(webView)
         }
 
         val baseline = GroupRelay.probeState(webView)

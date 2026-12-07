@@ -4,6 +4,7 @@ import android.webkit.WebView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
 import kotlin.coroutines.resume
@@ -66,13 +67,18 @@ object GroupRelay {
     /** Menjalankan JS di WebView (thread utama) dan mengembalikan string hasilnya. */
     suspend fun evalJs(webView: WebView, script: String): String? =
         withContext(Dispatchers.Main) {
-            suspendCancellableCoroutine { cont ->
-                try {
-                    webView.evaluateJavascript(script) { raw ->
-                        if (cont.isActive) cont.resume(decodeJsString(raw))
+            // v1.9.45: batas 15 detik — tanpa ini, WebView yang membeku
+            // (mis. ter-pause di latar) menggantung lari selamanya tanpa
+            // log dan tanpa timeout. Null berarti "tidak ada jawaban".
+            withTimeoutOrNull(15_000L) {
+                suspendCancellableCoroutine { cont ->
+                    try {
+                        webView.evaluateJavascript(script) { raw ->
+                            if (cont.isActive) cont.resume(decodeJsString(raw))
+                        }
+                    } catch (e: Exception) {
+                        if (cont.isActive) cont.resume(null)
                     }
-                } catch (e: Exception) {
-                    if (cont.isActive) cont.resume(null)
                 }
             }
         }
