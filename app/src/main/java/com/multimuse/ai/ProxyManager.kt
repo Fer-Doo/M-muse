@@ -52,12 +52,12 @@ object ProxyManager {
             .apply()
     }
 
-    fun isVpnActive(context: Context): Boolean {
+    fun isVpnActive(context: Context): Boolean = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(network) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-    }
+        val network = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    }.getOrDefault(false)
 
     fun checkIp(onResult: (String) -> Unit) {
         executor.execute {
