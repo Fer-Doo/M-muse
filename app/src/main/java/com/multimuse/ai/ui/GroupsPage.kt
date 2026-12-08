@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
@@ -686,6 +687,18 @@ private fun GroupChatView(
     var showAttachMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
+    var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
+    fun messageCopyText(message: LocalGroupMessage): String =
+        message.text.ifBlank { message.attachmentUri ?: message.attachmentName ?: "Lampiran" }
+    fun copyMessages(toCopy: List<LocalGroupMessage>) {
+        if (toCopy.isEmpty()) return
+        val text = if (toCopy.size == 1) messageCopyText(toCopy.first()) else
+            toCopy.joinToString("\n") { "${it.senderLabel}: ${messageCopyText(it)}" }
+        clipboardManager.setText(AnnotatedString(text))
+        Toast.makeText(context, "Pesan disalin", Toast.LENGTH_SHORT).show()
+    }
     var relayPanelExpanded by remember { mutableStateOf(false) }
     // v1.9.58: dialog isi manual giliran/jeda (Yagi: pil 10/25/50/100
     // dan 5/15/30 dibuang, maunya isi sendiri).
@@ -1379,12 +1392,52 @@ private fun GroupChatView(
                     member = members.firstOrNull { it.id == message.senderId },
                     answered = answered,
                     onOpenAttachment = onOpenAttachment,
-                    onReply = { replyTarget = it }
+                    onReply = { replyTarget = it },
+                    selected = message.id in selectedMessageIds,
+                    selectionMode = selectedMessageIds.isNotEmpty(),
+                    onCopy = { copyMessages(listOf(it)) },
+                    onSelect = { selectedMessageIds = setOf(it.id) },
+                    onToggleSelect = {
+                        selectedMessageIds = if (it.id in selectedMessageIds) {
+                            selectedMessageIds - it.id
+                        } else {
+                            selectedMessageIds + it.id
+                        }
+                    }
                 )
             }
             if ((relayRunning || autoRunning) && relayStageAccount != null) {
                 item(key = "typing_indicator") {
                     TypingIndicator(member = relayStageAccount)
+                }
+            }
+        }
+
+        if (selectedMessageIds.isNotEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MuseColors.SurfaceWhite,
+                border = BorderStroke(1.dp, MuseColors.Teal)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${selectedMessageIds.size} dipilih",
+                        fontWeight = FontWeight.Bold,
+                        color = MuseColors.TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        copyMessages(messages.filter { it.id in selectedMessageIds })
+                        selectedMessageIds = emptySet()
+                    }) { Text("Salin", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                    TextButton(onClick = { selectedMessageIds = emptySet() }) {
+                        Text("Batal", color = MuseColors.TextSecondary)
+                    }
                 }
             }
         }
@@ -2046,6 +2099,34 @@ private fun RoleBadge(text: String) {
     }
 }
 
+@Composable
+private fun MessageActionMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onReply: () -> Unit,
+    onCopy: () -> Unit,
+    onSelect: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = MuseColors.CanvasBg
+    ) {
+        DropdownMenuItem(
+            text = { Text("Balas", color = MuseColors.TextPrimary) },
+            onClick = { onDismiss(); onReply() }
+        )
+        DropdownMenuItem(
+            text = { Text("Salin", color = MuseColors.TextPrimary) },
+            onClick = { onDismiss(); onCopy() }
+        )
+        DropdownMenuItem(
+            text = { Text("Pilih", color = MuseColors.TextPrimary) },
+            onClick = { onDismiss(); onSelect() }
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -2053,8 +2134,25 @@ private fun MessageBubble(
     member: MuseAccount?,
     answered: Boolean,
     onOpenAttachment: (String) -> Unit,
-    onReply: (LocalGroupMessage) -> Unit
+    onReply: (LocalGroupMessage) -> Unit,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onCopy: (LocalGroupMessage) -> Unit,
+    onSelect: (LocalGroupMessage) -> Unit,
+    onToggleSelect: (LocalGroupMessage) -> Unit
 ) {
+    var menuExpanded by remember(message.id) { mutableStateOf(false) }
+    val messageModifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(if (selected) MuseColors.TealBg else Color.Transparent)
+        .combinedClickable(
+            onClick = { if (selectionMode) onToggleSelect(message) },
+            onLongClick = {
+                if (selectionMode) onToggleSelect(message) else menuExpanded = true
+            }
+        )
+        .padding(4.dp)
     if (message.senderId == "system" || message.senderLabel == "Sistem") {
         Box(
             modifier = Modifier.fillMaxWidth(),
@@ -2080,10 +2178,9 @@ private fun MessageBubble(
 
     if (message.senderId != "user" || member != null) {
         // Balasan akun anggota rotasi: rata kiri dengan identitas akun.
+        Box(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(onClick = {}, onLongClick = { onReply(message) }),
+            modifier = messageModifier,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
@@ -2146,13 +2243,19 @@ private fun MessageBubble(
             }
             Spacer(modifier = Modifier.width(32.dp))
         }
+        MessageActionMenu(
+            expanded = menuExpanded,
+            onDismiss = { menuExpanded = false },
+            onReply = { onReply(message) },
+            onCopy = { onCopy(message) },
+            onSelect = { onSelect(message) }
+        )
+        }
         return
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = {}, onLongClick = { onReply(message) }),
+        modifier = messageModifier,
         contentAlignment = Alignment.CenterEnd
     ) {
         Column(horizontalAlignment = Alignment.End) {
@@ -2197,6 +2300,13 @@ private fun MessageBubble(
                 )
             }
         }
+        MessageActionMenu(
+            expanded = menuExpanded,
+            onDismiss = { menuExpanded = false },
+            onReply = { onReply(message) },
+            onCopy = { onCopy(message) },
+            onSelect = { onSelect(message) }
+        )
     }
 }
 
