@@ -234,7 +234,7 @@ class RelayEngine(
         val members = group.memberIds.mapNotNull { id -> accountsProvider().firstOrNull { it.id == id } }
         if (members.size < 2) return RelayOutcome.Failed("butuh minimal 2 akun anggota di grup ini.")
         val maxTurns = initialRun.maxTurns.coerceIn(1, 100)
-        val delaySec = initialRun.delaySec.coerceIn(5, 60)
+        val delaySec = initialRun.delaySec.coerceIn(0, 120)
         var turnsUsed = initialRun.turnsUsed
         snapshot = initialRun.copy(turnsUsed = turnsUsed)
         persist()

@@ -912,10 +912,8 @@ private fun GroupChatView(
                         // angka sendiri (1–100), pil 10/25/50/100 dibuang.
                         Surface(
                             onClick = {
-                                if (!relayRunning && !autoRunning) {
-                                    turnsInput = group.autoMaxTurns.toString()
-                                    editTurns = true
-                                }
+                                turnsInput = group.autoMaxTurns.toString()
+                                editTurns = true
                             },
                             shape = RoundedCornerShape(50),
                             color = MuseColors.Teal,
@@ -940,10 +938,8 @@ private fun GroupChatView(
                         // pil 5/15/30 dtk dibuang.
                         Surface(
                             onClick = {
-                                if (!relayRunning && !autoRunning) {
-                                    delayInput = group.autoDelaySec.toString()
-                                    editDelay = true
-                                }
+                                delayInput = group.autoDelaySec.toString()
+                                editDelay = true
                             },
                             shape = RoundedCornerShape(50),
                             color = MuseColors.Teal,
@@ -1115,7 +1111,7 @@ private fun GroupChatView(
                                 },
                                 enabled = valid
                             ) {
-                                Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                                Text("OK", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
@@ -1167,7 +1163,7 @@ private fun GroupChatView(
                                 },
                                 enabled = valid
                             ) {
-                                Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                                Text("OK", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {

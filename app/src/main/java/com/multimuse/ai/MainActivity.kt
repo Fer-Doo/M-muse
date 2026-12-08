@@ -1015,7 +1015,7 @@ class MainActivity : ComponentActivity() {
             if (item.id == group.id) {
                 item.copy(
                     autoMaxTurns = maxTurns.coerceIn(1, 100),
-                    autoDelaySec = delaySec.coerceIn(5, 60)
+                    autoDelaySec = delaySec.coerceIn(0, 120)
                 )
             } else {
                 item
