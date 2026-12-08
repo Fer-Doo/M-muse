@@ -660,6 +660,7 @@ private fun GroupChatView(
     var delayInput by remember { mutableStateOf("") }
     var showRelayInfo by remember { mutableStateOf(false) }
     var chatQuery by remember { mutableStateOf("") }
+    var showChatSearch by remember { mutableStateOf(false) }
     val visibleMessages = messages.filter { message ->
         val query = chatQuery.trim()
         query.isEmpty() || message.text.contains(query, ignoreCase = true) ||
@@ -745,6 +746,25 @@ private fun GroupChatView(
                     }
                 }
             }
+            Surface(
+                onClick = {
+                    showChatSearch = !showChatSearch
+                    if (!showChatSearch) chatQuery = ""
+                },
+                shape = CircleShape,
+                color = MuseColors.SurfaceWhite,
+                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Cari di grup ini",
+                        tint = MuseColors.TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
             IconButton(onClick = { relayPanelExpanded = !relayPanelExpanded }) {
                 Icon(
                     imageVector = Icons.Rounded.Settings,
@@ -797,16 +817,18 @@ private fun GroupChatView(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
-            value = chatQuery,
-            onValueChange = { chatQuery = it },
-            label = { Text("Cari di grup ini") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-        )
+        if (showChatSearch) {
+            OutlinedTextField(
+                value = chatQuery,
+                onValueChange = { chatQuery = it },
+                label = { Text("Cari di grup ini") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            )
 
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+        }
 
         if (relayPanelExpanded) {
         Surface(
