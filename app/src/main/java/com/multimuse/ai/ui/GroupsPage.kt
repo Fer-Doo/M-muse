@@ -106,6 +106,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1371,6 +1372,47 @@ private fun GroupChatView(
             }
         }
 
+        val mentionToken = draft.substringAfterLast(' ').substringAfterLast('\n')
+        val mentionQuery = if (mentionToken.startsWith("@")) {
+            mentionToken.drop(1)
+        } else {
+            null
+        }
+        val mentionCandidates = if (mentionQuery == null) {
+            emptyList()
+        } else {
+            members.filter {
+                mentionQuery.isEmpty() || it.label.contains(mentionQuery, ignoreCase = true)
+            }.take(6)
+        }
+        if (mentionCandidates.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(mentionCandidates, key = { it.id }) { member ->
+                    Surface(
+                        onClick = {
+                            val prefix = draft.dropLast(mentionToken.length)
+                            draft = prefix + "@" + member.label + " "
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.TealBg,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "@${member.label}",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.TealInk
+                        )
+                    }
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1847,7 +1889,7 @@ private fun QuoteBlock(label: String, text: String) {
 }
 
 private fun linkedMessageText(text: String, linkColor: Color): AnnotatedString {
-    val pattern = Regex("""(https?://|www\.)[^\s]+""", RegexOption.IGNORE_CASE)
+    val pattern = Regex("""(https?://|www\.)[^\s]+|@[A-Za-z0-9_.-]+""", RegexOption.IGNORE_CASE)
     return buildAnnotatedString {
         var cursor = 0
         for (match in pattern.findAll(text)) {
@@ -1855,23 +1897,31 @@ private fun linkedMessageText(text: String, linkColor: Color): AnnotatedString {
             val trimmed = raw.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}')
             if (trimmed.isEmpty()) continue
             append(text.substring(cursor, match.range.first))
-            val url = if (trimmed.startsWith("www.", ignoreCase = true)) {
-                "https://$trimmed"
+            if (trimmed.startsWith("@")) {
+                withStyle(
+                    SpanStyle(color = linkColor, fontWeight = FontWeight.Bold)
+                ) {
+                    append(trimmed)
+                }
             } else {
-                trimmed
-            }
-            withLink(
-                LinkAnnotation.Url(
-                    url,
-                    TextLinkStyles(
-                        style = SpanStyle(
-                            color = linkColor,
-                            textDecoration = TextDecoration.Underline
+                val url = if (trimmed.startsWith("www.", ignoreCase = true)) {
+                    "https://$trimmed"
+                } else {
+                    trimmed
+                }
+                withLink(
+                    LinkAnnotation.Url(
+                        url,
+                        TextLinkStyles(
+                            style = SpanStyle(
+                                color = linkColor,
+                                textDecoration = TextDecoration.Underline
+                            )
                         )
                     )
-                )
-            ) {
-                append(trimmed)
+                ) {
+                    append(trimmed)
+                }
             }
             cursor = match.range.first + trimmed.length
         }
