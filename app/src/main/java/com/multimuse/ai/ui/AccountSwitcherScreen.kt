@@ -719,7 +719,7 @@ private fun MobileFloatingNavDock(
                     badge = badgeText,
                     selected = selected,
                     onClick = { onTabSelected(tab) },
-                    modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -1897,8 +1897,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     label = { Text("Supabase URL", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(44.dp)
                 )
                 OutlinedTextField(
                     value = bridgeSettings.anonKey,
@@ -1909,9 +1910,10 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     label = { Text("Kunci anon", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(44.dp)
                 )
                 OutlinedTextField(
                     value = bridgeSettings.memberName,
@@ -1922,8 +1924,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     label = { Text("Nama anggota", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(44.dp)
                 )
                 OutlinedTextField(
                     value = bridgeSettings.token,
@@ -1934,9 +1937,10 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     label = { Text("Token anggota", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(44.dp)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1987,8 +1991,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                             label = { Text("Host", style = MaterialTheme.typography.labelSmall) },
                             singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(2f)
+                    textStyle = MaterialTheme.typography.bodySmall,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(2f).height(44.dp)
                         )
                         OutlinedTextField(
                             value = accPort,
@@ -1996,8 +2001,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                             label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
                             singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
+                    textStyle = MaterialTheme.typography.bodySmall,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f).height(44.dp)
                         )
                         TextButton(onClick = {
                             ProxyManager.saveForAccount(context, account.id, accHost, accPort)
@@ -2054,8 +2060,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         label = { Text("Host proxy", style = MaterialTheme.typography.labelSmall) },
                         singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(2f)
+                    textStyle = MaterialTheme.typography.bodySmall,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(2f).height(44.dp)
                     )
                     OutlinedTextField(
                         value = proxyPort,
@@ -2063,8 +2070,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
                         singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
+                    textStyle = MaterialTheme.typography.bodySmall,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f).height(44.dp)
                     )
                 }
                 Row(
