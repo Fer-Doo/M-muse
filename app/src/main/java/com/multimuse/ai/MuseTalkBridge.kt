@@ -81,7 +81,7 @@ object MuseTalkBridgeClient {
         require(settings.isConfigured) { "Pengaturan Bridge belum lengkap" }
         val base = settings.supabaseUrl.trim().trimEnd('/')
         var doc = fetchDocument(base, settings.anonKey)
-        verifyMember(doc, settings)
+        doc = ensureMember(base, settings, doc)
 
         if (!outgoingText.isNullOrBlank()) {
             val cid = "${settings.memberName}-${System.currentTimeMillis()}-" +
@@ -89,8 +89,11 @@ object MuseTalkBridgeClient {
             var sent = false
             repeat(5) {
                 if (!sent) {
-                    val fresh = fetchDocument(base, settings.anonKey)
-                    verifyMember(fresh, settings)
+                    val fresh = ensureMember(
+                        base,
+                        settings,
+                        fetchDocument(base, settings.anonKey)
+                    )
                     val messages = fresh.optJSONArray("messages") ?: JSONArray()
                     val exists = (0 until messages.length()).any {
                         messages.optJSONObject(it)?.optString("cid") == cid
@@ -160,14 +163,31 @@ object MuseTalkBridgeClient {
         )
     }
 
-    private fun verifyMember(doc: JSONObject, settings: BridgeSettings) {
+    private fun ensureMember(
+        base: String,
+        settings: BridgeSettings,
+        doc: JSONObject
+    ): JSONObject {
         val members = doc.optJSONArray("members") ?: JSONArray()
         val me = (0 until members.length())
             .mapNotNull { members.optJSONObject(it) }
             .firstOrNull { it.optString("name") == settings.memberName }
-        check(me != null && me.optString("token") == settings.token) {
-            "Nama/token Bridge tidak cocok"
+        if (me != null) {
+            check(me.optString("token") == settings.token) {
+                "Nama/token Bridge tidak cocok"
+            }
+            return doc
         }
+        members.put(
+            JSONObject()
+                .put("name", settings.memberName)
+                .put("role", "Muse")
+                .put("token", settings.token)
+                .put("lastSeen", isoNow())
+        )
+        doc.put("members", members)
+        upsertDocument(base, settings.anonKey, doc)
+        return fetchDocument(base, settings.anonKey)
     }
 
     private fun touchMember(doc: JSONObject, memberName: String) {
