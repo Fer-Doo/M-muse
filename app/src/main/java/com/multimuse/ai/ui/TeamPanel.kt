@@ -63,6 +63,20 @@ fun TeamFeaturesDialog(
                 val refreshTick = refresh
                 if (refreshTick < 0) return@Column
                 Text("Fitur tim", style = MaterialTheme.typography.titleMedium, color = MuseColors.Ink)
+                var resendText by remember { mutableStateOf("") }
+                var resending by remember { mutableStateOf(false) }
+                TextButton(
+                    enabled = !resending,
+                    onClick = {
+                        resending = true; resendText = "Mengirim ulang item tim..."
+                        TeamStore.resendAll(context, group.name) { msg ->
+                            resendText = msg; resending = false; bump()
+                        }
+                    }
+                ) { Text("Kirim ulang item tim", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                if (resendText.isNotBlank()) {
+                    Text(resendText, color = MuseColors.TextSecondary, fontSize = 13.sp)
+                }
 
                 SectionTitle("Ruangan divisi")
                 var divisionName by remember { mutableStateOf("") }

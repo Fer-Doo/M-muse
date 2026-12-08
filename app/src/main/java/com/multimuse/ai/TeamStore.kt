@@ -1,6 +1,12 @@
 package com.multimuse.ai
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -336,13 +342,62 @@ object TeamStore {
         saveArray(context, "skills", out)
         return marker("skill", JSONObject().put("id", id).put("groupName", groupName).put("deleted", true))
     }
+    // v1.9.131: kirim ulang semua item tim lokal lama ke Bridge.
+    // groupName kosong diisi grup saat ini (dan disimpan). Skill >8000
+    // karakter dilewati (batasan dokumen Bridge), dihitung gagal.
+    fun resendAll(context: Context, groupName: String, onResult: (String) -> Unit) {
+        val appContext = context.applicationContext
+        val settings = BridgeSettingsStore.load(appContext)
+        if (!settings.isConfigured) {
+            onResult("Gagal: Bridge belum diatur di Pengaturan")
+            return
+        }
+        val kinds = listOf(
+            "divisions" to "divisi", "divisionChats" to "divisi-chat",
+            "polls" to "polling", "approvals" to "approval",
+            "contents" to "stok", "skills" to "skill"
+        )
+        val markers = mutableListOf<String>()
+        var skipped = 0
+        for ((key, type) in kinds) {
+            val arr = loadArray(appContext, key)
+            var dirty = false
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optString("id").isBlank()) continue
+                if (type == "skill" && o.optString("content").length > 8000) { skipped++; continue }
+                if (o.optString("groupName").isBlank() && groupName.isNotBlank()) {
+                    o.put("groupName", groupName); dirty = true
+                }
+                markers.add(marker(type, o))
+            }
+            if (dirty) saveArray(appContext, key, arr)
+        }
+        if (markers.isEmpty()) {
+            onResult(if (skipped > 0) "Tidak ada item terkirim ($skipped skill terlalu panjang dilewati)" else "Tidak ada item tim lokal")
+            return
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            var sent = 0; var failed = skipped
+            for (m in markers) {
+                val ok = runCatching {
+                    BridgeSyncLock.mutex.withLock {
+                        MuseTalkBridgeClient.sync(settings, Long.MAX_VALUE / 2, m)
+                    }
+                }.isSuccess
+                if (ok) sent++ else failed++
+            }
+            val msg = "Kirim ulang selesai: $sent terkirim, $failed gagal dari ${markers.size + skipped} item"
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(msg) }
+        }
+    }
 }
 
 // v1.9.126: update langsung dari aplikasi — cek rilis GitHub terbaru.
 object UpdateChecker {
     private val executor = Executors.newSingleThreadExecutor()
 
-    data class Result(val tag: String, val url: String, val isNewer: Boolean)
+    data class Result(val tag: String, val url: String, val isNewer: Boolean, val apkUrl: String = "", val apkName: String = "")
 
     fun check(currentVersion: String, onResult: (Result?) -> Unit) {
         executor.execute {
@@ -355,15 +410,83 @@ object UpdateChecker {
                 val body = conn.inputStream.bufferedReader().readText()
                 val obj = JSONObject(body)
                 val tag = obj.optString("tag_name")
-                var url = obj.optString("html_url")
+                val url = obj.optString("html_url")
+                var apkUrl = ""; var apkName = ""
                 val assets = obj.optJSONArray("assets")
-                if (assets != null && assets.length() > 0) {
-                    val dl = assets.getJSONObject(0).optString("browser_download_url")
-                    if (dl.isNotBlank()) url = dl
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val a = assets.getJSONObject(i)
+                        if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
+                            apkUrl = a.optString("browser_download_url")
+                            apkName = a.optString("name")
+                            break
+                        }
+                    }
                 }
-                Result(tag, url, compare(tag.removePrefix("v"), currentVersion) > 0)
+                Result(tag, url, compare(tag.removePrefix("v"), currentVersion) > 0, apkUrl, apkName)
             }.getOrNull()
             android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(result) }
+        }
+    }
+
+
+    // v1.9.131: unduh APK langsung di app lalu buka installer Android.
+    fun downloadAndInstall(
+        context: Context, apkUrl: String, apkName: String,
+        onProgress: (String) -> Unit, onDone: (String?) -> Unit
+    ) {
+        val appContext = context.applicationContext
+        if (Build.VERSION.SDK_INT >= 26 &&
+            !appContext.packageManager.canRequestPackageInstalls()
+        ) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + appContext.packageName))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            onDone("Izinkan install dari Muse Multi dulu, lalu tekan Unduh lagi")
+            return
+        }
+        executor.execute {
+            val error = runCatching {
+                val dir = File(appContext.cacheDir, "updates").apply { mkdirs() }
+                val safeName = apkName.ifBlank { "muse-multi-update.apk" }
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val outFile = File(dir, safeName)
+                val conn = URL(apkUrl).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000; conn.readTimeout = 30000
+                conn.instanceFollowRedirects = true
+                conn.setRequestProperty("Accept", "application/octet-stream")
+                val total = conn.contentLengthLong
+                conn.inputStream.use { input ->
+                    outFile.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024); var done = 0L; var lastPct = -1
+                        while (true) {
+                            val n = input.read(buf); if (n < 0) break
+                            out.write(buf, 0, n); done += n
+                            val pct = if (total > 0) (done * 100 / total).toInt() else -1
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                val text = if (pct >= 0) "Mengunduh update... $pct%"
+                                    else "Mengunduh update... ${done / 1024} KB"
+                                android.os.Handler(android.os.Looper.getMainLooper())
+                                    .post { onProgress(text) }
+                            }
+                        }
+                    }
+                }
+                require(outFile.length() > 0) { "file kosong" }
+                val uri = FileProvider.getUriForFile(
+                    appContext, "com.multimuse.ai.fileprovider", outFile)
+                val intent = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                appContext.startActivity(intent)
+            }.exceptionOrNull()?.message
+            android.os.Handler(android.os.Looper.getMainLooper())
+                .post { onDone(error?.let { "Gagal unduh update: $it" }) }
         }
     }
 

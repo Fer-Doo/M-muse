@@ -1883,6 +1883,8 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
     var ipText by remember { mutableStateOf("") }
     var updateText by remember { mutableStateOf("") }
     var updateUrl by remember { mutableStateOf("") }
+    var updateApkName by remember { mutableStateOf("") }
+    var updateDownloading by remember { mutableStateOf(false) }
     val backupLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/json")
             ) { uri ->
@@ -2148,22 +2150,33 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         UpdateChecker.check(current) { result ->
                             if (result == null) {
                                 updateText = "Gagal cek update"
-                                updateUrl = ""
+                                updateUrl = ""; updateApkName = ""
                             } else if (result.isNewer) {
-                                updateText = "Versi baru: ${result.tag} (sekarang $current)"
-                                updateUrl = result.url
+                                updateText = "Versi baru: ${result.tag} (sekarang $current)" +
+                                    if (result.apkUrl.isBlank()) " — APK belum ada di rilis" else ""
+                                updateUrl = result.apkUrl; updateApkName = result.apkName
                             } else {
                                 updateText = "Sudah versi terbaru ($current)"
-                                updateUrl = result.url
+                                updateUrl = result.apkUrl; updateApkName = result.apkName
                             }
                         }
                     }) { Text("Cek update", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                     if (updateUrl.isNotBlank()) {
-                        TextButton(onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl)))
+                        TextButton(
+                            enabled = !updateDownloading,
+                            onClick = {
+                                updateDownloading = true
+                                updateText = "Mengunduh update..."
+                                UpdateChecker.downloadAndInstall(
+                                    context, updateUrl, updateApkName,
+                                    onProgress = { updateText = it },
+                                    onDone = { err ->
+                                        updateDownloading = false
+                                        updateText = err ?: "Unduhan selesai, installer dibuka"
+                                    }
+                                )
                             }
-                        }) { Text("Unduh", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                        ) { Text("Unduh", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                     }
                 }
                 if (updateText.isNotBlank()) {
