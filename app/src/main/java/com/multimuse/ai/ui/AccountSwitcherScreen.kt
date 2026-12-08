@@ -1,6 +1,10 @@
 package com.multimuse.ai.ui
 
 import android.app.Activity
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.multimuse.ai.BackupManager
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -1908,6 +1912,48 @@ private fun AppSettingsDialog(onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                         color = MuseColors.Teal
                     )
+                }
+                Text(
+                    text = "Backup / Restore",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.Ink,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                val backupLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("application/json")
+                ) { uri ->
+                    if (uri != null) {
+                        val ok = BackupManager.exportTo(context, uri)
+                        Toast.makeText(
+                            context,
+                            if (ok) "Backup tersimpan" else "Backup gagal",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                val restoreLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) {
+                        val ok = BackupManager.importFrom(context, uri)
+                        Toast.makeText(
+                            context,
+                            if (ok) "Restore selesai" else "Restore gagal",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        if (ok) (context as? Activity)?.recreate()
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(onClick = { backupLauncher.launch("muse-multi-backup.json") }) {
+                        Text("Backup data", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = { restoreLauncher.launch(arrayOf("application/json", "*/*")) }) {
+                        Text("Restore data", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
