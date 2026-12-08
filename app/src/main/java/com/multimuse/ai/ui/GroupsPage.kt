@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -240,6 +241,13 @@ private fun GroupListView(
 ) {
     var menuGroup by remember { mutableStateOf<LocalGroup?>(null) }
     var editGroup by remember { mutableStateOf<LocalGroup?>(null) }
+    var groupQuery by remember { mutableStateOf("") }
+    val visibleGroups = groups.filter { group ->
+        val query = groupQuery.trim()
+        query.isEmpty() || group.name.contains(query, ignoreCase = true) ||
+            accounts.any { it.id in group.memberIds && it.label.contains(query, ignoreCase = true) } ||
+            messages.lastOrNull { it.groupId == group.id }?.text?.contains(query, ignoreCase = true) == true
+    }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -309,6 +317,17 @@ private fun GroupListView(
             }
         }
 
+        item(key = "groups_search", contentType = "search") {
+            OutlinedTextField(
+                value = groupQuery,
+                onValueChange = { groupQuery = it },
+                label = { Text("Cari grup, anggota, atau pesan") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         if (groups.isEmpty()) {
             item(key = "groups_empty", contentType = "empty") {
                 Surface(
@@ -342,8 +361,16 @@ private fun GroupListView(
                     }
                 }
             }
+        } else if (visibleGroups.isEmpty()) {
+            item(key = "groups_search_empty", contentType = "empty") {
+                Text(
+                    text = "Tidak ada grup yang cocok dengan pencarian.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MuseColors.TextSecondary
+                )
+            }
         } else {
-            items(groups, key = { it.id }, contentType = { "group_card" }) { group ->
+            items(visibleGroups, key = { it.id }, contentType = { "group_card" }) { group ->
                 val members = accounts.filter { it.id in group.memberIds }
                 val lastMessage = messages.lastOrNull { it.groupId == group.id }
                 GroupCard(
@@ -439,6 +466,15 @@ private fun GroupCard(
                     color = MuseColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                RoleBadge(
+                    text = when {
+                        group.transportMode == "bridge" -> "Bridge aktif"
+                        group.qaMode -> "Tanya Jawab"
+                        group.relayEnabled -> "Rotasi siap"
+                        else -> "Grup lokal"
+                    }
                 )
             }
             Box {
@@ -615,6 +651,12 @@ private fun GroupChatView(
     var turnsInput by remember { mutableStateOf("") }
     var delayInput by remember { mutableStateOf("") }
     var showRelayInfo by remember { mutableStateOf(false) }
+    var chatQuery by remember { mutableStateOf("") }
+    val visibleMessages = messages.filter { message ->
+        val query = chatQuery.trim()
+        query.isEmpty() || message.text.contains(query, ignoreCase = true) ||
+            message.senderLabel.contains(query, ignoreCase = true)
+    }
     val listState = rememberLazyListState()
     val imeBottom = WindowInsets.ime.getBottom(
         androidx.compose.ui.platform.LocalDensity.current
@@ -739,10 +781,22 @@ private fun GroupChatView(
                             fontSize = 12.sp,
                             color = MuseColors.TextPrimary
                         )
+                        RoleBadge(text = "Anggota")
                     }
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = chatQuery,
+            onValueChange = { chatQuery = it },
+            label = { Text("Cari di grup ini") },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -1223,20 +1277,30 @@ private fun GroupChatView(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (messages.isEmpty()) {
+            if (visibleMessages.isEmpty()) {
                 item(key = "chat_empty") {
                     Text(
-                        text = "Belum ada pesan. Tulis pesan pertama di bawah.",
+                        text = if (chatQuery.isBlank()) {
+                            "Belum ada pesan. Tulis pesan pertama di bawah."
+                        } else {
+                            "Tidak ada pesan yang cocok dengan pencarian."
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextMuted
                     )
                 }
             }
-            items(messages, key = { it.id }, contentType = { "group_message" }) { message ->
+            items(visibleMessages, key = { it.id }, contentType = { "group_message" }) { message ->
+                val messageIndex = messages.indexOfFirst { it.id == message.id }
+                val answered = message.senderId == "user" && messageIndex >= 0 &&
+                    messages.drop(messageIndex + 1).any {
+                        it.senderId != "user" && it.senderId != "system"
+                    }
                 MessageBubble(
                     message = message,
                     member = members.firstOrNull { it.id == message.senderId },
+                    answered = answered,
                     onOpenAttachment = onOpenAttachment,
                     onReply = { replyTarget = it }
                 )
@@ -1775,11 +1839,29 @@ private fun QuoteBlock(label: String, text: String) {
     }
 }
 
+@Composable
+private fun RoleBadge(text: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MuseColors.TealBg,
+        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = MuseColors.TealInk
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     message: LocalGroupMessage,
     member: MuseAccount?,
+    answered: Boolean,
     onOpenAttachment: (String) -> Unit,
     onReply: (LocalGroupMessage) -> Unit
 ) {
@@ -1829,12 +1911,20 @@ private fun MessageBubble(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${message.senderLabel} • ${formatTime(message.epochMs)}",
-                    fontSize = 10.sp,
-                    color = MuseColors.TextMuted,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(bottom = 2.dp, start = 2.dp)
-                )
+                ) {
+                    Text(
+                        text = "${message.senderLabel} • ${formatTime(message.epochMs)}",
+                        fontSize = 10.sp,
+                        color = MuseColors.TextMuted
+                    )
+                    RoleBadge(
+                        text = if (message.senderId.startsWith("bridge:")) "Bridge" else "Anggota"
+                    )
+                }
                 if (message.replyToText != null) {
                     QuoteBlock(
                         label = message.replyToLabel ?: "",
@@ -1903,12 +1993,19 @@ private fun MessageBubble(
             if (message.attachmentUri != null) {
                 AttachmentView(message = message, onOpenAttachment = onOpenAttachment)
             }
-            Text(
-                text = "${message.senderLabel} • ${formatTime(message.epochMs)}",
-                fontSize = 10.sp,
-                color = MuseColors.TextMuted,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(top = 2.dp, end = 4.dp)
-            )
+            ) {
+                if (answered) RoleBadge(text = "✓ Sudah dibalas")
+                RoleBadge(text = "Pemilik")
+                Text(
+                    text = "${message.senderLabel} • ${formatTime(message.epochMs)}",
+                    fontSize = 10.sp,
+                    color = MuseColors.TextMuted
+                )
+            }
         }
     }
 }
