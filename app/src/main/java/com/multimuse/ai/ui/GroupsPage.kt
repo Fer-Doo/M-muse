@@ -611,8 +611,8 @@ private fun GroupChatView(
     var showRelayInfo by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size, relayStageAccount?.id) {
-        val typingVisible = relayRunning && relayStageAccount != null
+    LaunchedEffect(messages.size, relayStageAccount?.id, relayRunning, autoRunning) {
+        val typingVisible = (relayRunning || autoRunning) && relayStageAccount != null
         val lastIndex = messages.size - 1 + if (typingVisible) 1 else 0
         if (lastIndex >= 0 && (messages.isNotEmpty() || typingVisible)) {
             listState.animateScrollToItem(lastIndex)
@@ -1218,7 +1218,7 @@ private fun GroupChatView(
                     onReply = { replyTarget = it }
                 )
             }
-            if (relayRunning && relayStageAccount != null) {
+            if ((relayRunning || autoRunning) && relayStageAccount != null) {
                 item(key = "typing_indicator") {
                     TypingIndicator(member = relayStageAccount)
                 }

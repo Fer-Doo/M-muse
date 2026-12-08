@@ -57,6 +57,7 @@ class AutoRelayService : Service() {
     private var currentTurnsUsed = 0
     private var currentMaxTurns = 50
     private var currentStatusText = ""
+    private var currentStageAccountId: String? = null
 
     /** Wake lock parsial (v1.9.0): CPU tetap menyala saat layar mati di tengah
      *  lari, supaya giliran tidak tertahan Doze. Dilepas di onDestroy; ikut
@@ -149,6 +150,7 @@ class AutoRelayService : Service() {
         currentTurnsUsed = run.turnsUsed
         currentMaxTurns = if (run.isAuto) run.maxTurns else run.rounds
         currentStatusText = ""
+        currentStageAccountId = null
         val notification = buildNotification(
             run.groupName,
             run.turnsUsed,
@@ -183,7 +185,8 @@ class AutoRelayService : Service() {
                     broadcastProgress()
                 },
                 onStageAccount = { accountId ->
-                    broadcastProgress(stageAccountId = accountId)
+                    currentStageAccountId = accountId
+                    broadcastProgress()
                 },
                 onProgress = { turnsUsed, maxTurns ->
                     currentTurnsUsed = turnsUsed
@@ -251,13 +254,15 @@ class AutoRelayService : Service() {
         broadcastProgress()
     }
 
-    private fun broadcastProgress(stageAccountId: String? = null, runningOverride: Boolean? = null) {
+    private fun broadcastProgress(runningOverride: Boolean? = null) {
         val run = currentRun ?: return
         val intent = Intent(ACTION_RELAY_PROGRESS).apply {
             setPackage(packageName)
             putExtra(EXTRA_PROGRESS_GROUP_ID, run.groupId)
             putExtra(EXTRA_PROGRESS_STATUS, currentStatusText)
-            putExtra(EXTRA_PROGRESS_STAGE_ACCOUNT, stageAccountId)
+            // Selalu kirim akun giliran terakhir. Broadcast status/pesan
+            // berikutnya tidak boleh menghapus indikator "sedang mengetik".
+            putExtra(EXTRA_PROGRESS_STAGE_ACCOUNT, currentStageAccountId)
             putExtra(EXTRA_PROGRESS_RUNNING, runningOverride ?: (loopJob?.isActive == true))
             putExtra(EXTRA_PROGRESS_MODE, run.mode)
             putExtra(EXTRA_PROGRESS_TURNS, currentTurnsUsed)
@@ -274,6 +279,7 @@ class AutoRelayService : Service() {
         if (stopRequested) return
         stopRequested = true
         currentStatusText = "Menghentikan…"
+        currentStageAccountId = null
         broadcastProgress()
         if (!stopWatchdogLaunched) {
             stopWatchdogLaunched = true
@@ -293,11 +299,13 @@ class AutoRelayService : Service() {
         if (run != null) {
             // Siarkan "selesai" dulu selagi run masih ada, supaya Activity
             // membersihkan indikatornya.
+            currentStageAccountId = null
             broadcastProgress(runningOverride = false)
             MuseNotificationHelper.cancelRelayNotification(this, run.groupId)
         }
         currentRun = null
         currentStatusText = ""
+        currentStageAccountId = null
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }
