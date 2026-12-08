@@ -814,7 +814,7 @@ private fun GroupChatView(
                                 if (autoRunning) onStopAutoMode()
                                 if (relayRunning) onStopRelay()
                                 onToggleRelay(false, group.relayRounds)
-                            } else if (!relayRunning && !autoRunning) {
+                            } else {
                                 onToggleRelay(true, group.relayRounds)
                             }
                         }
