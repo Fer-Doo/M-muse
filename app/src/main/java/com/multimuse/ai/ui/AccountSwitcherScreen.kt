@@ -1170,22 +1170,24 @@ private fun AccountProfileCard(
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
                             contentDescription = "Opsi akun ${account.label}",
-                            tint = MuseColors.TextSecondary
+                            tint = MuseColors.TealInk
                         )
                     }
 
+                    // v1.9.130: menu ⋮ ikut tema + kotak opsi radius.
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
+                        shape = RoundedCornerShape(16.dp),
                         containerColor = MuseColors.SurfaceWhite
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Ubah Nama", color = MuseColors.Ink) },
+                            text = { Text("Ubah Nama", color = MuseColors.TealInk) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Edit,
                                     contentDescription = null,
-                                    tint = MuseColors.TextSecondary
+                                    tint = MuseColors.TealInk
                                 )
                             },
                             onClick = {
@@ -1194,12 +1196,12 @@ private fun AccountProfileCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Kasih titel", color = MuseColors.Ink) },
+                            text = { Text("Kasih titel", color = MuseColors.TealInk) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.MoreHoriz,
                                     contentDescription = null,
-                                    tint = MuseColors.TextSecondary
+                                    tint = MuseColors.TealInk
                                 )
                             },
                             onClick = {
@@ -1208,12 +1210,12 @@ private fun AccountProfileCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Reset Sesi", color = MuseColors.OrangeInk) },
+                            text = { Text("Reset Sesi", color = MuseColors.TealInk) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = null,
-                                    tint = MuseColors.OrangeInk
+                                    tint = MuseColors.TealInk
                                 )
                             },
                             onClick = {
@@ -1222,12 +1224,12 @@ private fun AccountProfileCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Hapus Akun", color = MuseColors.DangerRed) },
+                            text = { Text("Hapus Akun", color = MuseColors.TealInk) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = null,
-                                    tint = MuseColors.DangerRed
+                                    tint = MuseColors.TealInk
                                 )
                             },
                             onClick = {
