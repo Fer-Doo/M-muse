@@ -928,7 +928,6 @@ private fun GroupChatView(
                             fontSize = 12.sp,
                             color = MuseColors.TextPrimary
                         )
-                        RoleBadge(text = "Anggota")
                     }
                 }
             }
