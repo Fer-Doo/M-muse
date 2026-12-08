@@ -3,7 +3,9 @@ package com.multimuse.ai.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,8 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,7 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun AddAccountSheet(
     suggestedLabel: String,
@@ -53,7 +59,9 @@ fun AddAccountSheet(
     onDismiss: () -> Unit,
     onCreateAndOpen: (label: String, accentId: String) -> Unit,
     onCreateGroup: (name: String) -> Unit,
-    onOpenGroup: (LocalGroup) -> Unit
+    onOpenGroup: (LocalGroup) -> Unit,
+    onToggleGroupPin: (LocalGroup) -> Unit,
+    onRenameGroup: (LocalGroup, String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var label by remember(suggestedLabel) { mutableStateOf(suggestedLabel) }
@@ -61,6 +69,9 @@ fun AddAccountSheet(
     var groupName by remember { mutableStateOf("") }
     val trimmedLabel = label.trim()
     val trimmedGroupName = groupName.trim()
+    var menuGroup by remember { mutableStateOf<LocalGroup?>(null) }
+    var editGroup by remember { mutableStateOf<LocalGroup?>(null) }
+    var editGroupName by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -84,12 +95,46 @@ fun AddAccountSheet(
                     style = MaterialTheme.typography.headlineSmall,
                     color = MuseColors.Ink
                 )
-                Text(
-                    text = "Buat akun Muse baru, buat grup, atau buka grup yang sudah ada.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextSecondary
-                )
             }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Warna aksen",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MuseColors.Ink
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AccentPreset.entries.forEach { preset ->
+                        val isSelected = preset == selectedAccent
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(preset.color.copy(alpha = if (isSelected) 0.28f else 0.16f))
+                                .border(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) MuseColors.Ink else MuseColors.BorderSubtle,
+                                    shape = CircleShape
+                                )
+                                .clickable(role = Role.RadioButton) {
+                                    selectedAccent = preset
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${preset.ordinal + 1}",
+                                color = MuseColors.Ink,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
+                }
+            }
+
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -128,44 +173,6 @@ fun AddAccountSheet(
                     disabledContentColor = MuseColors.TextMuted
                 )
             ) { Text("Buat") }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Warna aksen",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MuseColors.Ink
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    AccentPreset.entries.forEach { preset ->
-                        val isSelected = preset == selectedAccent
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(preset.color.copy(alpha = if (isSelected) 0.28f else 0.16f))
-                                .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) MuseColors.Ink else MuseColors.BorderSubtle,
-                                    shape = CircleShape
-                                )
-                                .clickable(role = Role.RadioButton) {
-                                    selectedAccent = preset
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "${preset.ordinal + 1}",
-                                color = MuseColors.Ink,
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
-                }
             }
 
             Row(
@@ -214,22 +221,76 @@ fun AddAccountSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     groups.forEach { group ->
-                        Surface(
-                            onClick = { onOpenGroup(group) },
-                            shape = RoundedCornerShape(50),
-                            color = MuseColors.SurfaceWhite,
-                            border = BorderStroke(1.dp, MuseColors.Teal)
-                        ) {
-                            Text(
-                                text = "Buka grup ${group.name}",
-                                color = MuseColors.Ink,
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MuseColors.SurfaceWhite,
+                                border = BorderStroke(1.dp, MuseColors.Teal),
+                                modifier = Modifier.combinedClickable(
+                                    onClick = { onOpenGroup(group) },
+                                    onLongClick = { menuGroup = group }
+                                )
+                            ) {
+                                Text(
+                                    text = "Buka grup ${group.name}",
+                                    color = MuseColors.Ink,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuGroup?.id == group.id,
+                                onDismissRequest = { menuGroup = null },
+                                containerColor = MuseColors.CanvasBg
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(if (group.pinned) "Lepas pin" else "Pin") },
+                                    onClick = {
+                                        menuGroup = null
+                                        onToggleGroupPin(group)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Edit") },
+                                    onClick = {
+                                        menuGroup = null
+                                        editGroup = group
+                                        editGroupName = group.name
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+
+        editGroup?.let { group ->
+            AlertDialog(
+                onDismissRequest = { editGroup = null },
+                title = { Text("Edit nama grup") },
+                text = {
+                    OutlinedTextField(
+                        value = editGroupName,
+                        onValueChange = { if (it.length <= 40) editGroupName = it },
+                        singleLine = true,
+                        label = { Text("Nama Grup") }
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (editGroupName.isNotBlank()) {
+                                onRenameGroup(group, editGroupName.trim())
+                            }
+                            editGroup = null
+                        }
+                    ) { Text("Simpan") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editGroup = null }) { Text("Batal") }
+                }
+            )
         }
     }
 }

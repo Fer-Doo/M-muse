@@ -469,6 +469,10 @@ class MainActivity : ComponentActivity() {
                                 showAddSheet = false
                                 selectedHomeTab = HomeTab.GROUPS
                                 GroupChatNavigation.pendingOpenGroupId = group.id
+                            },
+                            onToggleGroupPin = { group -> toggleGroupPin(group) },
+                            onRenameGroup = { group, name ->
+                                updateGroup(group, name, group.memberIds)
                             }
                         )
                     }
