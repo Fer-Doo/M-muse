@@ -250,6 +250,7 @@ private fun GroupListView(
     var menuGroup by remember { mutableStateOf<LocalGroup?>(null) }
     var editGroup by remember { mutableStateOf<LocalGroup?>(null) }
     var groupQuery by remember { mutableStateOf("") }
+    var showGroupSearch by remember { mutableStateOf(false) }
     val visibleGroups = groups.filter { group ->
         val query = groupQuery.trim()
         query.isEmpty() || group.name.contains(query, ignoreCase = true) ||
@@ -296,6 +297,27 @@ private fun GroupListView(
                         )
                     }
                     Surface(
+                        onClick = {
+                            showGroupSearch = !showGroupSearch
+                            if (!showGroupSearch) groupQuery = ""
+                        },
+                        shape = CircleShape,
+                        color = MuseColors.SurfaceWhite,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Cari grup",
+                                tint = MuseColors.TextPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Surface(
                         onClick = onCreateClick,
                         shape = RoundedCornerShape(18.dp),
                         color = MuseColors.Teal,
@@ -325,6 +347,7 @@ private fun GroupListView(
             }
         }
 
+        if (showGroupSearch) {
         item(key = "groups_search", contentType = "search") {
             OutlinedTextField(
                 value = groupQuery,
@@ -334,6 +357,7 @@ private fun GroupListView(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
         }
 
         if (groups.isEmpty()) {
@@ -754,7 +778,8 @@ private fun GroupChatView(
                 shape = CircleShape,
                 color = MuseColors.SurfaceWhite,
                 border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-                modifier = Modifier.size(40.dp)
+                shadowElevation = 6.dp,
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
