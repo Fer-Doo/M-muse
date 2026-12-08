@@ -396,6 +396,9 @@ class MainActivity : ComponentActivity() {
                         onSendGroupMessage = { target, text, attachment, replyTo ->
                             sendGroupMessage(target, text, attachment, replyTo)
                         },
+                        onEditGroupMessage = { target, message, text ->
+                            editGroupMessage(target, message, text)
+                        },
                         pendingGroupAttachment = pendingGroupAttachment,
                         onPickPhoto = {
                             photoPickerLauncher.launch(
@@ -722,6 +725,17 @@ class MainActivity : ComponentActivity() {
             } else clean
             startRelay(group, quotePrefix + triggerText, attachment?.uri)
         }
+    }
+
+    private fun editGroupMessage(group: LocalGroup, message: LocalGroupMessage, text: String) {
+        if (message.senderId != "user") return
+        val clean = text.trim()
+        if (clean.isBlank() && message.attachmentUri == null) return
+        groupMessages = groupMessages.map {
+            if (it.id == message.id && it.groupId == group.id) it.copy(text = clean) else it
+        }
+        groupRepository.saveMessages(groupMessages)
+        saveTranscriptFile(group)
     }
 
     private fun setTransportMode(group: LocalGroup, mode: String) {

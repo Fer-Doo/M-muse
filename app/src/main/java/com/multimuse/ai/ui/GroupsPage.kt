@@ -131,6 +131,7 @@ fun GroupsPage(
     onToggleGroupPin: (LocalGroup) -> Unit,
     onUpdateGroup: (LocalGroup, String, List<String>) -> Unit,
     onSendMessage: (LocalGroup, String, GroupAttachment?, LocalGroupMessage?) -> Unit,
+    onEditMessage: (LocalGroup, LocalGroupMessage, String) -> Unit,
     pendingGroupAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
@@ -187,6 +188,7 @@ fun GroupsPage(
                 openGroupId = null
             },
             onSend = { text, attachment, replyTo -> onSendMessage(openGroup, text, attachment, replyTo) },
+            onEdit = { message, text -> onEditMessage(openGroup, message, text) },
             pendingAttachment = pendingGroupAttachment,
             onPickPhoto = onPickPhoto,
             onPickVideo = onPickVideo,
@@ -656,6 +658,7 @@ private fun GroupChatView(
     onBack: () -> Unit,
     onDelete: () -> Unit,
     onSend: (String, GroupAttachment?, LocalGroupMessage?) -> Unit,
+    onEdit: (LocalGroupMessage, String) -> Unit,
     pendingAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
@@ -688,6 +691,8 @@ private fun GroupChatView(
     var confirmDelete by remember { mutableStateOf(false) }
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var editTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
+    var editText by remember { mutableStateOf("") }
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     fun messageCopyText(message: LocalGroupMessage): String =
@@ -1403,6 +1408,10 @@ private fun GroupChatView(
                         } else {
                             selectedMessageIds + it.id
                         }
+                    },
+                    onEdit = {
+                        editTarget = it
+                        editText = it.text
                     }
                 )
             }
@@ -1635,6 +1644,48 @@ private fun GroupChatView(
                 }
             }
         }
+    }
+
+    if (editTarget != null) {
+        val target = editTarget!!
+        val canSave = editText.isNotBlank() || target.attachmentUri != null
+        AlertDialog(
+            onDismissRequest = { editTarget = null },
+            containerColor = MuseColors.SurfaceWhite,
+            title = { Text("Edit pesan", color = MuseColors.Ink) },
+            text = {
+                OutlinedTextField(
+                    value = editText,
+                    onValueChange = { editText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 6,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MuseColors.Teal,
+                        unfocusedBorderColor = MuseColors.BorderStrong,
+                        focusedTextColor = MuseColors.Ink,
+                        unfocusedTextColor = MuseColors.Ink,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        cursorColor = MuseColors.Teal
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onEdit(target, editText.trim())
+                        editTarget = null
+                    },
+                    enabled = canSave
+                ) { Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editTarget = null }) {
+                    Text("Batal", color = MuseColors.TextSecondary)
+                }
+            }
+        )
     }
 
     if (confirmDelete) {
@@ -2105,7 +2156,9 @@ private fun MessageActionMenu(
     onDismiss: () -> Unit,
     onReply: () -> Unit,
     onCopy: () -> Unit,
-    onSelect: () -> Unit
+    onSelect: () -> Unit,
+    canEdit: Boolean = false,
+    onEdit: () -> Unit = {}
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -2124,6 +2177,12 @@ private fun MessageActionMenu(
             text = { Text("Pilih", color = MuseColors.TextPrimary) },
             onClick = { onDismiss(); onSelect() }
         )
+        if (canEdit) {
+            DropdownMenuItem(
+                text = { Text("Edit", color = MuseColors.TextPrimary) },
+                onClick = { onDismiss(); onEdit() }
+            )
+        }
     }
 }
 
@@ -2139,7 +2198,8 @@ private fun MessageBubble(
     selectionMode: Boolean,
     onCopy: (LocalGroupMessage) -> Unit,
     onSelect: (LocalGroupMessage) -> Unit,
-    onToggleSelect: (LocalGroupMessage) -> Unit
+    onToggleSelect: (LocalGroupMessage) -> Unit,
+    onEdit: (LocalGroupMessage) -> Unit
 ) {
     var menuExpanded by remember(message.id) { mutableStateOf(false) }
     val messageModifier = Modifier
@@ -2305,7 +2365,9 @@ private fun MessageBubble(
             onDismiss = { menuExpanded = false },
             onReply = { onReply(message) },
             onCopy = { onCopy(message) },
-            onSelect = { onSelect(message) }
+            onSelect = { onSelect(message) },
+            canEdit = message.senderId == "user",
+            onEdit = { onEdit(message) }
         )
     }
 }
