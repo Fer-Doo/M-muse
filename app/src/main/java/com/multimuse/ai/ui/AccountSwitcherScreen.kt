@@ -677,7 +677,9 @@ private fun MobileNavDockItem(
     // v1.9.57: tab yang dipilih jadi pil warna tema (ikon+teks gelap);
     // yang tidak dipilih pilnya warna background utama (CanvasBg) dengan
     // ikon+teks terang — bukan transparan/tosca.
-    val contentColor = if (selected) MuseColors.OnPill else MuseColors.Ink
+    // v1.9.75: ikon+teks tab yang tidak dipilih ikut warna tema
+    // (TealInk) — Yagi: "warna text dan icon mengikuti tema".
+    val contentColor = if (selected) MuseColors.OnPill else MuseColors.TealInk
     Box(
         modifier = modifier
             .height(48.dp)
@@ -714,10 +716,9 @@ private fun MobileNavDockItem(
                                 lineHeight = 10.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            // v1.9.73: angka badge nav pakai Ink (putih
-                            // terang), bukan warna pil — angka di badge
-                            // gelap ngga keliatan.
-                            color = if (selected) MuseColors.Ink else MuseColors.OnTeal,
+                            // v1.9.75: angka badge nav terpilih ikut
+                            // warna tema (TealInk), bukan putih Ink.
+                            color = if (selected) MuseColors.TealInk else MuseColors.OnTeal,
                             maxLines = 1
                         )
                     }
@@ -962,7 +963,7 @@ private fun DarkPillFilterDock(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
-                            color = if (selected) MuseColors.OnPill else MuseColors.Ink,
+                            color = if (selected) MuseColors.OnPill else MuseColors.TealInk,
                             maxLines = 1
                         )
                         Surface(
@@ -981,10 +982,9 @@ private fun DarkPillFilterDock(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
-                                // v1.9.73: angka badge pakai Ink (putih
-                                // terang) + ExtraBold, bukan warna pil —
-                                // angka di badge gelap ngga keliatan.
-                                color = if (selected) MuseColors.Ink else MuseColors.OnTeal,
+                                // v1.9.75: angka badge terpilih ikut warna
+                                // tema (TealInk), bukan putih Ink.
+                                color = if (selected) MuseColors.TealInk else MuseColors.OnTeal,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -1070,7 +1070,8 @@ private fun AccountProfileCard(
                             fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold
                         ),
-                        color = MuseColors.Ink,
+                        // v1.9.75: nama akun ikut warna tema (TealInk).
+                        color = MuseColors.TealInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1242,7 +1243,8 @@ private fun AccountProfileCard(
                             Text(
                                 text = "${account.openCount}x dibuka",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MuseColors.Ink,
+                                // v1.9.75: meta "Nx dibuka" ikut warna tema.
+                                color = MuseColors.TealInk,
                                 maxLines = 1
                             )
                             Row(
@@ -1429,7 +1431,8 @@ private fun QuotaBarRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                color = MuseColors.Ink,
+                // v1.9.75: judul kuota (Weekly/Additional) ikut warna tema.
+                color = MuseColors.TealInk,
                 maxLines = 1
             )
             Text(
