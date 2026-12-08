@@ -1978,7 +1978,7 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
                     Surface(
                         onClick = { onOpenAttachment(uriString) },
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        border = BorderStroke(1.5.dp, MuseColors.Teal)
                     ) {
                         Image(
                             bitmap = bitmap,
@@ -2011,7 +2011,7 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
             onClick = { onOpenAttachment(uriString) },
             shape = RoundedCornerShape(12.dp),
             color = MuseColors.SurfaceSand,
-            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+            border = BorderStroke(1.5.dp, MuseColors.Teal)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -2064,6 +2064,7 @@ private fun QuoteBlock(label: String, text: String) {
             .fillMaxWidth()
             .padding(bottom = 4.dp)
             .background(MuseColors.SurfaceSand, RoundedCornerShape(8.dp))
+            .border(1.dp, MuseColors.Teal, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2220,7 +2221,8 @@ private fun MessageBubble(
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = MuseColors.SurfaceSand
+                color = MuseColors.SurfaceSand,
+                border = BorderStroke(1.dp, MuseColors.Teal)
             ) {
                 Text(
                     text = message.text,
@@ -2287,7 +2289,7 @@ private fun MessageBubble(
                             bottomEnd = 18.dp
                         ),
                         color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        border = BorderStroke(1.5.dp, MuseColors.Teal)
                     ) {
                         Text(
                             text = linkedMessageText(message.text, MuseColors.Teal),
@@ -2333,7 +2335,8 @@ private fun MessageBubble(
                         bottomStart = 18.dp,
                         bottomEnd = 4.dp
                     ),
-                    color = MuseColors.Teal
+                    color = MuseColors.Teal,
+                    border = BorderStroke(1.5.dp, MuseColors.Teal)
                 ) {
                     Text(
                         text = linkedMessageText(message.text, MuseColors.OnTeal),
