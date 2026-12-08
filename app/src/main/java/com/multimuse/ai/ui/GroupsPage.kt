@@ -1455,6 +1455,56 @@ private fun GroupChatView(
             }
         }
 
+        if (taskStartedAt == null) {
+            val bridgeTask = messages.lastOrNull { message ->
+                message.senderId.startsWith("bridge:") &&
+                    (message.text.contains("progres:", ignoreCase = true) ||
+                        message.text.contains("jadi:", ignoreCase = true) ||
+                        message.text.contains("gagal:", ignoreCase = true))
+            }
+            if (bridgeTask != null) {
+                val lower = bridgeTask.text.lowercase()
+                val statusColor = when {
+                    lower.contains("gagal:") -> MuseColors.DangerRed
+                    lower.contains("jadi:") -> Color(0xFF22C55E)
+                    else -> Color(0xFFF6B531)
+                }
+                val elapsedMinutes = if (bridgeTask.epochMs > 0L) {
+                    (taskNow - bridgeTask.epochMs).coerceAtLeast(0L) / 60000L
+                } else 0L
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MuseColors.SurfaceWhite,
+                    border = BorderStroke(1.5.dp, statusColor)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(12.dp).clip(CircleShape).background(statusColor)
+                        )
+                        Text(
+                            text = "${bridgeTask.senderLabel}: ${bridgeTask.text}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MuseColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Waktu $elapsedMinutes menit",
+                            fontSize = 12.sp,
+                            color = MuseColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
         LazyColumn(
             state = listState,
             modifier = Modifier
