@@ -1774,6 +1774,28 @@ private fun RenameAccountDialog(
 // v1.9.76: pakai Dialog + Column rapat, bukan AlertDialog — AlertDialog
 // memberi ruang kosong besar di bawah konten (Yagi: "kebesaran njir
 // terlalu banyak space kosong").
+
+// v1.9.128: pil buka/tutup bagian Pengaturan (@Paduka: "kasih pil kalo
+// di klik muncul") + kolom input kecil round.
+@Composable
+private fun SettingsSectionPill(title: String, expanded: Boolean, onToggle: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(top = 10.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (expanded) MuseColors.Teal.copy(alpha = 0.14f) else Color.Transparent)
+            .border(1.dp, MuseColors.Teal, RoundedCornerShape(50))
+            .clickable { onToggle() }
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = title + if (expanded) "  ▴" else "  ▾",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = MuseColors.Ink
+        )
+    }
+}
+
 @Composable
 private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -1794,45 +1816,30 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     style = MaterialTheme.typography.titleMedium,
                     color = MuseColors.Ink
                 )
-                Text(
-                    text = "Tema",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MuseColors.Ink,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                ThemeDotGrid(onSelect = { theme ->
-                    ThemeState.select(context, theme)
-                })
-                Text(
-                    text = "Warna pil",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MuseColors.Ink,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                PillDotGrid(
+                ThemePillRow(
+                    onThemeSelect = { theme -> ThemeState.select(context, theme) },
                     onFollowTheme = { PillState.select(context, null) },
                     onPillDotClick = { theme, color ->
                         ThemeState.select(context, theme)
                         PillState.select(context, color)
                     }
                 )
-                Text(
-                    text = "Muse Talk Bridge",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MuseColors.Ink,
-                    modifier = Modifier.padding(top = 10.dp)
-                )
+                var showBridge by remember { mutableStateOf(false) }
+                SettingsSectionPill("Muse Talk Bridge", showBridge) { showBridge = !showBridge }
                 var bridgeSettings by remember { mutableStateOf(BridgeSettingsStore.load(context)) }
                 var bridgeSaved by remember { mutableStateOf(false) }
+                if (showBridge) {
                 OutlinedTextField(
                     value = bridgeSettings.supabaseUrl,
                     onValueChange = {
                         bridgeSettings = bridgeSettings.copy(supabaseUrl = it)
                         bridgeSaved = false
                     },
-                    label = { Text("Supabase URL") },
+                    label = { Text("Supabase URL", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth().height(50.dp).padding(top = 4.dp)
                 )
                 OutlinedTextField(
                     value = bridgeSettings.anonKey,
@@ -1840,10 +1847,12 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         bridgeSettings = bridgeSettings.copy(anonKey = it)
                         bridgeSaved = false
                     },
-                    label = { Text("Kunci anon") },
+                    label = { Text("Kunci anon", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    modifier = Modifier.fillMaxWidth().height(50.dp).padding(top = 4.dp)
                 )
                 OutlinedTextField(
                     value = bridgeSettings.memberName,
@@ -1851,9 +1860,11 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         bridgeSettings = bridgeSettings.copy(memberName = it)
                         bridgeSaved = false
                     },
-                    label = { Text("Nama anggota") },
+                    label = { Text("Nama anggota", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth().height(50.dp).padding(top = 4.dp)
                 )
                 OutlinedTextField(
                     value = bridgeSettings.token,
@@ -1861,10 +1872,12 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         bridgeSettings = bridgeSettings.copy(token = it)
                         bridgeSaved = false
                     },
-                    label = { Text("Token anggota") },
+                    label = { Text("Token anggota", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    modifier = Modifier.fillMaxWidth().height(50.dp).padding(top = 4.dp)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1884,6 +1897,7 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     }) {
                         Text("Simpan Bridge", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
                     }
+                }
                 }
                 // v1.9.82: status pengecualian optimasi baterai — ketuk untuk
                 // meminta izin bila belum exempt (service rotasi bisa restart
@@ -1934,16 +1948,20 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     OutlinedTextField(
                         value = proxyHost,
                         onValueChange = { proxyHost = it },
-                        label = { Text("Host proxy") },
+                        label = { Text("Host proxy", style = MaterialTheme.typography.labelSmall) },
                         singleLine = true,
-                        modifier = Modifier.weight(2f)
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(2f).height(50.dp)
                     )
                     OutlinedTextField(
                         value = proxyPort,
                         onValueChange = { proxyPort = it },
-                        label = { Text("Port") },
+                        label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f).height(50.dp)
                     )
                 }
                 Row(
@@ -1969,12 +1987,11 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     style = MaterialTheme.typography.bodyMedium,
                     color = MuseColors.Ink
                 )
-                Text(
-                    text = "Proxy per akun",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MuseColors.Ink,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
+                var showProxyPerAkun by remember { mutableStateOf(false) }
+                SettingsSectionPill("Proxy per akun", showProxyPerAkun) {
+                    showProxyPerAkun = !showProxyPerAkun
+                }
+                if (showProxyPerAkun) {
                 Text(
                     text = "Kosong = ikut proxy global. Diterapkan saat akun dibuka.",
                     style = MaterialTheme.typography.bodySmall,
@@ -2000,22 +2017,27 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         OutlinedTextField(
                             value = accHost,
                             onValueChange = { accHost = it },
-                            label = { Text("Host") },
+                            label = { Text("Host", style = MaterialTheme.typography.labelSmall) },
                             singleLine = true,
-                            modifier = Modifier.weight(2f)
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(2f).height(50.dp)
                         )
                         OutlinedTextField(
                             value = accPort,
                             onValueChange = { accPort = it },
-                            label = { Text("Port") },
+                            label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f).height(50.dp)
                         )
                         TextButton(onClick = {
                             ProxyManager.saveForAccount(context, account.id, accHost, accPort)
                             Toast.makeText(context, "Proxy ${account.label} tersimpan", Toast.LENGTH_SHORT).show()
                         }) { Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                     }
+                }
                 }
                 Text(
                     text = "Update aplikasi",
