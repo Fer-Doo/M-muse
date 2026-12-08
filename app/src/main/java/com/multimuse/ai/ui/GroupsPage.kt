@@ -1782,16 +1782,34 @@ private fun GroupChatView(
                             }
                         }
                     }
-                    Text(
-                        text = "Kuning berjalan • hijau selesai • merah stuck • hitam gagal total",
-                        color = MuseColors.TextMuted,
-                        fontSize = 12.sp
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple("berjalan", Color(0xFFF6B531), Color(0xFFF6B531)),
+                            Triple("stuk", MuseColors.DangerRed, MuseColors.DangerRed),
+                            Triple("selesai", Color(0xFF22C55E), Color(0xFF22C55E)),
+                            Triple("gagal", Color.Black, MuseColors.TextPrimary)
+                        ).forEach { (label, dotColor, textColor) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(8.dp).clip(CircleShape)
+                                        .background(dotColor)
+                                        .border(0.5.dp, MuseColors.TextMuted, CircleShape)
+                                )
+                                Text(text = label, color = textColor, fontSize = 11.sp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        TextButton(onClick = { showTaskDialog = false }) { Text("Tutup") }
+                    }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showTaskDialog = false }) { Text("Tutup") }
-            }
+            confirmButton = {}
         )
     }
 
