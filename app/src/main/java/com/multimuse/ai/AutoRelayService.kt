@@ -357,7 +357,9 @@ class AutoRelayService : Service() {
         val isRelay = mode == RelayRun.MODE_RELAY
         val stopPending = PendingIntent.getBroadcast(
             this, 0,
-            Intent(if (isRelay) ACTION_STOP_RELAY else ACTION_STOP_AUTO),
+            Intent(if (isRelay) ACTION_STOP_RELAY else ACTION_STOP_AUTO).apply {
+                setPackage(packageName)
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -445,7 +447,11 @@ class AutoRelayService : Service() {
         /** Minta service berhenti dengan sopan (tombol Berhenti / hapus grup). */
         fun requestStop(context: Context) {
             runCatching {
-                context.sendBroadcast(Intent(ACTION_STOP_ALL))
+                context.sendBroadcast(
+                    Intent(ACTION_STOP_ALL).apply {
+                        setPackage(context.packageName)
+                    }
+                )
             }
         }
     }

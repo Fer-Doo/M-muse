@@ -600,8 +600,6 @@ private fun GroupChatView(
     var confirmDelete by remember { mutableStateOf(false) }
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var relayPanelExpanded by remember { mutableStateOf(false) }
-    var showThemeMenu by remember { mutableStateOf(false) }
-    var showPillMenu by remember { mutableStateOf(false) }
     // v1.9.58: dialog isi manual giliran/jeda (Yagi: pil 10/25/50/100
     // dan 5/15/30 dibuang, maunya isi sendiri).
     var editTurns by remember { mutableStateOf(false) }
@@ -740,7 +738,11 @@ private fun GroupChatView(
             border = BorderStroke(1.dp, MuseColors.BorderSubtle)
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = "Rotasi",
                         fontWeight = FontWeight.Bold,
@@ -758,12 +760,61 @@ private fun GroupChatView(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                    Spacer(modifier = Modifier.weight(1f))
+                    Surface(
+                        onClick = onDownloadTranscript,
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Isi chat",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
+                        )
+                    }
+                    Surface(
+                        onClick = onDownloadTechLog,
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Log bug",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
+                        )
+                    }
+                    Surface(
+                        onClick = { confirmDelete = true },
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Hapus grup",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
+                        )
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(
                         checked = group.relayEnabled,
                         onCheckedChange = { enabled ->
-                            if (!relayRunning) onToggleRelay(enabled, group.relayRounds)
+                            if (!enabled) {
+                                if (autoRunning) onStopAutoMode()
+                                if (relayRunning) onStopRelay()
+                                onToggleRelay(false, group.relayRounds)
+                            } else if (!relayRunning && !autoRunning) {
+                                onToggleRelay(true, group.relayRounds)
+                            }
                         }
                     )
                     Text(
@@ -1071,132 +1122,6 @@ private fun GroupChatView(
                             }
                         }
                     )
-                }
-                // v1.9.40: semua aksi panel jadi SATU baris pil bulat
-                // tosca yang sama persis dengan "Mulai Otomatis"
-                // (Yagi: "samakan kek yg bulat otomatis" + "layout
-                // biar ngga kosong") — baris log terpisah ("Simpan"),
-                // divider, dan tombol "Hapus grup" merah dihapus;
-                // panel jadi rapat tanpa ruang kosong.
-                // v1.9.59: baris ini sekarang tema (dot warna) + Isi
-                // chat + Log bug + Hapus grup; tombol otomatis pindah
-                // ke baris giliran/jeda di atas.
-                Spacer(modifier = Modifier.height(8.dp))
-                val context = LocalContext.current
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // v1.9.59: tema jadi dot warna saja, tanpa tulisan
-                    // (Yagi: "Thema (warna ungu) warna bukan text") —
-                    // ketuk dot, kapsul 8 warna muncul.
-                    Box {
-                        Surface(
-                            onClick = { showThemeMenu = true },
-                            shape = CircleShape,
-                            color = ThemeState.current.accent,
-                            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-                            modifier = Modifier.size(32.dp)
-                        ) { }
-                        DropdownMenu(
-                            expanded = showThemeMenu,
-                            onDismissRequest = { showThemeMenu = false }
-                        ) {
-                            // v1.9.56: isi kapsul jadi dot warna gaya BEUI
-                            // color-selector (link Yagi) — yang dipilih
-                            // dikasih cincin warnanya. Ketuk dot langsung
-                            // terapkan tema + kapsul tertutup.
-                            // v1.9.63: kapsul melebar ke samping, bukan ke
-                            // bawah (Yagi: "blebar ke samping bukan ke
-                            // bawah / ngga terlalu nutupin chat") — 21 dot
-                            // jadi 3 baris × 7, dot lebih kecil.
-                            // v1.9.74: grid dot tema diekstrak ke
-                            // ThemePickers.kt (dipakai juga di dialog
-                            // Pengaturan global).
-                            ThemeDotGrid(onSelect = { theme ->
-                                ThemeState.select(context, theme)
-                                showThemeMenu = false
-                            })
-                        }
-                    }
-                    // v1.9.65: swatch warna pil di sebelah dot tema.
-                    // Ketuk untuk buka pilihan warna pil: "Ikut tema"
-                    // atau 8 warna.
-                    // v1.9.71: bentuknya bundar (lingkaran 32dp, sama
-                    // seperti dot tema) — Yagi: "jangan lonjong kek pil".
-                    Box {
-                        Surface(
-                            onClick = { showPillMenu = true },
-                            shape = CircleShape,
-                            color = MuseColors.Pill,
-                            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-                            modifier = Modifier.size(32.dp)
-                        ) { }
-                        DropdownMenu(
-                            expanded = showPillMenu,
-                            onDismissRequest = { showPillMenu = false }
-                        ) {
-                            // v1.9.74: pilihan warna pil diekstrak ke
-                            // ThemePickers.kt (dipakai juga di dialog
-                            // Pengaturan global).
-                            PillDotGrid(
-                                onFollowTheme = {
-                                    PillState.select(context, null)
-                                    showPillMenu = false
-                                },
-                                onPillDotClick = { theme, color ->
-                                    ThemeState.select(context, theme)
-                                    PillState.select(context, color)
-                                    showPillMenu = false
-                                }
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = onDownloadTranscript,
-                        shape = RoundedCornerShape(50),
-                        color = MuseColors.Teal,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Text(
-                            text = "Isi chat",
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MuseColors.OnTeal
-                        )
-                    }
-                    Surface(
-                        onClick = onDownloadTechLog,
-                        shape = RoundedCornerShape(50),
-                        color = MuseColors.Teal,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Text(
-                            text = "Log bug",
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MuseColors.OnTeal
-                        )
-                    }
-                    Surface(
-                        onClick = { confirmDelete = true },
-                        shape = RoundedCornerShape(50),
-                        color = MuseColors.Teal,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Text(
-                            text = "Hapus grup",
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MuseColors.OnTeal
-                        )
-                    }
                 }
             }
         }
