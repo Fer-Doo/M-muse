@@ -819,6 +819,15 @@ internal fun MonitorHeaderBlock(
                     .clip(RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center
             ) {
+                // v1.9.78: motif header (gambar Yagi, putih transparan)
+                // di atas warna aksen banner — warna tema tetap keliatan.
+                Image(
+                    painter = painterResource(R.drawable.header_motif),
+                    contentDescription = null,
+                    modifier = Modifier.matchParentSize(),
+                    contentScale = ContentScale.Crop
+                )
+
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
