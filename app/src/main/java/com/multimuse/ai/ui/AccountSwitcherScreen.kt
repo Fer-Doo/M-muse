@@ -194,6 +194,7 @@ fun AccountSwitcherScreen(
                         onToggleGroupPin = onToggleGroupPin,
                         onUpdateGroup = onUpdateGroup,
                         onSendMessage = onSendGroupMessage,
+                        onOpenAccount = onOpenAccount,
                         onEditMessage = onEditGroupMessage,
                         pendingGroupAttachment = pendingGroupAttachment,
                         onPickPhoto = onPickPhoto,

@@ -133,6 +133,7 @@ fun GroupsPage(
     onUpdateGroup: (LocalGroup, String, List<String>) -> Unit,
     onSendMessage: (LocalGroup, String, GroupAttachment?, LocalGroupMessage?) -> Unit,
     onEditMessage: (LocalGroup, LocalGroupMessage, String) -> Unit,
+    onOpenAccount: (MuseAccount) -> Unit,
     pendingGroupAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
@@ -190,6 +191,7 @@ fun GroupsPage(
             },
             onSend = { text, attachment, replyTo -> onSendMessage(openGroup, text, attachment, replyTo) },
             onEdit = { message, text -> onEditMessage(openGroup, message, text) },
+            onOpenAccount = onOpenAccount,
             pendingAttachment = pendingGroupAttachment,
             onPickPhoto = onPickPhoto,
             onPickVideo = onPickVideo,
@@ -660,6 +662,7 @@ private fun GroupChatView(
     onDelete: () -> Unit,
     onSend: (String, GroupAttachment?, LocalGroupMessage?) -> Unit,
     onEdit: (LocalGroupMessage, String) -> Unit,
+    onOpenAccount: (MuseAccount) -> Unit,
     pendingAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
@@ -896,6 +899,7 @@ private fun GroupChatView(
         ) {
             items(members, key = { it.id }) { member ->
                 Surface(
+                    onClick = { onOpenAccount(member) },
                     shape = RoundedCornerShape(50),
                     color = MuseColors.SurfaceWhite,
                     border = BorderStroke(1.dp, MuseColors.BorderSubtle)
