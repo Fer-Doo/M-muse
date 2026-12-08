@@ -303,7 +303,7 @@ private fun GroupListView(
                         },
                         shape = CircleShape,
                         color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                        border = BorderStroke(1.5.dp, MuseColors.Teal),
                         shadowElevation = 6.dp,
                         modifier = Modifier.size(44.dp)
                     ) {
@@ -352,10 +352,20 @@ private fun GroupListView(
             OutlinedTextField(
                 value = groupQuery,
                 onValueChange = { groupQuery = it },
-                label = { Text("Cari grup, anggota, atau pesan") },
+                placeholder = { Text("Cari grup, anggota, atau pesan") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MuseColors.Teal,
+                    unfocusedBorderColor = MuseColors.Teal,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedTextColor = MuseColors.TextPrimary,
+                    unfocusedTextColor = MuseColors.TextPrimary,
+                    cursorColor = MuseColors.Teal
+                )
             )
         }
         }
@@ -777,7 +787,7 @@ private fun GroupChatView(
                 },
                 shape = CircleShape,
                 color = MuseColors.SurfaceWhite,
-                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                border = BorderStroke(1.5.dp, MuseColors.Teal),
                 shadowElevation = 6.dp,
                 modifier = Modifier.size(44.dp)
             ) {
@@ -797,6 +807,28 @@ private fun GroupChatView(
                     tint = MuseColors.TextPrimary
                 )
             }
+        }
+
+        if (showChatSearch) {
+            OutlinedTextField(
+                value = chatQuery,
+                onValueChange = { chatQuery = it },
+                placeholder = { Text("Cari di grup ini") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(52.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MuseColors.Teal,
+                    unfocusedBorderColor = MuseColors.Teal,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedTextColor = MuseColors.TextPrimary,
+                    unfocusedTextColor = MuseColors.TextPrimary,
+                    cursorColor = MuseColors.Teal
+                )
+            )
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         LazyRow(
@@ -841,19 +873,6 @@ private fun GroupChatView(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
-
-        if (showChatSearch) {
-            OutlinedTextField(
-                value = chatQuery,
-                onValueChange = { chatQuery = it },
-                label = { Text("Cari di grup ini") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-        }
 
         if (relayPanelExpanded) {
         Surface(
@@ -1519,8 +1538,8 @@ private fun GroupChatView(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MuseColors.Teal,
                     unfocusedBorderColor = MuseColors.Teal,
-                    focusedContainerColor = MuseColors.SurfaceWhite,
-                    unfocusedContainerColor = MuseColors.SurfaceWhite,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
                     focusedTextColor = MuseColors.TextPrimary,
                     unfocusedTextColor = MuseColors.TextPrimary,
                     cursorColor = MuseColors.Teal
