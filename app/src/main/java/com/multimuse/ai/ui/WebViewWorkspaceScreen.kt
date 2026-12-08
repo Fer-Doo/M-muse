@@ -39,11 +39,14 @@ import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -89,6 +92,7 @@ fun WebViewWorkspaceScreen(
     onSwitchAccount: (MuseAccount) -> Unit,
     onSyncUsage: (WebView) -> Unit,
     onWebAction: (String) -> Unit,
+    onSetTitle: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -100,6 +104,10 @@ fun WebViewWorkspaceScreen(
     var currentWebView by remember(activeAccount.id) { mutableStateOf<WebView?>(null) }
     var quickBarExpanded by remember(activeAccount.id) { mutableStateOf(false) }
     var switcherMenuExpanded by remember(activeAccount.id) { mutableStateOf(false) }
+    var showTitleDialog by remember(activeAccount.id) { mutableStateOf(false) }
+    var titleInput by remember(activeAccount.id, activeAccount.title) {
+        mutableStateOf(activeAccount.title)
+    }
     val latestOnBackToAccounts by rememberUpdatedState(onBackToAccounts)
     val latestOnSwitchAccount by rememberUpdatedState(onSwitchAccount)
     val latestOnSyncUsage by rememberUpdatedState(onSyncUsage)
@@ -229,6 +237,7 @@ fun WebViewWorkspaceScreen(
                                 currentWebView?.let { latestOnSyncUsage(it) }
                             },
                             onWebAction = { testId -> latestOnWebAction(testId) },
+                            onKasihTitel = { showTitleDialog = true },
                             onReload = { currentWebView?.reload() },
                             onCollapse = { quickBarExpanded = false },
                             onDrag = updatePosition,
@@ -237,6 +246,31 @@ fun WebViewWorkspaceScreen(
                     }
                 }
             }
+        }
+
+        if (showTitleDialog) {
+            AlertDialog(
+                onDismissRequest = { showTitleDialog = false },
+                title = { Text("Kasih titel") },
+                text = {
+                    OutlinedTextField(
+                        value = titleInput,
+                        onValueChange = { if (it.length <= 32) titleInput = it },
+                        singleLine = true,
+                        label = { Text("Titel ${activeAccount.label}") },
+                        placeholder = { Text("Kosongkan untuk menghapus") }
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onSetTitle(titleInput)
+                        showTitleDialog = false
+                    }) { Text("Simpan") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTitleDialog = false }) { Text("Batal") }
+                }
+            )
         }
     }
 }
@@ -334,6 +368,7 @@ private fun ExpandedQuickBar(
     onSwitchAccount: (MuseAccount) -> Unit,
     onSyncUsage: () -> Unit,
     onWebAction: (String) -> Unit,
+    onKasihTitel: () -> Unit,
     onReload: () -> Unit,
     onCollapse: () -> Unit,
     onDrag: (Offset) -> Unit,
@@ -504,6 +539,12 @@ private fun ExpandedQuickBar(
                     label = "Search",
                     icon = Icons.Rounded.Search,
                     onClick = { onWebAction("hatch-nav-search") },
+                    modifier = Modifier.weight(1f)
+                )
+                WebShortcutChip(
+                    label = "Kasih titel",
+                    icon = Icons.Rounded.MoreHoriz,
+                    onClick = onKasihTitel,
                     modifier = Modifier.weight(1f)
                 )
                 WebShortcutChip(

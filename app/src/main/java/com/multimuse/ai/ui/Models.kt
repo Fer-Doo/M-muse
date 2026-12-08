@@ -65,6 +65,7 @@ data class MuseAccount(
     val lastOpenedEpochMs: Long = 0L,
     val usageQuota: MuseUsageQuota? = null,
     val detectedName: String? = null,
+    val title: String = "",
     val vmState: String? = null,
     val vmName: String? = null,
     val sessionExpired: Boolean = false,

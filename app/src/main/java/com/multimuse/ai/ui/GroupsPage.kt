@@ -928,6 +928,9 @@ private fun GroupChatView(
                             fontSize = 12.sp,
                             color = MuseColors.TextPrimary
                         )
+                        if (member.title.isNotBlank()) {
+                            RoleBadge(text = member.title)
+                        }
                     }
                 }
             }
@@ -1481,7 +1484,11 @@ private fun GroupChatView(
                     }
                 MessageBubble(
                     message = message,
-                    member = members.firstOrNull { it.id == message.senderId },
+                    member = members.firstOrNull { it.id == message.senderId }
+                        ?: members.firstOrNull {
+                            it.label.equals(message.senderLabel, ignoreCase = true) ||
+                                it.detectedName.equals(message.senderLabel, ignoreCase = true)
+                        },
                     answered = answered,
                     onOpenAttachment = onOpenAttachment,
                     onReply = { replyTarget = it },
@@ -2357,9 +2364,11 @@ private fun MessageBubble(
                         fontSize = 10.sp,
                         color = MuseColors.TextMuted
                     )
-                    RoleBadge(
-                        text = if (message.senderId.startsWith("bridge:")) "Bridge" else "Anggota"
-                    )
+                    val badgeText = member?.title?.takeIf { it.isNotBlank() }
+                        ?: if (message.senderId.startsWith("bridge:")) "Bridge" else null
+                    if (badgeText != null) {
+                        RoleBadge(text = badgeText)
+                    }
                 }
                 if (message.replyToText != null) {
                     QuoteBlock(

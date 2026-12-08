@@ -53,6 +53,7 @@ class AccountRepository(context: Context) {
                             totalSessionSeconds = obj.optLong("totalSessionSeconds", 0L),
                             lastOpenedEpochMs = obj.optLong("lastOpenedEpochMs", 0L),
                             detectedName = obj.optString("detectedName", "").takeIf { it.isNotBlank() },
+                            title = obj.optString("title", ""),
                             vmState = obj.optString("vmState", "").takeIf { it.isNotBlank() },
                             vmName = obj.optString("vmName", "").takeIf { it.isNotBlank() },
                             sessionExpired = obj.optBoolean("sessionExpired", false),
@@ -109,6 +110,9 @@ class AccountRepository(context: Context) {
                     put("lastOpenedEpochMs", account.lastOpenedEpochMs)
                     if (!account.detectedName.isNullOrBlank()) {
                         put("detectedName", account.detectedName)
+                    }
+                    if (account.title.isNotBlank()) {
+                        put("title", account.title)
                     }
                     if (!account.vmState.isNullOrBlank()) {
                         put("vmState", account.vmState)

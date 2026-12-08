@@ -511,7 +511,8 @@ class MainActivity : ComponentActivity() {
                         },
                         onWebAction = { testId ->
                             webViewManager.triggerWebAction(activeAccount.id, testId)
-                        }
+                        },
+                        onSetTitle = { title -> setAccountTitle(activeAccount, title) }
                     )
                 }
 
@@ -1615,6 +1616,14 @@ class MainActivity : ComponentActivity() {
         dailyActivity = accountRepository.loadRecentDailyActivity()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
         activeAccountId = newAccount.id
+    }
+
+    private fun setAccountTitle(account: MuseAccount, title: String) {
+        val updated = accounts.map { item ->
+            if (item.id == account.id) item.copy(title = title.trim()) else item
+        }
+        accounts = updated
+        accountRepository.saveAccounts(updated)
     }
 
     private fun renameAccount(account: MuseAccount, newLabel: String) {
