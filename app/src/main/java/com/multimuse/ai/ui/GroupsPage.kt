@@ -36,6 +36,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -613,6 +616,15 @@ private fun GroupChatView(
     var delayInput by remember { mutableStateOf("") }
     var showRelayInfo by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val imeBottom = WindowInsets.ime.getBottom(
+        androidx.compose.ui.platform.LocalDensity.current
+    )
+
+    LaunchedEffect(imeBottom) {
+        if (imeBottom > 0 && messages.isNotEmpty()) {
+            listState.scrollToItem(messages.size - 1)
+        }
+    }
 
     LaunchedEffect(messages.size, relayStageAccount?.id, relayRunning, autoRunning) {
         val typingVisible = (relayRunning || autoRunning) && relayStageAccount != null
@@ -626,7 +638,8 @@ private fun GroupChatView(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(bottom = 96.dp)
+            .imePadding()
+            .padding(bottom = if (imeBottom > 0) 0.dp else 96.dp)
     ) {
         Row(
             modifier = Modifier
