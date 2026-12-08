@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,6 +96,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -102,6 +104,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1803,6 +1806,44 @@ private fun SettingsSectionPill(
     }
 }
 
+// v1.9.129: kolom Pengaturan ringkas 40dp — OutlinedTextField bawaan
+// terlalu tinggi dan contentPadding tidak ada di Material3 versi ini;
+// dipaksa 44dp label/teksnya terpotong. Label kecil di kiri, teks penuh.
+@Composable
+private fun SettingsCompactField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    visualTransformation: VisualTransformation = VisualTransformation.None
+) {
+    Row(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MuseColors.BorderStrong, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MuseColors.TextSecondary,
+            maxLines = 1
+        )
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall.copy(color = MuseColors.Ink),
+            visualTransformation = visualTransformation,
+            cursorBrush = SolidColor(MuseColors.Teal),
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
 @Composable
 private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -1888,59 +1929,43 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     }
                 }
                 if (showBridge) {
-                OutlinedTextField(
+                SettingsCompactField(
                     value = bridgeSettings.supabaseUrl,
                     onValueChange = {
                         bridgeSettings = bridgeSettings.copy(supabaseUrl = it)
                         bridgeSaved = false
                     },
-                    label = { Text("Supabase URL", style = MaterialTheme.typography.labelSmall) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(44.dp)
+                    label = "Supabase URL",
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
-                OutlinedTextField(
+                SettingsCompactField(
                     value = bridgeSettings.anonKey,
                     onValueChange = {
                         bridgeSettings = bridgeSettings.copy(anonKey = it)
                         bridgeSaved = false
                     },
-                    label = { Text("Kunci anon", style = MaterialTheme.typography.labelSmall) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
+                    label = "Kunci anon",
                     visualTransformation = PasswordVisualTransformation(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(44.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
-                OutlinedTextField(
+                SettingsCompactField(
                     value = bridgeSettings.memberName,
                     onValueChange = {
                         bridgeSettings = bridgeSettings.copy(memberName = it)
                         bridgeSaved = false
                     },
-                    label = { Text("Nama anggota", style = MaterialTheme.typography.labelSmall) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(44.dp)
+                    label = "Nama anggota",
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
-                OutlinedTextField(
+                SettingsCompactField(
                     value = bridgeSettings.token,
                     onValueChange = {
                         bridgeSettings = bridgeSettings.copy(token = it)
                         bridgeSaved = false
                     },
-                    label = { Text("Token anggota", style = MaterialTheme.typography.labelSmall) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
+                    label = "Token anggota",
                     visualTransformation = PasswordVisualTransformation(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(44.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1985,25 +2010,17 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
+                        SettingsCompactField(
                             value = accHost,
                             onValueChange = { accHost = it },
-                            label = { Text("Host", style = MaterialTheme.typography.labelSmall) },
-                            singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(2f).height(44.dp)
+                            label = "Host",
+                            modifier = Modifier.weight(2f)
                         )
-                        OutlinedTextField(
+                        SettingsCompactField(
                             value = accPort,
                             onValueChange = { accPort = it },
-                            label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
-                            singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f).height(44.dp)
+                            label = "Port",
+                            modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = {
                             ProxyManager.saveForAccount(context, account.id, accHost, accPort)
@@ -2054,25 +2071,17 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
+                    SettingsCompactField(
                         value = proxyHost,
                         onValueChange = { proxyHost = it },
-                        label = { Text("Host proxy", style = MaterialTheme.typography.labelSmall) },
-                        singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(2f).height(44.dp)
+                        label = "Host proxy",
+                        modifier = Modifier.weight(2f)
                     )
-                    OutlinedTextField(
+                    SettingsCompactField(
                         value = proxyPort,
                         onValueChange = { proxyPort = it },
-                        label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
-                        singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f).height(44.dp)
+                        label = "Port",
+                        modifier = Modifier.weight(1f)
                     )
                 }
                 Row(

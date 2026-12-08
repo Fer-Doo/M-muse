@@ -949,20 +949,7 @@ private fun GroupChatView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .border(1.5.dp, member.accentColor, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_muse_logo),
-                                contentDescription = member.label,
-                                modifier = Modifier.fillMaxSize().padding(1.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
+                        // v1.9.129: avatar M di chip anggota dihapus (@Paduka), cukup nama + titel.
                         Text(
                             text = member.label,
                             fontSize = 12.sp,
