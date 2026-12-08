@@ -732,6 +732,7 @@ private fun GroupChatView(
     var chatQuery by remember { mutableStateOf("") }
     var showChatSearch by remember { mutableStateOf(false) }
     var showTaskDialog by remember { mutableStateOf(false) }
+    var showTeamDialog by remember { mutableStateOf(false) }
     val latestTask = messages.lastOrNull { message ->
         message.senderId.startsWith("bridge:") &&
             (message.text.contains("progres:", ignoreCase = true) ||
@@ -1087,6 +1088,22 @@ private fun GroupChatView(
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        onClick = { showTeamDialog = true },
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Fitur tim",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
+                        )
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(
@@ -1729,6 +1746,14 @@ private fun GroupChatView(
             }
             }
         }
+    }
+
+    if (showTeamDialog) {
+        TeamFeaturesDialog(
+            group = group,
+            messages = messages,
+            onDismiss = { showTeamDialog = false }
+        )
     }
 
     if (showTaskDialog) {

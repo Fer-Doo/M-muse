@@ -6,6 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.multimuse.ai.BackupManager
 import com.multimuse.ai.ProxyManager
+import com.multimuse.ai.UpdateChecker
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -379,7 +382,7 @@ fun AccountSwitcherScreen(
     }
 
     if (showAppSettings) {
-        AppSettingsDialog(onDismiss = { showAppSettings = false })
+        AppSettingsDialog(accounts = accounts, onDismiss = { showAppSettings = false })
     }
 
     resettingAccount?.let { target ->
@@ -1772,7 +1775,7 @@ private fun RenameAccountDialog(
 // memberi ruang kosong besar di bawah konten (Yagi: "kebesaran njir
 // terlalu banyak space kosong").
 @Composable
-private fun AppSettingsDialog(onDismiss: () -> Unit) {
+private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit) {
     val context = LocalContext.current
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -1966,6 +1969,99 @@ private fun AppSettingsDialog(onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MuseColors.Ink
                 )
+                Text(
+                    text = "Proxy per akun",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.Ink,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    text = "Kosong = ikut proxy global. Diterapkan saat akun dibuka.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextSecondary
+                )
+                accounts.forEach { account ->
+                    var accHost by remember(account.id) {
+                        mutableStateOf(ProxyManager.accountHost(context, account.id))
+                    }
+                    var accPort by remember(account.id) {
+                        mutableStateOf(ProxyManager.accountPort(context, account.id))
+                    }
+                    Text(
+                        text = account.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MuseColors.Ink,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = accHost,
+                            onValueChange = { accHost = it },
+                            label = { Text("Host") },
+                            singleLine = true,
+                            modifier = Modifier.weight(2f)
+                        )
+                        OutlinedTextField(
+                            value = accPort,
+                            onValueChange = { accPort = it },
+                            label = { Text("Port") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            ProxyManager.saveForAccount(context, account.id, accHost, accPort)
+                            Toast.makeText(context, "Proxy ${account.label} tersimpan", Toast.LENGTH_SHORT).show()
+                        }) { Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                    }
+                }
+                Text(
+                    text = "Update aplikasi",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.Ink,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                var updateText by remember { mutableStateOf("") }
+                var updateUrl by remember { mutableStateOf("") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(onClick = {
+                        updateText = "mengecek..."
+                        val current = runCatching {
+                            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+                        }.getOrDefault("")
+                        UpdateChecker.check(current) { result ->
+                            if (result == null) {
+                                updateText = "Gagal cek update"
+                                updateUrl = ""
+                            } else if (result.isNewer) {
+                                updateText = "Versi baru: ${result.tag} (sekarang $current)"
+                                updateUrl = result.url
+                            } else {
+                                updateText = "Sudah versi terbaru ($current)"
+                                updateUrl = result.url
+                            }
+                        }
+                    }) { Text("Cek update", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                    if (updateUrl.isNotBlank()) {
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl)))
+                            }
+                        }) { Text("Unduh", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                    }
+                }
+                if (updateText.isNotBlank()) {
+                    Text(
+                        text = updateText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MuseColors.Ink
+                    )
+                }
                 Text(
                     text = "Backup / Restore",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),

@@ -27,7 +27,7 @@ object ProxyManager {
         if (isEnabled(context)) apply(context, savedHost(context), savedPort(context))
     }
 
-    fun apply(context: Context, host: String, port: String): Boolean {
+    private fun applyRule(host: String, port: String): Boolean {
         if (host.isBlank() || port.toIntOrNull() == null) return false
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return false
         val config = ProxyConfig.Builder()
@@ -35,12 +35,47 @@ object ProxyManager {
             .addDirect()
             .build()
         ProxyController.getInstance().setProxyOverride(config, executor) {}
+        return true
+    }
+
+    fun apply(context: Context, host: String, port: String): Boolean {
+        if (!applyRule(host, port)) return false
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("proxy_host", host)
             .putString("proxy_port", port)
             .putBoolean("proxy_enabled", true)
             .apply()
         return true
+    }
+
+    // v1.9.126: proxy per akun. ProxyController itu global, jadi proxy
+    // akun diterapkan saat akun dibuka; akun tanpa proxy sendiri ikut
+    // proxy global, kalau global mati override dibersihkan.
+    fun accountHost(context: Context, accountId: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("proxy_host_$accountId", "") ?: ""
+
+    fun accountPort(context: Context, accountId: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("proxy_port_$accountId", "") ?: ""
+
+    fun saveForAccount(context: Context, accountId: String, host: String, port: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("proxy_host_$accountId", host.trim())
+            .putString("proxy_port_$accountId", port.trim())
+            .apply()
+    }
+
+    fun applyForAccount(context: Context, accountId: String) {
+        val host = accountHost(context, accountId)
+        val port = accountPort(context, accountId)
+        if (host.isNotBlank() && port.isNotBlank()) {
+            applyRule(host, port)
+        } else if (isEnabled(context)) {
+            applyRule(savedHost(context), savedPort(context))
+        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            ProxyController.getInstance().clearProxyOverride(executor) {}
+        }
     }
 
     fun clear(context: Context) {

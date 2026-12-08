@@ -1579,6 +1579,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openAccount(account: MuseAccount) {
+        ProxyManager.applyForAccount(this, account.id)
         if (activeAccountId != null && activeAccountId != account.id) {
             flushActiveSessionDuration()
         }
