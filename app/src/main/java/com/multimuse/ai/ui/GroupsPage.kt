@@ -1765,12 +1765,9 @@ private fun GroupChatView(
                     }
                 },
                 shape = CircleShape,
-                color = if (draft.isBlank() && pendingAttachment == null) {
-                    MuseColors.TextMuted
-                } else {
-                    MuseColors.Teal
-                },
-                shadowElevation = 3.dp
+                color = Color.Transparent,
+                border = BorderStroke(1.5.dp, MuseColors.Teal),
+                shadowElevation = 0.dp
             ) {
                 Box(
                     modifier = Modifier.size(48.dp),
@@ -1779,11 +1776,7 @@ private fun GroupChatView(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Send,
                         contentDescription = "Kirim",
-                        tint = if (draft.isBlank() && pendingAttachment == null) {
-                            Color.White
-                        } else {
-                            MuseColors.OnTeal
-                        },
+                        tint = MuseColors.Teal,
                         modifier = Modifier.size(20.dp)
                     )
                 }
