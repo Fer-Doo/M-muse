@@ -454,6 +454,7 @@ class MainActivity : ComponentActivity() {
                         AddAccountSheet(
                             suggestedLabel = accountRepository.nextSuggestedLabel(accounts),
                             groups = groups,
+                            accounts = accounts,
                             onDismiss = { showAddSheet = false },
                             onCreateAndOpen = { label, accentId ->
                                 showAddSheet = false
@@ -471,8 +472,8 @@ class MainActivity : ComponentActivity() {
                                 GroupChatNavigation.pendingOpenGroupId = group.id
                             },
                             onToggleGroupPin = { group -> toggleGroupPin(group) },
-                            onRenameGroup = { group, name ->
-                                updateGroup(group, name, group.memberIds)
+                            onUpdateGroup = { group, name, memberIds ->
+                                updateGroup(group, name, memberIds)
                             }
                         )
                     }

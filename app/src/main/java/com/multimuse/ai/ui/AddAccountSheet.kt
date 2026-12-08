@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,12 +58,13 @@ import androidx.compose.ui.unit.dp
 fun AddAccountSheet(
     suggestedLabel: String,
     groups: List<LocalGroup>,
+    accounts: List<MuseAccount>,
     onDismiss: () -> Unit,
     onCreateAndOpen: (label: String, accentId: String) -> Unit,
     onCreateGroup: (name: String) -> Unit,
     onOpenGroup: (LocalGroup) -> Unit,
     onToggleGroupPin: (LocalGroup) -> Unit,
-    onRenameGroup: (LocalGroup, String) -> Unit
+    onUpdateGroup: (LocalGroup, String, List<String>) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var label by remember(suggestedLabel) { mutableStateOf(suggestedLabel) }
@@ -72,6 +75,7 @@ fun AddAccountSheet(
     var menuGroup by remember { mutableStateOf<LocalGroup?>(null) }
     var editGroup by remember { mutableStateOf<LocalGroup?>(null) }
     var editGroupName by remember { mutableStateOf("") }
+    var editMemberIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -256,6 +260,7 @@ fun AddAccountSheet(
                                         menuGroup = null
                                         editGroup = group
                                         editGroupName = group.name
+                                        editMemberIds = group.memberIds.toSet()
                                     }
                                 )
                             }
@@ -268,20 +273,68 @@ fun AddAccountSheet(
         editGroup?.let { group ->
             AlertDialog(
                 onDismissRequest = { editGroup = null },
-                title = { Text("Edit nama grup") },
+                title = { Text("Edit grup") },
                 text = {
-                    OutlinedTextField(
-                        value = editGroupName,
-                        onValueChange = { if (it.length <= 40) editGroupName = it },
-                        singleLine = true,
-                        label = { Text("Nama Grup") }
-                    )
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = editGroupName,
+                            onValueChange = { if (it.length <= 40) editGroupName = it },
+                            singleLine = true,
+                            label = { Text("Nama Grup") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "Anggota (${editMemberIds.size} dipilih)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MuseColors.Ink
+                        )
+                        accounts.forEach { account ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        editMemberIds = if (account.id in editMemberIds) {
+                                            editMemberIds - account.id
+                                        } else {
+                                            editMemberIds + account.id
+                                        }
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = account.id in editMemberIds,
+                                    onCheckedChange = { checked ->
+                                        editMemberIds = if (checked) {
+                                            editMemberIds + account.id
+                                        } else {
+                                            editMemberIds - account.id
+                                        }
+                                    }
+                                )
+                                Text(
+                                    text = account.label,
+                                    color = MuseColors.Ink,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            if (editGroupName.isNotBlank()) {
-                                onRenameGroup(group, editGroupName.trim())
+                            if (editGroupName.isNotBlank() && editMemberIds.isNotEmpty()) {
+                                onUpdateGroup(
+                                    group,
+                                    editGroupName.trim(),
+                                    accounts.map { it.id }.filter { it in editMemberIds }
+                                )
                             }
                             editGroup = null
                         }
