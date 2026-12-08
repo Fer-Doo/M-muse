@@ -464,7 +464,8 @@ private fun AccountsPage(
                     Text(
                         text = "Node Profil Akun",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MuseColors.Ink
+                        // v1.9.69: judul seksi ikut warna tema (TealInk).
+                        color = MuseColors.TealInk
                     )
                     if (reordering) {
                         Surface(
@@ -676,7 +677,8 @@ private fun MobileNavDockItem(
                         modifier = Modifier
                             .offset(x = 10.dp, y = (-4).dp)
                             .clip(CircleShape)
-                            .background(if (selected) MuseColors.OnPill else MuseColors.Yellow)
+                            // v1.9.69: badge nav ikut warna tema (dulu kuning).
+                            .background(if (selected) MuseColors.OnPill else MuseColors.Teal)
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
@@ -686,7 +688,7 @@ private fun MobileNavDockItem(
                                 lineHeight = 9.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            color = if (selected) MuseColors.Pill else MuseColors.OnYellow,
+                            color = if (selected) MuseColors.Pill else MuseColors.OnTeal,
                             maxLines = 1
                         )
                     }
@@ -739,11 +741,14 @@ internal fun MonitorHeaderBlock(
                 ),
                 // v1.9.29: label eyebrow (CONSOLE/TELEMETRY/RUNTIME)
                 // kuning atas permintaan Yagi.
-                color = MuseColors.Yellow
+                // v1.9.69: ikut warna tema (Yagi) — TealInk, tinta
+                // terang turunan aksen, tetap kebaca di semua tema.
+                color = MuseColors.TealInk
             )
             Surface(
                 shape = CircleShape,
-                color = MuseColors.YellowSoft
+                // v1.9.69: pil LIVE ikut warna tema (dulu kuning).
+                color = MuseColors.TealSoft
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -760,7 +765,7 @@ internal fun MonitorHeaderBlock(
                     Text(
                         text = if (telemetry.isProbing) "SYNC..." else "LIVE • ${telemetry.lastUpdatedText}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MuseColors.YellowInk,
+                        color = MuseColors.TealInk,
                         maxLines = 1
                     )
                 }
@@ -789,7 +794,9 @@ internal fun MonitorHeaderBlock(
                         .offset(x = 28.dp, y = (-36).dp)
                         .size(96.dp)
                         .clip(CircleShape)
-                        .background(MuseColors.Yellow)
+                        // v1.9.69: cakram kuning ikut warna tema — jadi
+                        // menyatu dengan banner (aksen), bukan kuning.
+                        .background(MuseColors.Teal)
                 )
 
                 Row(
@@ -855,8 +862,11 @@ internal fun MonitorHeaderBlock(
                     Surface(
                         onClick = onRefresh,
                         shape = CircleShape,
-                        color = MuseColors.Yellow,
-                        border = BorderStroke(2.dp, MuseColors.OnYellow)
+                        // v1.9.69: tombol refresh ikut warna tema — latar
+                        // warna lawan aksen (OnTeal) supaya tetap
+                        // keliatan di atas banner aksen, ikon aksen.
+                        color = MuseColors.OnTeal,
+                        border = BorderStroke(2.dp, MuseColors.Teal)
                     ) {
                         Box(
                             modifier = Modifier.size(48.dp),
@@ -865,7 +875,7 @@ internal fun MonitorHeaderBlock(
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Segarkan telemetri",
-                                tint = MuseColors.OnYellow,
+                                tint = MuseColors.Teal,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -930,14 +940,17 @@ private fun DarkPillFilterDock(
                         Surface(
                             shape = CircleShape,
                             // v1.9.57: badge di pil tema jadi gelap
-                            // (angka warna pil); di pil gelap jadi kuning
-                            // (angka gelap) supaya tetap kebaca.
-                            color = if (selected) MuseColors.OnPill else MuseColors.Yellow
+                            // (angka warna pil); di pil gelap jadi warna
+                            // aksen (angka warna lawan aksen) supaya
+                            // tetap kebaca.
+                            // v1.9.69: badge pil gelap ikut warna tema
+                            // (dulu kuning).
+                            color = if (selected) MuseColors.OnPill else MuseColors.Teal
                         ) {
                             Text(
                                 text = "$count",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = if (selected) MuseColors.Pill else MuseColors.OnYellow,
+                                color = if (selected) MuseColors.Pill else MuseColors.OnTeal,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
