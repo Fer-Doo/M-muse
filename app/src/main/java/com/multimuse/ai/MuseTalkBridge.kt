@@ -1,0 +1,250 @@
+package com.multimuse.ai
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
+
+data class BridgeSettings(
+    val supabaseUrl: String = "",
+    val anonKey: String = "",
+    val memberName: String = "",
+    val token: String = ""
+) {
+    val isConfigured: Boolean
+        get() = supabaseUrl.isNotBlank() && anonKey.isNotBlank() &&
+            memberName.isNotBlank() && token.isNotBlank()
+}
+
+object BridgeSettingsStore {
+    private const val PREFS = "muse_multi_settings"
+    private const val KEY_URL = "bridge_supabase_url"
+    private const val KEY_ANON = "bridge_anon_key"
+    private const val KEY_NAME = "bridge_member_name"
+    private const val KEY_TOKEN = "bridge_member_token"
+
+    fun load(context: Context): BridgeSettings {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return BridgeSettings(
+            supabaseUrl = prefs.getString(KEY_URL, "") ?: "",
+            anonKey = prefs.getString(KEY_ANON, "") ?: "",
+            memberName = prefs.getString(KEY_NAME, "") ?: "",
+            token = prefs.getString(KEY_TOKEN, "") ?: ""
+        )
+    }
+
+    fun save(context: Context, settings: BridgeSettings) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_URL, settings.supabaseUrl.trim().trimEnd('/'))
+            .putString(KEY_ANON, settings.anonKey.trim())
+            .putString(KEY_NAME, settings.memberName.trim())
+            .putString(KEY_TOKEN, settings.token.trim())
+            .apply()
+    }
+
+    fun cursor(context: Context, groupId: String): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong("bridge_cursor_$groupId", 0L)
+
+    fun saveCursor(context: Context, groupId: String, cursor: Long) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong("bridge_cursor_$groupId", cursor)
+            .apply()
+    }
+}
+
+data class BridgeIncomingMessage(
+    val id: Long,
+    val from: String,
+    val text: String
+)
+
+data class BridgeSyncResult(
+    val messages: List<BridgeIncomingMessage>,
+    val cursor: Long
+)
+
+object MuseTalkBridgeClient {
+    suspend fun sync(
+        settings: BridgeSettings,
+        cursor: Long,
+        outgoingText: String? = null
+    ): BridgeSyncResult = withContext(Dispatchers.IO) {
+        require(settings.isConfigured) { "Pengaturan Bridge belum lengkap" }
+        val base = settings.supabaseUrl.trim().trimEnd('/')
+        var doc = fetchDocument(base, settings.anonKey)
+        verifyMember(doc, settings)
+
+        if (!outgoingText.isNullOrBlank()) {
+            val cid = "${settings.memberName}-${System.currentTimeMillis()}-" +
+                UUID.randomUUID().toString().take(8)
+            var sent = false
+            repeat(5) {
+                if (!sent) {
+                    val fresh = fetchDocument(base, settings.anonKey)
+                    verifyMember(fresh, settings)
+                    val messages = fresh.optJSONArray("messages") ?: JSONArray()
+                    val exists = (0 until messages.length()).any {
+                        messages.optJSONObject(it)?.optString("cid") == cid
+                    }
+                    if (!exists) {
+                        val maxId = (0 until messages.length()).maxOfOrNull {
+                            messages.optJSONObject(it)?.optLong("id", 0L) ?: 0L
+                        } ?: 0L
+                        val nextId = maxOf(fresh.optLong("seq", 0L), maxId) + 1L
+                        messages.put(
+                            JSONObject()
+                                .put("id", nextId)
+                                .put("from", settings.memberName)
+                                .put("to", "semua")
+                                .put("kind", "chat")
+                                .put("room", "umum")
+                                .put("text", outgoingText)
+                                .put("ts", isoNow())
+                                .put("cid", cid)
+                        )
+                        fresh.put("messages", messages)
+                        fresh.put("seq", nextId)
+                        touchMember(fresh, settings.memberName)
+                        upsertDocument(base, settings.anonKey, fresh)
+                    }
+                    doc = fetchDocument(base, settings.anonKey)
+                    val verify = doc.optJSONArray("messages") ?: JSONArray()
+                    sent = (0 until verify.length()).any {
+                        verify.optJSONObject(it)?.optString("cid") == cid
+                    }
+                }
+            }
+            check(sent) { "Pesan Bridge tertimpa berkali-kali, coba lagi" }
+        }
+
+        val messages = doc.optJSONArray("messages") ?: JSONArray()
+        val incoming = buildList {
+            for (i in 0 until messages.length()) {
+                val item = messages.optJSONObject(i) ?: continue
+                val id = item.optLong("id", 0L)
+                val from = item.optString("from")
+                val to = item.optString("to")
+                if (
+                    id > cursor &&
+                    item.optString("kind", "chat") == "chat" &&
+                    item.optString("room", "umum") == "umum" &&
+                    (to == "semua" || to == settings.memberName) &&
+                    from != settings.memberName
+                ) {
+                    add(
+                        BridgeIncomingMessage(
+                            id = id,
+                            from = from.ifBlank { "Bridge" },
+                            text = if (item.optBoolean("deleted", false)) {
+                                "[pesan ditarik]"
+                            } else {
+                                item.optString("text")
+                            }
+                        )
+                    )
+                }
+            }
+        }.sortedBy { it.id }
+        BridgeSyncResult(
+            messages = incoming,
+            cursor = maxOf(cursor, incoming.maxOfOrNull { it.id } ?: cursor)
+        )
+    }
+
+    private fun verifyMember(doc: JSONObject, settings: BridgeSettings) {
+        val members = doc.optJSONArray("members") ?: JSONArray()
+        val me = (0 until members.length())
+            .mapNotNull { members.optJSONObject(it) }
+            .firstOrNull { it.optString("name") == settings.memberName }
+        check(me != null && me.optString("token") == settings.token) {
+            "Nama/token Bridge tidak cocok"
+        }
+    }
+
+    private fun touchMember(doc: JSONObject, memberName: String) {
+        val members = doc.optJSONArray("members") ?: return
+        for (i in 0 until members.length()) {
+            val member = members.optJSONObject(i) ?: continue
+            if (member.optString("name") == memberName) {
+                member.put("lastSeen", isoNow())
+            }
+        }
+    }
+
+    private fun fetchDocument(base: String, anonKey: String): JSONObject {
+        val body = request(
+            url = "$base/rest/v1/app_data?key=eq.museBridge&select=value",
+            method = "GET",
+            anonKey = anonKey,
+            payload = null
+        )
+        val rows = JSONArray(body)
+        check(rows.length() > 0) {
+            "Dokumen museBridge belum ada; buka web Bridge sekali"
+        }
+        return JSONObject(rows.getJSONObject(0).getString("value"))
+    }
+
+    private fun upsertDocument(base: String, anonKey: String, doc: JSONObject) {
+        val payload = JSONArray().put(
+            JSONObject()
+                .put("key", "museBridge")
+                .put("value", doc.toString())
+        ).toString()
+        request(
+            url = "$base/rest/v1/app_data",
+            method = "POST",
+            anonKey = anonKey,
+            payload = payload,
+            prefer = "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+    private fun request(
+        url: String,
+        method: String,
+        anonKey: String,
+        payload: String?,
+        prefer: String? = null
+    ): String {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            setRequestProperty("apikey", anonKey)
+            setRequestProperty("Authorization", "Bearer $anonKey")
+            if (prefer != null) setRequestProperty("Prefer", prefer)
+            if (payload != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+        }
+        try {
+            if (payload != null) {
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            check(code in 200..299) { "Supabase HTTP $code" }
+            return body
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun isoNow(): String {
+        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        return format.format(Date())
+    }
+}

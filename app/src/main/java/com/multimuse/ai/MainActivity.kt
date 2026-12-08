@@ -96,6 +96,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import java.io.File
@@ -109,6 +111,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
     private lateinit var groupRepository: GroupRepository
     private lateinit var telemetryCollector: TelemetryCollector
+    private val bridgeMutex = Mutex()
     private val webViewManager = MuseWebViewManager.shared
 
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
@@ -287,6 +290,7 @@ class MainActivity : ComponentActivity() {
             groups.forEach { saveTranscriptFile(it) }
         }
         telemetryCollector = TelemetryCollector(this)
+        startBridgePolling()
         accounts = accountRepository.loadAccounts()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         MuseNotificationHelper.ensureChannels(this)
@@ -410,6 +414,9 @@ class MainActivity : ComponentActivity() {
                         autoRunningGroupId = autoRunningGroupId,
                         onSetAutoSettings = { target, maxTurns, delaySec ->
                             setAutoSettings(target, maxTurns, delaySec)
+                        },
+                        onSetTransportMode = { target, mode ->
+                            setTransportMode(target, mode)
                         },
                         onStartAutoMode = { target -> startAutoMode(target) },
                         onStopAutoMode = { stopAutoMode() },
@@ -687,6 +694,14 @@ class MainActivity : ComponentActivity() {
             replyToLabel = replyTo?.senderLabel, replyToText = replyTo?.text
         )
         pendingGroupAttachment = null
+        if (group.transportMode == "bridge") {
+            val bridgeText = if (attachment != null) {
+                (if (clean.isEmpty()) "" else "$clean\n") +
+                    "[lampiran tidak terkirim lewat Bridge: ${attachment.name}]"
+            } else clean
+            sendBridgeMessage(group, bridgeText)
+            return
+        }
         if (group.relayEnabled && relayRunningGroupId != group.id) {
             val quotePrefix = replyTo?.let {
                 "[membalas ${it.senderLabel}: ${it.text.take(200)}] "
@@ -695,6 +710,87 @@ class MainActivity : ComponentActivity() {
                 (if (clean.isEmpty()) "" else "$clean\n") + "[lampiran: ${attachment.name}]"
             } else clean
             startRelay(group, quotePrefix + triggerText, attachment?.uri)
+        }
+    }
+
+    private fun setTransportMode(group: LocalGroup, mode: String) {
+        val cleanMode = if (mode == "bridge") "bridge" else "webview"
+        val updated = groups.map { item ->
+            if (item.id == group.id) item.copy(transportMode = cleanMode) else item
+        }
+        groups = updated
+        groupRepository.saveGroups(updated)
+        RelayLog.add("BRIDGE", "mode grup \"${group.name}\" = $cleanMode")
+        if (cleanMode == "bridge") {
+            val fresh = updated.firstOrNull { it.id == group.id } ?: return
+            lifecycleScope.launch { syncBridgeGroup(fresh, null, reportError = true) }
+        }
+    }
+
+    private fun sendBridgeMessage(group: LocalGroup, text: String) {
+        lifecycleScope.launch {
+            syncBridgeGroup(group, text, reportError = true)
+        }
+    }
+
+    private fun startBridgePolling() {
+        lifecycleScope.launch {
+            while (true) {
+                delay(12_000L)
+                val settings = BridgeSettingsStore.load(this@MainActivity)
+                if (settings.isConfigured) {
+                    groups.filter { it.transportMode == "bridge" }.forEach { group ->
+                        syncBridgeGroup(group, null, reportError = false)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun syncBridgeGroup(
+        group: LocalGroup,
+        outgoingText: String?,
+        reportError: Boolean
+    ) {
+        val settings = BridgeSettingsStore.load(this)
+        if (!settings.isConfigured) {
+            if (reportError) {
+                appendGroupMessage(
+                    group, "Sistem",
+                    "Bridge belum diatur. Isi Supabase URL, kunci anon, nama anggota, dan token di Pengaturan global."
+                )
+            }
+            return
+        }
+        bridgeMutex.withLock {
+            runCatching {
+                MuseTalkBridgeClient.sync(
+                    settings = settings,
+                    cursor = BridgeSettingsStore.cursor(this, group.id),
+                    outgoingText = outgoingText
+                )
+            }.onSuccess { result ->
+                result.messages.forEach { message ->
+                    appendGroupMessage(
+                        group = group,
+                        senderLabel = message.from,
+                        text = message.text,
+                        senderId = "bridge:${message.from}"
+                    )
+                }
+                BridgeSettingsStore.saveCursor(this, group.id, result.cursor)
+                if (!outgoingText.isNullOrBlank()) {
+                    RelayLog.add("BRIDGE", "pesan terkirim ke ruang Muse Talk Bridge")
+                }
+            }.onFailure { error ->
+                RelayLog.add("BRIDGE", "gagal: ${error.message ?: error.javaClass.simpleName}")
+                if (reportError) {
+                    appendGroupMessage(
+                        group, "Sistem",
+                        "Bridge gagal: ${error.message ?: "tidak diketahui"}"
+                    )
+                }
+            }
         }
     }
 

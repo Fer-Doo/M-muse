@@ -131,7 +131,9 @@ data class LocalGroup(
     /** Mode Otomatis: jeda (detik) antar lari rotasi. */
     val autoDelaySec: Int = 15,
     /** Grup disematkan di atas daftar. */
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    /** Jalur grup: "webview" (rotasi akun) atau "bridge" (Muse Talk Bridge). */
+    val transportMode: String = "webview"
 )
 
 @Immutable

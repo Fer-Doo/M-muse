@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -88,11 +90,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multimuse.ai.BatteryOpt
+import com.multimuse.ai.BridgeSettings
+import com.multimuse.ai.BridgeSettingsStore
 import com.multimuse.ai.R
 import java.util.Locale
 
@@ -139,6 +144,7 @@ fun AccountSwitcherScreen(
     onStopRelay: () -> Unit,
     autoRunningGroupId: String?,
     onSetAutoSettings: (LocalGroup, Int, Int) -> Unit,
+    onSetTransportMode: (LocalGroup, String) -> Unit,
     onStartAutoMode: (LocalGroup) -> Unit,
     onStopAutoMode: () -> Unit,
     onWakeAllMembers: (LocalGroup) -> Unit,
@@ -202,6 +208,7 @@ fun AccountSwitcherScreen(
                         onStopRelay = onStopRelay,
                         autoRunningGroupId = autoRunningGroupId,
                         onSetAutoSettings = onSetAutoSettings,
+                        onSetTransportMode = onSetTransportMode,
                         onStartAutoMode = onStartAutoMode,
                         onStopAutoMode = onStopAutoMode,
                         onWakeAllMembers = onWakeAllMembers,
@@ -1708,7 +1715,9 @@ private fun AppSettingsDialog(onDismiss: () -> Unit) {
             shadowElevation = 8.dp
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
@@ -1738,6 +1747,74 @@ private fun AppSettingsDialog(onDismiss: () -> Unit) {
                         PillState.select(context, color)
                     }
                 )
+                Text(
+                    text = "Muse Talk Bridge",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.Ink,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+                var bridgeSettings by remember { mutableStateOf(BridgeSettingsStore.load(context)) }
+                var bridgeSaved by remember { mutableStateOf(false) }
+                OutlinedTextField(
+                    value = bridgeSettings.supabaseUrl,
+                    onValueChange = {
+                        bridgeSettings = bridgeSettings.copy(supabaseUrl = it)
+                        bridgeSaved = false
+                    },
+                    label = { Text("Supabase URL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                )
+                OutlinedTextField(
+                    value = bridgeSettings.anonKey,
+                    onValueChange = {
+                        bridgeSettings = bridgeSettings.copy(anonKey = it)
+                        bridgeSaved = false
+                    },
+                    label = { Text("Kunci anon") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                )
+                OutlinedTextField(
+                    value = bridgeSettings.memberName,
+                    onValueChange = {
+                        bridgeSettings = bridgeSettings.copy(memberName = it)
+                        bridgeSaved = false
+                    },
+                    label = { Text("Nama anggota") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                )
+                OutlinedTextField(
+                    value = bridgeSettings.token,
+                    onValueChange = {
+                        bridgeSettings = bridgeSettings.copy(token = it)
+                        bridgeSaved = false
+                    },
+                    label = { Text("Token anggota") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (bridgeSaved) "Bridge tersimpan" else "Mode dipilih di panel grup",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextSecondary
+                    )
+                    TextButton(onClick = {
+                        BridgeSettingsStore.save(context, bridgeSettings)
+                        bridgeSettings = BridgeSettingsStore.load(context)
+                        bridgeSaved = true
+                    }) {
+                        Text("Simpan Bridge", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                    }
+                }
                 // v1.9.82: status pengecualian optimasi baterai — ketuk untuk
                 // meminta izin bila belum exempt (service rotasi bisa restart
                 // setelah aplikasi di-swipe dari recents).

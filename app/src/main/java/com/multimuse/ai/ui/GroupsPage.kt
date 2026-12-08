@@ -131,6 +131,7 @@ fun GroupsPage(
     onStopRelay: () -> Unit,
     autoRunningGroupId: String?,
     onSetAutoSettings: (LocalGroup, Int, Int) -> Unit,
+    onSetTransportMode: (LocalGroup, String) -> Unit,
     onStartAutoMode: (LocalGroup) -> Unit,
     onStopAutoMode: () -> Unit,
     onWakeAllMembers: (LocalGroup) -> Unit,
@@ -188,6 +189,7 @@ fun GroupsPage(
             onSetAutoSettings = { maxTurns, delaySec ->
                 onSetAutoSettings(openGroup, maxTurns, delaySec)
             },
+            onSetTransportMode = { mode -> onSetTransportMode(openGroup, mode) },
             onStartAutoMode = { onStartAutoMode(openGroup) },
             onStopAutoMode = onStopAutoMode,
             onWakeAll = { onWakeAllMembers(openGroup) },
@@ -585,6 +587,7 @@ private fun GroupChatView(
     onStopRelay: () -> Unit,
     autoRunning: Boolean,
     onSetAutoSettings: (Int, Int) -> Unit,
+    onSetTransportMode: (String) -> Unit,
     onStartAutoMode: () -> Unit,
     onStopAutoMode: () -> Unit,
     onWakeAll: () -> Unit,
@@ -653,7 +656,7 @@ private fun GroupChatView(
                 ) {
                     Text(
                         text = "${members.size} anggota • " +
-                            (if (group.relayEnabled) "rotasi" else "grup lokal"),
+                            (if (group.transportMode == "bridge") "bridge" else if (group.relayEnabled) "rotasi" else "grup lokal"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextMuted
                     )
@@ -805,6 +808,40 @@ private fun GroupChatView(
                             color = MuseColors.OnTeal
                         )
                     }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Mode",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary
+                    )
+                    listOf("webview" to "WebView", "bridge" to "Bridge").forEach { (mode, label) ->
+                        val selected = group.transportMode == mode
+                        Surface(
+                            onClick = { onSetTransportMode(mode) },
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) MuseColors.Teal else MuseColors.SurfaceWhite,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) MuseColors.OnTeal else MuseColors.TextPrimary
+                            )
+                        }
+                    }
+                }
+                if (group.transportMode == "bridge") {
+                    Text(
+                        text = "Pesan dikirim ke ruang Muse Talk Bridge. Isi Supabase di Pengaturan global.",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(
