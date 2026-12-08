@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.multimuse.ai.ui.MuseColors
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.multimuse.ai.ui.AccountFilter
@@ -520,17 +519,20 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun configureSystemBars(isHome: Boolean) {
         if (isHome) {
-            // v1.9.77: warna bar sistem ikut tema (CanvasBg) — dulu
-            // hardcoded navy Tosca #0E1821, jadi bar atas/bawah keliatan
-            // terpotong (strip navy) saat tema bukan Tosca.
-            val barColor = MuseColors.CanvasBg.toArgb()
-            window.statusBarColor = barColor
-            window.navigationBarColor = barColor
+            // v1.9.81: bar sistem transparan + edge-to-edge — background
+            // (canvas + motif) mengalir sampai tepi layar, jadi bar atas/
+            // bawah tidak lagi keliatan seperti strip terpotong. Semua
+            // tab home sudah pakai statusBarsPadding/navigationBarsPadding,
+            // jadi konten tetap di bawah bar sistem.
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = false
                 isAppearanceLightNavigationBars = true
             }
         } else {
+            WindowCompat.setDecorFitsSystemWindows(window, true)
             val obsidian = 0xFF060A07.toInt()
             window.statusBarColor = obsidian
             window.navigationBarColor = obsidian
