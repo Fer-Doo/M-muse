@@ -1410,105 +1410,6 @@ private fun GroupChatView(
         // tinggal di RelayStageHost di root Activity, supaya pindah tab atau
         // tutup layar grup tidak melepasnya dari jendela. Di sini tinggal
         // indikator mengetik di bawah.
-        if (taskStartedAt != null) {
-            val started = taskStartedAt!!
-            val finished = taskFinishedAt
-            val elapsedMinutes = ((finished ?: taskNow) - started).coerceAtLeast(0L) / 60000L
-            val stuck = taskRunning && taskNow - lastProgressAt >= 120000L
-            val statusColor = when {
-                finished != null -> Color(0xFF22C55E)
-                stuck -> MuseColors.DangerRed
-                else -> Color(0xFFF6B531)
-            }
-            val statusText = when {
-                finished != null -> "$taskLabel sudah kelar"
-                stuck -> "$taskLabel stuck" +
-                    if (taskMember.isNotBlank()) " di $taskMember" else ""
-                else -> "$taskLabel lagi dikerjakan" +
-                    if (taskMember.isNotBlank()) " $taskMember" else ""
-            }
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MuseColors.SurfaceWhite,
-                border = BorderStroke(1.5.dp, statusColor)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.size(12.dp).clip(CircleShape).background(statusColor)
-                    )
-                    Text(
-                        text = statusText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = MuseColors.TextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "Waktu $elapsedMinutes menit",
-                        fontSize = 12.sp,
-                        color = MuseColors.TextSecondary
-                    )
-                }
-            }
-        }
-
-        if (taskStartedAt == null) {
-            val bridgeTask = messages.lastOrNull { message ->
-                message.senderId.startsWith("bridge:") &&
-                    (message.text.contains("progres:", ignoreCase = true) ||
-                        message.text.contains("jadi:", ignoreCase = true) ||
-                        message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true))
-            }
-            if (bridgeTask != null) {
-                val lower = bridgeTask.text.lowercase()
-                val statusColor = when {
-                    lower.contains("gagal:") -> Color.Black
-                    lower.contains("stuck:") -> MuseColors.DangerRed
-                    lower.contains("jadi:") -> Color(0xFF22C55E)
-                    else -> Color(0xFFF6B531)
-                }
-                val elapsedMinutes = if (bridgeTask.epochMs > 0L) {
-                    (taskNow - bridgeTask.epochMs).coerceAtLeast(0L) / 60000L
-                } else 0L
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MuseColors.SurfaceWhite,
-                    border = BorderStroke(1.5.dp, statusColor)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(12.dp).clip(CircleShape).background(statusColor)
-                        )
-                        Text(
-                            text = "${bridgeTask.senderLabel}: ${bridgeTask.text}",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = MuseColors.TextPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "Waktu $elapsedMinutes menit",
-                            fontSize = 12.sp,
-                            color = MuseColors.TextSecondary
-                        )
-                    }
-                }
-            }
-        }
-
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -1779,23 +1680,14 @@ private fun GroupChatView(
             }
             Surface(
                 onClick = { showTaskDialog = true },
-                shape = RoundedCornerShape(50),
+                shape = CircleShape,
                 color = Color.Transparent,
-                border = BorderStroke(1.5.dp, MuseColors.Teal)
+                border = BorderStroke(1.5.dp, MuseColors.Teal),
+                modifier = Modifier.size(36.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Box(
-                        modifier = Modifier.size(8.dp).clip(CircleShape).background(taskDotColor)
-                    )
-                    Text(
-                        text = "Tugas",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MuseColors.TealInk
+                        modifier = Modifier.size(14.dp).clip(CircleShape).background(taskDotColor)
                     )
                 }
             }
