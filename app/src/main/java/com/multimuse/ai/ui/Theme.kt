@@ -2,6 +2,7 @@ package com.multimuse.ai.ui
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -18,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -620,7 +623,17 @@ fun MonitorCanvasBackground(
         modifier = modifier
             .fillMaxSize()
             .background(MuseColors.CanvasBg),
-        content = content
+        content = {
+            // v1.9.79: motif di background utama, diputar berdiri
+            // (gambar Yagi, putih transparan) — warna tema tetap keliatan.
+            Image(
+                painter = painterResource(R.drawable.header_motif_vertical),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            content()
+        }
     )
 }
 
