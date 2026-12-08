@@ -598,6 +598,7 @@ private fun GroupChatView(
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var relayPanelExpanded by remember { mutableStateOf(false) }
     var showThemeMenu by remember { mutableStateOf(false) }
+    var showPillMenu by remember { mutableStateOf(false) }
     // v1.9.58: dialog isi manual giliran/jeda (Yagi: pil 10/25/50/100
     // dan 5/15/30 dibuang, maunya isi sendiri).
     var editTurns by remember { mutableStateOf(false) }
@@ -1122,6 +1123,91 @@ private fun GroupChatView(
                                                 .size(18.dp)
                                                 .clip(CircleShape)
                                                 .background(theme.accent)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // v1.9.65: swatch warna pil — bentuk pil (bukan
+                    // lingkaran) supaya beda dari dot tema. Ketuk untuk
+                    // buka pilihan warna pil: "Ikut tema" atau 8 warna.
+                    Box {
+                        Surface(
+                            onClick = { showPillMenu = true },
+                            shape = RoundedCornerShape(50),
+                            color = MuseColors.Pill,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                            modifier = Modifier.size(width = 36.dp, height = 24.dp)
+                        ) { }
+                        DropdownMenu(
+                            expanded = showPillMenu,
+                            onDismissRequest = { showPillMenu = false }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        PillState.select(context, null)
+                                        showPillMenu = false
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Ikut tema",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MuseColors.Ink
+                                )
+                                if (PillState.override == null) {
+                                    Text(
+                                        text = "✓",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MuseColors.Teal
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(MuseColors.BorderSubtle)
+                            )
+                            FlowRow(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                maxItemsInEachRow = 4,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PillColorOptions.forEach { color ->
+                                    val selected = PillState.override == color
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) Color.Transparent
+                                                else Color.White.copy(alpha = 0.08f)
+                                            )
+                                            .border(
+                                                width = if (selected) 2.dp else 0.dp,
+                                                color = if (selected) color else Color.Transparent,
+                                                shape = CircleShape
+                                            )
+                                            .clickable {
+                                                PillState.select(context, color)
+                                                showPillMenu = false
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(color)
                                         )
                                     }
                                 }

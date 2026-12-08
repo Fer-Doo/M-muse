@@ -432,10 +432,10 @@ object MuseColors {
     val DangerRed = Color(0xFFE5506A)
     val DangerInk = Color(0xFFFF8FA3)
 
-    /** Terapkan palet tema ke 9 warna dinamis di atas. */
-    // v1.9.64: pil TIDAK ikut tema lagi — warna tema sendiri, pil
-    // sendiri (Yagi). Pil terpilih selalu kuning #F6B531 (nilai awal
-    // Pill/OnPill di atas), ganti tema apapun pilnya tetap kuning.
+    /** Terapkan palet tema ke 11 warna dinamis di atas. */
+    // v1.9.65: Pill/OnPill dari palet = warna pil saat "Ikut tema".
+    // Kalau Yagi pilih warna pil sendiri, PillState.apply() dipanggil
+    // sesudah ini dan menimpanya (lihat ThemeState.select).
     fun applyTheme(theme: MuseTheme) {
         val p = ThemePalettes[theme] ?: return
         CanvasBg = p.canvasBg
@@ -447,12 +447,14 @@ object MuseColors {
         TealBg = p.tealBg
         TealInk = p.tealInk
         OnTeal = p.onTeal
+        Pill = p.pill
+        OnPill = p.onPill
     }
 }
 
 // v1.9.52: tema aktif + penyimpanan pilihan (SharedPreferences).
 object ThemeState {
-    private const val PREFS_NAME = "muse_multi_settings"
+    const val PREFS_NAME = "muse_multi_settings"
     private const val KEY_THEME = "theme"
     var current by mutableStateOf(MuseTheme.TOSCA)
         private set
@@ -469,10 +471,59 @@ object ThemeState {
     fun select(context: Context, theme: MuseTheme) {
         current = theme
         MuseColors.applyTheme(theme)
+        // v1.9.65: ganti tema jangan menimpa warna pil pilihan Yagi.
+        PillState.apply()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_THEME, theme.name).apply()
     }
 }
+
+// v1.9.65: warna pil punya opsi sendiri (Yagi: "boleh ngikut tapi
+// bisa diubah dengan ngasih opsi warna sendiri"). Default: ikut tema
+// (override null). Kalau Yagi pilih warna, pil pakai warna itu di
+// semua tema sampai diubah lagi atau dipilih "Ikut tema".
+object PillState {
+    private const val KEY_PILL = "pill_color"
+    var override: Color? by mutableStateOf(null)
+        private set
+
+    fun loadAndApply(context: Context) {
+        val hex = context.getSharedPreferences(ThemeState.PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_PILL, null)
+        override = hex?.let { runCatching { Color(it.toLong(16)) }.getOrNull() }
+        apply()
+    }
+
+    fun select(context: Context, color: Color?) {
+        override = color
+        apply()
+        context.getSharedPreferences(ThemeState.PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
+            if (color == null) remove(KEY_PILL)
+            else putString(KEY_PILL, "%08X".format(color.value.toLong() and 0xFFFFFFFFL))
+        }.apply()
+    }
+
+    /** Terapkan warna pil: override kalau ada, kalau tidak ikut tema aktif. */
+    fun apply() {
+        val o = override
+        if (o != null) {
+            MuseColors.Pill = o
+            MuseColors.OnPill = Color(0xFF052723)
+        } else {
+            val p = ThemePalettes[ThemeState.current]
+            if (p != null) {
+                MuseColors.Pill = p.pill
+                MuseColors.OnPill = p.onPill
+            }
+        }
+    }
+}
+
+// v1.9.65: pilihan warna pil — 8 warna pil tema asli (Tosca = kuning).
+val PillColorOptions: List<Color> = listOf(
+    MuseTheme.BIRU, MuseTheme.UNGU, MuseTheme.PINK, MuseTheme.MERAH,
+    MuseTheme.ORANYE, MuseTheme.AMBER, MuseTheme.HIJAU, MuseTheme.TOSCA
+).mapNotNull { ThemePalettes[it]?.pill }
 
 // v1.9.44: font default Neue Einstellung — keluarga lengkap 9 bobot
 // (file dari Yagi), jadi tiap gaya teks pakai bobot yang semestinya.

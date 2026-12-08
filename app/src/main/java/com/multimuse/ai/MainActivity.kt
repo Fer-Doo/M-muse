@@ -86,6 +86,7 @@ import com.multimuse.ai.ui.HomeTelemetry
 import com.multimuse.ai.ui.MuseAccount
 import com.multimuse.ai.ui.MuseUsageQuota
 import com.multimuse.ai.ui.MuseVaultTheme
+import com.multimuse.ai.ui.PillState
 import com.multimuse.ai.ui.ThemeState
 import com.multimuse.ai.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.CancellationException
@@ -211,6 +212,8 @@ class MainActivity : ComponentActivity() {
 
         // v1.9.52: terapkan tema tersimpan sebelum UI pertama digambar.
         ThemeState.loadAndApply(this)
+        // v1.9.65: terapkan warna pil tersimpan (ikut tema / pilihan Yagi).
+        PillState.loadAndApply(this)
 
         enableHighRefreshRate()
         configureSystemBars(isHome = true)
