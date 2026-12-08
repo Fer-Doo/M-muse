@@ -12,6 +12,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -716,6 +717,42 @@ private fun GroupChatView(
     var showRelayInfo by remember { mutableStateOf(false) }
     var chatQuery by remember { mutableStateOf("") }
     var showChatSearch by remember { mutableStateOf(false) }
+    // Status tugas grup: kuning saat jalan, merah bila tidak ada
+    // kemajuan 2 menit (stuck), hijau sesudah kelar.
+    val taskRunning = relayRunning || autoRunning
+    val currentTaskLabel = if (autoRunning) "Jawab otomatis" else "Rotasi"
+    var taskStartedAt by remember { mutableStateOf<Long?>(null) }
+    var taskFinishedAt by remember { mutableStateOf<Long?>(null) }
+    var taskLabel by remember { mutableStateOf("") }
+    var taskMember by remember { mutableStateOf("") }
+    var lastProgressAt by remember { mutableStateOf(0L) }
+    var taskNow by remember { mutableStateOf(System.currentTimeMillis()) }
+    val progressKey = "${relayStageAccount?.id}|$relayStatusText|${messages.size}"
+    LaunchedEffect(taskRunning) {
+        if (taskRunning) {
+            if (taskStartedAt == null) {
+                taskStartedAt = System.currentTimeMillis()
+                lastProgressAt = taskStartedAt!!
+            }
+            taskFinishedAt = null
+            taskLabel = currentTaskLabel
+        } else if (taskStartedAt != null && taskFinishedAt == null) {
+            taskFinishedAt = System.currentTimeMillis()
+        }
+    }
+    LaunchedEffect(progressKey, taskRunning) {
+        if (taskRunning) {
+            lastProgressAt = System.currentTimeMillis()
+            taskLabel = currentTaskLabel
+            relayStageAccount?.label?.let { taskMember = it }
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            taskNow = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
     val visibleMessages = messages.filter { message ->
         val query = chatQuery.trim()
         query.isEmpty() || message.text.contains(query, ignoreCase = true) ||
@@ -1364,6 +1401,53 @@ private fun GroupChatView(
         // tinggal di RelayStageHost di root Activity, supaya pindah tab atau
         // tutup layar grup tidak melepasnya dari jendela. Di sini tinggal
         // indikator mengetik di bawah.
+        if (taskStartedAt != null) {
+            val started = taskStartedAt!!
+            val finished = taskFinishedAt
+            val elapsedMinutes = ((finished ?: taskNow) - started).coerceAtLeast(0L) / 60000L
+            val stuck = taskRunning && taskNow - lastProgressAt >= 120000L
+            val statusColor = when {
+                finished != null -> Color(0xFF22C55E)
+                stuck -> MuseColors.DangerRed
+                else -> Color(0xFFF6B531)
+            }
+            val statusText = when {
+                finished != null -> "$taskLabel sudah kelar"
+                stuck -> "$taskLabel stuck" +
+                    if (taskMember.isNotBlank()) " di $taskMember" else ""
+                else -> "$taskLabel lagi dikerjakan" +
+                    if (taskMember.isNotBlank()) " $taskMember" else ""
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MuseColors.SurfaceWhite,
+                border = BorderStroke(1.5.dp, statusColor)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.size(12.dp).clip(CircleShape).background(statusColor)
+                    )
+                    Text(
+                        text = statusText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MuseColors.TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Waktu $elapsedMinutes menit",
+                        fontSize = 12.sp,
+                        color = MuseColors.TextSecondary
+                    )
+                }
+            }
+        }
+
         LazyColumn(
             state = listState,
             modifier = Modifier
