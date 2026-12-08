@@ -723,6 +723,20 @@ private fun GroupChatView(
     var chatQuery by remember { mutableStateOf("") }
     var showChatSearch by remember { mutableStateOf(false) }
     var showTaskDialog by remember { mutableStateOf(false) }
+    val latestTask = messages.lastOrNull { message ->
+        message.senderId.startsWith("bridge:") &&
+            (message.text.contains("progres:", ignoreCase = true) ||
+                message.text.contains("jadi:", ignoreCase = true) ||
+                message.text.contains("stuck:", ignoreCase = true) ||
+                message.text.contains("gagal:", ignoreCase = true))
+    }
+    val taskDotColor = when {
+        latestTask == null -> MuseColors.TextMuted
+        latestTask.text.contains("gagal:", ignoreCase = true) -> Color.Black
+        latestTask.text.contains("stuck:", ignoreCase = true) -> MuseColors.DangerRed
+        latestTask.text.contains("jadi:", ignoreCase = true) -> Color(0xFF22C55E)
+        else -> Color(0xFFF6B531)
+    }
     // Status tugas grup: kuning saat jalan, merah bila tidak ada
     // kemajuan 2 menit (stuck), hijau sesudah kelar.
     val taskRunning = relayRunning || autoRunning
@@ -844,6 +858,20 @@ private fun GroupChatView(
                     }
                 }
             }
+            Surface(
+                onClick = { showTaskDialog = true },
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = BorderStroke(1.5.dp, MuseColors.Teal),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.size(14.dp).clip(CircleShape).background(taskDotColor)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
             Surface(
                 onClick = {
                     showChatSearch = !showChatSearch
@@ -1664,33 +1692,6 @@ private fun GroupChatView(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-            val latestTask = messages.lastOrNull { message ->
-                message.senderId.startsWith("bridge:") &&
-                    (message.text.contains("progres:", ignoreCase = true) ||
-                        message.text.contains("jadi:", ignoreCase = true) ||
-                        message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true))
-            }
-            val taskDotColor = when {
-                latestTask == null -> MuseColors.TextMuted
-                latestTask.text.contains("gagal:", ignoreCase = true) -> Color.Black
-                latestTask.text.contains("stuck:", ignoreCase = true) -> MuseColors.DangerRed
-                latestTask.text.contains("jadi:", ignoreCase = true) -> Color(0xFF22C55E)
-                else -> Color(0xFFF6B531)
-            }
-            Surface(
-                onClick = { showTaskDialog = true },
-                shape = CircleShape,
-                color = Color.Transparent,
-                border = BorderStroke(1.5.dp, MuseColors.Teal),
-                modifier = Modifier.size(36.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier.size(14.dp).clip(CircleShape).background(taskDotColor)
-                    )
-                }
-            }
             Surface(
                 onClick = {
                     val text = draft.trim()
