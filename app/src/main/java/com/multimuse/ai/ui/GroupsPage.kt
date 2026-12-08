@@ -888,7 +888,8 @@ private fun GroupChatView(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            // v1.9.130: pencarian tanpa border/background; titik tugas,
+            // pencarian, dan setting dirapatkan.
             Surface(
                 onClick = {
                     showChatSearch = !showChatSearch
@@ -896,9 +897,8 @@ private fun GroupChatView(
                 },
                 shape = CircleShape,
                 color = Color.Transparent,
-                border = BorderStroke(1.5.dp, MuseColors.Teal),
                 shadowElevation = 0.dp,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -909,7 +909,10 @@ private fun GroupChatView(
                     )
                 }
             }
-            IconButton(onClick = { relayPanelExpanded = !relayPanelExpanded }) {
+            IconButton(
+                onClick = { relayPanelExpanded = !relayPanelExpanded },
+                modifier = Modifier.size(36.dp)
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Settings,
                     contentDescription = "Pengaturan rotasi",
