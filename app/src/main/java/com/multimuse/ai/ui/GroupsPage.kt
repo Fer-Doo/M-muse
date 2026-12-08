@@ -1515,7 +1515,16 @@ private fun GroupChatView(
                 },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(24.dp),
-                maxLines = 4
+                maxLines = 4,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MuseColors.Teal,
+                    unfocusedBorderColor = MuseColors.Teal,
+                    focusedContainerColor = MuseColors.SurfaceWhite,
+                    unfocusedContainerColor = MuseColors.SurfaceWhite,
+                    focusedTextColor = MuseColors.TextPrimary,
+                    unfocusedTextColor = MuseColors.TextPrimary,
+                    cursorColor = MuseColors.Teal
+                )
             )
             Surface(
                 onClick = {
