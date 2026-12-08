@@ -10,6 +10,9 @@ import android.widget.Toast
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -1698,6 +1701,26 @@ private fun TypingIndicator(member: MuseAccount) {
 
 @Composable
 private fun attachmentBitmap(context: Context, uriString: String): ImageBitmap? {
+    var remoteBitmap by remember(uriString) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(uriString) {
+        if (uriString.startsWith("http://") || uriString.startsWith("https://")) {
+            remoteBitmap = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = URL(uriString).openStream().use { it.readBytes() }
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    var sample = 1
+                    val largest = maxOf(bounds.outWidth, bounds.outHeight)
+                    while (largest / sample > 1024) sample *= 2
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+    }
+    if (uriString.startsWith("http://") || uriString.startsWith("https://")) {
+        return remoteBitmap
+    }
     return remember(uriString) {
         runCatching {
             val uri = Uri.parse(uriString)
@@ -1814,7 +1837,9 @@ private fun downloadAttachment(context: Context, uriString: String, fileName: St
                 )
                 n++
             }
-            val input = if (uri.scheme == "file") {
+            val input = if (uri.scheme == "http" || uri.scheme == "https") {
+                URL(uriString).openStream()
+            } else if (uri.scheme == "file") {
                 FileInputStream(File(uri.path ?: throw IllegalStateException("path kosong")))
             } else {
                 context.contentResolver.openInputStream(uri)

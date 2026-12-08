@@ -90,7 +90,11 @@ class BridgePollingService : Service() {
                                     senderLabel = message.from,
                                     text = message.text,
                                     epochMs = System.currentTimeMillis(),
-                                    senderId = "bridge:${message.from}"
+                                    senderId = "bridge:${message.from}",
+                                    attachmentUri = message.attachmentUri,
+                                    attachmentName = message.attachmentName,
+                                    attachmentMime = message.attachmentMime,
+                                    attachmentSize = message.attachmentSize
                                 )
                             )
                         }

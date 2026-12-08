@@ -1,6 +1,8 @@
 package com.multimuse.ai
 
 import android.content.Context
+import android.net.Uri
+import com.multimuse.ai.ui.GroupAttachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -70,7 +72,11 @@ object BridgeSyncLock {
 data class BridgeIncomingMessage(
     val id: Long,
     val from: String,
-    val text: String
+    val text: String,
+    val attachmentUri: String? = null,
+    val attachmentName: String? = null,
+    val attachmentMime: String? = null,
+    val attachmentSize: Long = 0L
 )
 
 data class BridgeSyncResult(
@@ -149,15 +155,27 @@ object MuseTalkBridgeClient {
                     (to == "semua" || to == settings.memberName) &&
                     from != settings.memberName
                 ) {
+                    val rawText = if (item.optBoolean("deleted", false)) {
+                        "[pesan ditarik]"
+                    } else {
+                        item.optString("text")
+                    }
+                    val marker = Regex(
+                        """\[lampiran-storage: ([^|\]]+)\|([^|\]]+)\|(\d+)\|(https?://[^\]]+)\]"""
+                    ).find(rawText)
                     add(
                         BridgeIncomingMessage(
                             id = id,
                             from = from.ifBlank { "Bridge" },
-                            text = if (item.optBoolean("deleted", false)) {
-                                "[pesan ditarik]"
+                            text = if (marker == null) {
+                                rawText
                             } else {
-                                item.optString("text")
-                            }
+                                rawText.replace(marker.value, "").trim()
+                            },
+                            attachmentUri = marker?.groupValues?.get(4),
+                            attachmentName = marker?.groupValues?.get(1),
+                            attachmentMime = marker?.groupValues?.get(2),
+                            attachmentSize = marker?.groupValues?.get(3)?.toLongOrNull() ?: 0L
                         )
                     )
                 }
@@ -167,6 +185,52 @@ object MuseTalkBridgeClient {
             messages = incoming,
             cursor = maxOf(cursor, incoming.maxOfOrNull { it.id } ?: cursor)
         )
+    }
+
+    suspend fun uploadAttachment(
+        context: Context,
+        settings: BridgeSettings,
+        attachment: GroupAttachment
+    ): String = withContext(Dispatchers.IO) {
+        require(settings.isConfigured) { "Pengaturan Bridge belum lengkap" }
+        val base = settings.supabaseUrl.trim().trimEnd('/')
+        val bytes = context.contentResolver.openInputStream(attachment.uri)?.use {
+            it.readBytes()
+        } ?: error("Lampiran tidak bisa dibaca")
+        check(bytes.size <= 20 * 1024 * 1024) { "Lampiran Bridge maksimal 20 MB" }
+        val safeName = attachment.name
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .take(80)
+            .ifBlank { "lampiran" }
+        val path = "${UUID.randomUUID()}-$safeName"
+        val mime = attachment.mime ?: "application/octet-stream"
+        val connection = (URL("$base/storage/v1/object/bridge-files/$path")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            doOutput = true
+            setRequestProperty("apikey", settings.anonKey)
+            setRequestProperty("Authorization", "Bearer ${settings.anonKey}")
+            setRequestProperty("Content-Type", mime)
+            setRequestProperty("x-upsert", "false")
+        }
+        try {
+            connection.outputStream.use { it.write(bytes) }
+            val code = connection.responseCode
+            val body = (if (code in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            })?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            check(code in 200..299) {
+                "Upload Storage gagal HTTP $code ${body.take(160)}"
+            }
+        } finally {
+            connection.disconnect()
+        }
+        val publicUrl = "$base/storage/v1/object/public/bridge-files/$path"
+        "[lampiran-storage: ${attachment.name.replace("|", "_")}|$mime|${bytes.size}|$publicUrl]"
     }
 
     private fun ensureMember(

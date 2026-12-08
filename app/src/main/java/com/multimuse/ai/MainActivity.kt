@@ -710,11 +710,7 @@ class MainActivity : ComponentActivity() {
         )
         pendingGroupAttachment = null
         if (group.transportMode == "bridge") {
-            val bridgeText = if (attachment != null) {
-                (if (clean.isEmpty()) "" else "$clean\n") +
-                    "[lampiran tidak terkirim lewat Bridge: ${attachment.name}]"
-            } else clean
-            sendBridgeMessage(group, bridgeText)
+            sendBridgeMessage(group, clean, attachment)
             return
         }
         if (group.relayEnabled && relayRunningGroupId != group.id) {
@@ -743,16 +739,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun sendBridgeMessage(group: LocalGroup, text: String) {
+    private fun sendBridgeMessage(
+        group: LocalGroup,
+        text: String,
+        attachment: GroupAttachment? = null
+    ) {
         lifecycleScope.launch {
-            syncBridgeGroup(group, text, reportError = true)
+            syncBridgeGroup(group, text, reportError = true, attachment = attachment)
         }
     }
 
     private suspend fun syncBridgeGroup(
         group: LocalGroup,
         outgoingText: String?,
-        reportError: Boolean
+        reportError: Boolean,
+        attachment: GroupAttachment? = null
     ) {
         val settings = BridgeSettingsStore.load(this)
         if (!settings.isConfigured) {
@@ -767,10 +768,17 @@ class MainActivity : ComponentActivity() {
         BridgeSyncLock.mutex.withLock {
             val cursorBefore = BridgeSettingsStore.cursor(this, group.id)
             runCatching {
+                val marker = attachment?.let {
+                    MuseTalkBridgeClient.uploadAttachment(this, settings, it)
+                }
+                val combinedText = listOfNotNull(
+                    outgoingText?.takeIf { it.isNotBlank() },
+                    marker
+                ).joinToString("\n").takeIf { it.isNotBlank() }
                 MuseTalkBridgeClient.sync(
                     settings = settings,
                     cursor = cursorBefore,
-                    outgoingText = outgoingText
+                    outgoingText = combinedText
                 )
             }.onSuccess { result ->
                 result.messages.forEach { message ->
@@ -778,7 +786,15 @@ class MainActivity : ComponentActivity() {
                         group = group,
                         senderLabel = message.from,
                         text = message.text,
-                        senderId = "bridge:${message.from}"
+                        senderId = "bridge:${message.from}",
+                        attachment = message.attachmentUri?.let { uri ->
+                            GroupAttachment(
+                                uri = Uri.parse(uri),
+                                name = message.attachmentName ?: "Lampiran",
+                                mime = message.attachmentMime,
+                                size = message.attachmentSize
+                            )
+                        }
                     )
                 }
                 if (
