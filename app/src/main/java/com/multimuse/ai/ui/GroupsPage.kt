@@ -1083,20 +1083,24 @@ private fun GroupChatView(
                             onDismissRequest = { showThemeMenu = false }
                         ) {
                             // v1.9.56: isi kapsul jadi dot warna gaya BEUI
-                            // color-selector (link Yagi) — 8 dot, 2 baris;
-                            // yang dipilih dikasih cincin warnanya. Ketuk
-                            // dot langsung terapkan tema + kapsul tertutup.
+                            // color-selector (link Yagi) — yang dipilih
+                            // dikasih cincin warnanya. Ketuk dot langsung
+                            // terapkan tema + kapsul tertutup.
+                            // v1.9.63: kapsul melebar ke samping, bukan ke
+                            // bawah (Yagi: "blebar ke samping bukan ke
+                            // bawah / ngga terlalu nutupin chat") — 21 dot
+                            // jadi 3 baris × 7, dot lebih kecil.
                             FlowRow(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                maxItemsInEachRow = 4,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                maxItemsInEachRow = 7,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 MuseTheme.entries.forEach { theme ->
                                     val selected = ThemeState.current == theme
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(36.dp)
                                             .clip(CircleShape)
                                             .background(
                                                 if (selected) Color.Transparent
@@ -1115,7 +1119,7 @@ private fun GroupChatView(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(20.dp)
+                                                .size(18.dp)
                                                 .clip(CircleShape)
                                                 .background(theme.accent)
                                         )
