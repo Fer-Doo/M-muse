@@ -846,7 +846,7 @@ class RelayEngine(
                 }
                 val ext = safeName.substringAfterLast('.', "").lowercase()
                 GroupAttachment(
-                    uri = FileProvider.getUriForFile(appContext, FILE_PROVIDER_AUTHORITY, dest),
+                    uri = FileProvider.getUriForFile(appContext, RELAY_FILE_PROVIDER_AUTHORITY, dest),
                     name = link.name,
                     mime = android.webkit.MimeTypeMap.getSingleton()
                         .getMimeTypeFromExtension(ext),
@@ -878,7 +878,10 @@ class HeadlessStage(private val context: Context) : RelayEngine.RelayStage {
     }
 }
 
-internal const val FILE_PROVIDER_AUTHORITY = "com.multimuse.ai.fileprovider"
+/** Otoritas FileProvider untuk lampiran balasan yang diunduh service.
+ *  (MainActivity.kt punya konstanta file-private bernama sama — nama ini
+ *  dibedakan supaya tidak bentrok di paket yang sama.) */
+internal const val RELAY_FILE_PROVIDER_AUTHORITY = "com.multimuse.ai.fileprovider"
 
 internal open class RelayException(message: String) : Exception(message)
 
@@ -889,7 +892,9 @@ internal class MemberOfflineException(message: String) : RelayException(message)
 
 internal data class RelayTurnResult(val reply: String, val attachment: GroupAttachment? = null)
 
-internal sealed interface RelayOutcome {
+/** Hasil satu lari engine. Public (bukan internal) karena dipakai sebagai
+ *  tipe kembalian fungsi public RelayEngine.execute/runRelay/runAuto. */
+sealed interface RelayOutcome {
     data object Completed : RelayOutcome
     data object Stopped : RelayOutcome
     data class Failed(val reason: String) : RelayOutcome
