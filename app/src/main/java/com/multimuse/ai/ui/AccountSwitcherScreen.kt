@@ -1778,9 +1778,14 @@ private fun RenameAccountDialog(
 // v1.9.128: pil buka/tutup bagian Pengaturan (@Paduka: "kasih pil kalo
 // di klik muncul") + kolom input kecil round.
 @Composable
-private fun SettingsSectionPill(title: String, expanded: Boolean, onToggle: () -> Unit) {
+private fun SettingsSectionPill(
+    title: String,
+    expanded: Boolean,
+    modifier: Modifier = Modifier,
+    onToggle: () -> Unit
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .padding(top = 10.dp)
             .clip(RoundedCornerShape(50))
             .background(if (expanded) MuseColors.Teal.copy(alpha = 0.14f) else Color.Transparent)
@@ -1790,7 +1795,7 @@ private fun SettingsSectionPill(title: String, expanded: Boolean, onToggle: () -
     ) {
         Text(
             text = title + if (expanded) "  ▴" else "  ▾",
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
             color = MuseColors.Ink
         )
     }
@@ -1825,7 +1830,18 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     }
                 )
                 var showBridge by remember { mutableStateOf(false) }
-                SettingsSectionPill("Muse Talk Bridge", showBridge) { showBridge = !showBridge }
+                var showProxyPerAkun by remember { mutableStateOf(false) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsSectionPill("Muse Talk Bridge", showBridge, Modifier.weight(1f)) {
+                        showBridge = !showBridge
+                    }
+                    SettingsSectionPill("Proxy per akun", showProxyPerAkun, Modifier.weight(1f)) {
+                        showProxyPerAkun = !showProxyPerAkun
+                    }
+                }
                 var bridgeSettings by remember { mutableStateOf(BridgeSettingsStore.load(context)) }
                 var bridgeSaved by remember { mutableStateOf(false) }
                 if (showBridge) {
@@ -1896,6 +1912,54 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         bridgeSaved = true
                     }) {
                         Text("Simpan Bridge", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                    }
+                }
+                }
+                if (showProxyPerAkun) {
+                Text(
+                    text = "Kosong = ikut proxy global. Diterapkan saat akun dibuka.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextSecondary
+                )
+                accounts.forEach { account ->
+                    var accHost by remember(account.id) {
+                        mutableStateOf(ProxyManager.accountHost(context, account.id))
+                    }
+                    var accPort by remember(account.id) {
+                        mutableStateOf(ProxyManager.accountPort(context, account.id))
+                    }
+                    Text(
+                        text = account.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MuseColors.Ink,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = accHost,
+                            onValueChange = { accHost = it },
+                            label = { Text("Host", style = MaterialTheme.typography.labelSmall) },
+                            singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(2f).height(50.dp)
+                        )
+                        OutlinedTextField(
+                            value = accPort,
+                            onValueChange = { accPort = it },
+                            label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
+                            singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f).height(50.dp)
+                        )
+                        TextButton(onClick = {
+                            ProxyManager.saveForAccount(context, account.id, accHost, accPort)
+                            Toast.makeText(context, "Proxy ${account.label} tersimpan", Toast.LENGTH_SHORT).show()
+                        }) { Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                     }
                 }
                 }
@@ -1987,58 +2051,6 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     style = MaterialTheme.typography.bodyMedium,
                     color = MuseColors.Ink
                 )
-                var showProxyPerAkun by remember { mutableStateOf(false) }
-                SettingsSectionPill("Proxy per akun", showProxyPerAkun) {
-                    showProxyPerAkun = !showProxyPerAkun
-                }
-                if (showProxyPerAkun) {
-                Text(
-                    text = "Kosong = ikut proxy global. Diterapkan saat akun dibuka.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextSecondary
-                )
-                accounts.forEach { account ->
-                    var accHost by remember(account.id) {
-                        mutableStateOf(ProxyManager.accountHost(context, account.id))
-                    }
-                    var accPort by remember(account.id) {
-                        mutableStateOf(ProxyManager.accountPort(context, account.id))
-                    }
-                    Text(
-                        text = account.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MuseColors.Ink,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = accHost,
-                            onValueChange = { accHost = it },
-                            label = { Text("Host", style = MaterialTheme.typography.labelSmall) },
-                            singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(2f).height(50.dp)
-                        )
-                        OutlinedTextField(
-                            value = accPort,
-                            onValueChange = { accPort = it },
-                            label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
-                            singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f).height(50.dp)
-                        )
-                        TextButton(onClick = {
-                            ProxyManager.saveForAccount(context, account.id, accHost, accPort)
-                            Toast.makeText(context, "Proxy ${account.label} tersimpan", Toast.LENGTH_SHORT).show()
-                        }) { Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
-                    }
-                }
-                }
                 Text(
                     text = "Update aplikasi",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
