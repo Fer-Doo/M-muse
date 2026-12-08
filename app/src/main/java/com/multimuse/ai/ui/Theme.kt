@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -626,10 +627,12 @@ fun MonitorCanvasBackground(
         content = {
             // v1.9.79: motif di background utama, diputar berdiri
             // (gambar Yagi, putih transparan) — warna tema tetap keliatan.
+            // v1.9.80: dibuat lebih transparan lagi (alpha 0.5) karena
+            // Yagi bilang terlalu keliatan.
             Image(
                 painter = painterResource(R.drawable.header_motif_vertical),
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().alpha(0.5f),
                 contentScale = ContentScale.Crop
             )
             content()
