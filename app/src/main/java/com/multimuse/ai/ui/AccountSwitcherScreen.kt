@@ -1033,10 +1033,11 @@ private fun AccountProfileCard(
                             text = "Sebagai: $detected",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                             color = MuseColors.TealInk,
-                            // v1.9.66: nama terdeteksi boleh 2 baris biar
-                            // keliatan semua (Yagi: "biar ngga eos...") —
-                            // dulu 1 baris, "Eosxda" kepotong jadi "Eos...".
-                            maxLines = 2,
+                            // v1.9.68: balik 1 baris (Yagi: "1 baris ajh").
+                            // Label "Sebagai:" lebih pendek dari
+                            // "Terdeteksi:", jadi nama seperti Eosxda
+                            // muat 1 baris; ellipsis hanya kalau mentok.
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
