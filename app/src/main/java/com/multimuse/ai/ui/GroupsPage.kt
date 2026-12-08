@@ -862,7 +862,6 @@ private fun GroupChatView(
                 onClick = { showTaskDialog = true },
                 shape = CircleShape,
                 color = Color.Transparent,
-                border = BorderStroke(1.5.dp, MuseColors.Teal),
                 modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
