@@ -721,6 +721,7 @@ private fun GroupChatView(
     var showRelayInfo by remember { mutableStateOf(false) }
     var chatQuery by remember { mutableStateOf("") }
     var showChatSearch by remember { mutableStateOf(false) }
+    var showTaskDialog by remember { mutableStateOf(false) }
     // Status tugas grup: kuning saat jalan, merah bila tidak ada
     // kemajuan 2 menit (stuck), hijau sesudah kelar.
     val taskRunning = relayRunning || autoRunning
@@ -1460,12 +1461,14 @@ private fun GroupChatView(
                 message.senderId.startsWith("bridge:") &&
                     (message.text.contains("progres:", ignoreCase = true) ||
                         message.text.contains("jadi:", ignoreCase = true) ||
+                        message.text.contains("stuck:", ignoreCase = true) ||
                         message.text.contains("gagal:", ignoreCase = true))
             }
             if (bridgeTask != null) {
                 val lower = bridgeTask.text.lowercase()
                 val statusColor = when {
-                    lower.contains("gagal:") -> MuseColors.DangerRed
+                    lower.contains("gagal:") -> Color.Black
+                    lower.contains("stuck:") -> MuseColors.DangerRed
                     lower.contains("jadi:") -> Color(0xFF22C55E)
                     else -> Color(0xFFF6B531)
                 }
@@ -1755,6 +1758,46 @@ private fun GroupChatView(
                     cursorColor = MuseColors.Teal
                 )
             )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+            val latestTask = messages.lastOrNull { message ->
+                message.senderId.startsWith("bridge:") &&
+                    (message.text.contains("progres:", ignoreCase = true) ||
+                        message.text.contains("jadi:", ignoreCase = true) ||
+                        message.text.contains("stuck:", ignoreCase = true) ||
+                        message.text.contains("gagal:", ignoreCase = true))
+            }
+            val taskDotColor = when {
+                latestTask == null -> MuseColors.TextMuted
+                latestTask.text.contains("gagal:", ignoreCase = true) -> Color.Black
+                latestTask.text.contains("stuck:", ignoreCase = true) -> MuseColors.DangerRed
+                latestTask.text.contains("jadi:", ignoreCase = true) -> Color(0xFF22C55E)
+                else -> Color(0xFFF6B531)
+            }
+            Surface(
+                onClick = { showTaskDialog = true },
+                shape = RoundedCornerShape(50),
+                color = Color.Transparent,
+                border = BorderStroke(1.5.dp, MuseColors.Teal)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.size(8.dp).clip(CircleShape).background(taskDotColor)
+                    )
+                    Text(
+                        text = "Tugas",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MuseColors.TealInk
+                    )
+                }
+            }
             Surface(
                 onClick = {
                     val text = draft.trim()
@@ -1781,7 +1824,82 @@ private fun GroupChatView(
                     )
                 }
             }
+            }
         }
+    }
+
+    if (showTaskDialog) {
+        val taskMessages = messages.filter { message ->
+            message.senderId.startsWith("bridge:") &&
+                (message.text.contains("progres:", ignoreCase = true) ||
+                    message.text.contains("jadi:", ignoreCase = true) ||
+                    message.text.contains("stuck:", ignoreCase = true) ||
+                    message.text.contains("gagal:", ignoreCase = true))
+        }
+        val latestPerMember = taskMessages
+            .groupBy { it.senderLabel }
+            .values.map { it.last() }
+            .sortedByDescending { it.epochMs }
+        AlertDialog(
+            onDismissRequest = { showTaskDialog = false },
+            containerColor = MuseColors.SurfaceWhite,
+            title = { Text("Tugas lagi dikerjakan", color = MuseColors.Ink) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (latestPerMember.isEmpty()) {
+                        Text("Belum ada tugas yang dilaporkan.", color = MuseColors.TextSecondary)
+                    }
+                    latestPerMember.forEach { message ->
+                        val lower = message.text.lowercase()
+                        val dotColor = when {
+                            lower.contains("gagal:") -> Color.Black
+                            lower.contains("stuck:") -> MuseColors.DangerRed
+                            lower.contains("jadi:") -> Color(0xFF22C55E)
+                            else -> Color(0xFFF6B531)
+                        }
+                        val stateLabel = when {
+                            lower.contains("gagal:") -> "gagal total"
+                            lower.contains("stuck:") -> "stuck"
+                            lower.contains("jadi:") -> "selesai"
+                            else -> "berjalan"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                            Column {
+                                Text(
+                                    text = "${message.senderLabel} kerjain • $stateLabel",
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (lower.contains("jadi:")) Color(0xFF22C55E) else MuseColors.Ink
+                                )
+                                Text(message.text, color = MuseColors.TextSecondary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Kuning berjalan • hijau selesai • merah stuck • hitam gagal total",
+                        color = MuseColors.TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTaskDialog = false }) { Text("Tutup") }
+            }
+        )
     }
 
     if (editTarget != null) {
