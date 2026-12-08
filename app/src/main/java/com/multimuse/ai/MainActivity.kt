@@ -275,6 +275,7 @@ class MainActivity : ComponentActivity() {
         ThemeState.loadAndApply(this)
         // v1.9.65: terapkan warna pil tersimpan (ikut tema / pilihan Yagi).
         PillState.loadAndApply(this)
+        ProxyManager.applySaved(this)
 
         enableHighRefreshRate()
         configureSystemBars(isHome = true)

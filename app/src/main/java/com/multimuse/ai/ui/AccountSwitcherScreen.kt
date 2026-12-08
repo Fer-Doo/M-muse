@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.multimuse.ai.BackupManager
+import com.multimuse.ai.ProxyManager
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -1913,6 +1914,58 @@ private fun AppSettingsDialog(onDismiss: () -> Unit) {
                         color = MuseColors.Teal
                     )
                 }
+                Text(
+                    text = "Proxy manual",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.Ink,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                var proxyHost by remember { mutableStateOf(ProxyManager.savedHost(context)) }
+                var proxyPort by remember { mutableStateOf(ProxyManager.savedPort(context)) }
+                var proxyOn by remember { mutableStateOf(ProxyManager.isEnabled(context)) }
+                var ipText by remember { mutableStateOf("") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = proxyHost,
+                        onValueChange = { proxyHost = it },
+                        label = { Text("Host proxy") },
+                        singleLine = true,
+                        modifier = Modifier.weight(2f)
+                    )
+                    OutlinedTextField(
+                        value = proxyPort,
+                        onValueChange = { proxyPort = it },
+                        label = { Text("Port") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(onClick = {
+                        proxyOn = ProxyManager.apply(context, proxyHost.trim(), proxyPort.trim())
+                        Toast.makeText(context, if (proxyOn) "Proxy aktif" else "Proxy gagal", Toast.LENGTH_LONG).show()
+                    }) { Text("Terapkan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                    TextButton(onClick = {
+                        ProxyManager.clear(context); proxyOn = false
+                    }) { Text("Matikan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                    TextButton(onClick = {
+                        ipText = "mengecek..."
+                        ProxyManager.checkIp { ipText = it }
+                    }) { Text("Cek IP", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                }
+                Text(
+                    text = "Proxy: " + if (proxyOn) "aktif" else "mati" +
+                        " • VPN: " + if (ProxyManager.isVpnActive(context)) "aktif" else "tidak" +
+                        if (ipText.isNotBlank()) " • IP: $ipText" else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MuseColors.Ink
+                )
                 Text(
                     text = "Backup / Restore",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
