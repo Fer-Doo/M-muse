@@ -118,6 +118,7 @@ fun GroupsPage(
     pendingGroupAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
+    onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onTakePhoto: () -> Unit,
     onClearPendingAttachment: () -> Unit,
@@ -172,6 +173,7 @@ fun GroupsPage(
             pendingAttachment = pendingGroupAttachment,
             onPickPhoto = onPickPhoto,
             onPickVideo = onPickVideo,
+            onPickAudio = onPickAudio,
             onPickFile = onPickFile,
             onTakePhoto = onTakePhoto,
             onClearPendingAttachment = onClearPendingAttachment,
@@ -570,6 +572,7 @@ private fun GroupChatView(
     pendingAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
+    onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onTakePhoto: () -> Unit,
     onClearPendingAttachment: () -> Unit,
@@ -1310,6 +1313,10 @@ private fun GroupChatView(
                     DropdownMenuItem(
                         text = { Text("Video") },
                         onClick = { showAttachMenu = false; onPickVideo() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Audio") },
+                        onClick = { showAttachMenu = false; onPickAudio() }
                     )
                     DropdownMenuItem(
                         text = { Text("File") },

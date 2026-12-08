@@ -2,6 +2,7 @@ package com.multimuse.ai
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.ContentValues
@@ -86,6 +87,7 @@ import com.multimuse.ai.ui.HomeTelemetry
 import com.multimuse.ai.ui.MuseAccount
 import com.multimuse.ai.ui.MuseUsageQuota
 import com.multimuse.ai.ui.MuseVaultTheme
+import com.multimuse.ai.ui.PermissionsOnboardingDialog
 import com.multimuse.ai.ui.PillState
 import com.multimuse.ai.ui.ThemeState
 import com.multimuse.ai.ui.WebViewWorkspaceScreen
@@ -107,13 +109,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
     private lateinit var groupRepository: GroupRepository
     private lateinit var telemetryCollector: TelemetryCollector
-    private val webViewManager = MuseWebViewManager()
+    private val webViewManager = MuseWebViewManager.shared
 
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ -> }
+    ) { permissionRefreshTick++ }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -139,9 +141,20 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.GetContent()
     ) { uri -> uri?.let { handlePickedAttachment(it) } }
 
+    // v1.9.82: pemilih audio untuk lampiran grup (menu "Audio").
+    private val audioPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> uri?.let { handlePickedAttachment(it) } }
+
+    // v1.9.82: izin baca media HP (READ_MEDIA_* / READ_EXTERNAL_STORAGE).
+    private val mediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissionRefreshTick++ }
+
     private val cameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        permissionRefreshTick++
         if (granted) launchCamera()
         else Toast.makeText(this, "Izin kamera dibutuhkan untuk foto.", Toast.LENGTH_SHORT).show()
     }
@@ -175,18 +188,24 @@ class MainActivity : ComponentActivity() {
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
-    // --- Rotasi grup (akun saling membalas lewat sesi muse.ai masing-masing) ---
-    private var relayJob: Job? = null
-    private var relayStopRequested = false
+    // --- Rotasi grup (v1.9.82: loop berjalan di AutoRelayService; Activity
+    // hanya menyimpan cermin status untuk UI, diperbarui lewat broadcast
+    // progres service) ---
     private var relayRunningGroupId by mutableStateOf<String?>(null)
     private var relayStatusText by mutableStateOf("")
     private var relayStageAccountId by mutableStateOf<String?>(null)
 
-    // --- Mode Otomatis (akun anggota terus saling membalas sendiri, riset) ---
-    private var autoJob: Job? = null
+    // --- Mode Otomatis (cermin status service, seperti rotasi) ---
     private var autoRunningGroupId by mutableStateOf<String?>(null)
-    private var autoTurnsUsed: Int = 0
-    private var autoMaxTurns: Int = 50
+
+    // --- Perizinan baterai (v1.9.82): ditawarkan sekali per sesi aplikasi
+    // saat rotasi/otomatis dimulai. ---
+    private var batteryPromptShownThisSession = false
+
+    // --- Onboarding perizinan (v1.9.82): sekali saat fresh install. ---
+    private var showPermissionsOnboarding by mutableStateOf(false)
+    private var permissionRefreshTick by mutableIntStateOf(0)
+
     private val stopAutoReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -197,6 +216,38 @@ class MainActivity : ComponentActivity() {
                     stopAutoMode()
                 }
             }
+        }
+    }
+
+    /** v1.9.82: cermin status lari dari service — indikator titik, teks
+     *  status, akun giliran, dan muat ulang pesan grup (service juga
+     *  menulis pesan ke penyimpanan yang sama). */
+    private val relayProgressReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != AutoRelayService.ACTION_RELAY_PROGRESS) return
+            val groupId = intent.getStringExtra(AutoRelayService.EXTRA_PROGRESS_GROUP_ID) ?: return
+            val running = intent.getBooleanExtra(AutoRelayService.EXTRA_PROGRESS_RUNNING, false)
+            val mode = intent.getStringExtra(AutoRelayService.EXTRA_PROGRESS_MODE)
+            val status = intent.getStringExtra(AutoRelayService.EXTRA_PROGRESS_STATUS) ?: ""
+            val stageAccount = intent.getStringExtra(AutoRelayService.EXTRA_PROGRESS_STAGE_ACCOUNT)
+            if (running) {
+                if (mode == RelayRun.MODE_AUTO) {
+                    autoRunningGroupId = groupId
+                    relayRunningGroupId = null
+                } else {
+                    relayRunningGroupId = groupId
+                    autoRunningGroupId = null
+                }
+                relayStatusText = status
+                relayStageAccountId = stageAccount
+            } else {
+                if (relayRunningGroupId == groupId) relayRunningGroupId = null
+                if (autoRunningGroupId == groupId) autoRunningGroupId = null
+                relayStatusText = ""
+                relayStageAccountId = null
+            }
+            // Pesan baru dari service — muat ulang supaya chat grup tampil.
+            groupMessages = groupRepository.loadMessages()
         }
     }
 
@@ -251,6 +302,19 @@ class MainActivity : ComponentActivity() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        ContextCompat.registerReceiver(
+            this,
+            relayProgressReceiver,
+            IntentFilter(AutoRelayService.ACTION_RELAY_PROGRESS),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        // v1.9.82: bila ada lari service yang aktif (mis. Activity dibuka
+        // lagi setelah di-swipe), pulihkan cermin statusnya dari penyimpanan.
+        RelayRunStore.load(this)?.let { activeRun ->
+            if (activeRun.isAuto) autoRunningGroupId = activeRun.groupId
+            else relayRunningGroupId = activeRun.groupId
+        }
+        showPermissionsOnboarding = !isPermissionsOnboarded()
 
         if (!webViewManager.isMultiProfileSupported) {
             Toast.makeText(
@@ -327,6 +391,7 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         onPickFile = { filePickerLauncher.launch("*/*") },
+                        onPickAudio = { audioPickerLauncher.launch("audio/*") },
                         onTakePhoto = {
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         },
@@ -422,6 +487,26 @@ class MainActivity : ComponentActivity() {
                     stageAccountId = relayStageAccountId,
                     accounts = accounts
                 )
+
+                // v1.9.82: layar daftar perizinan saat fresh install.
+                key(permissionRefreshTick) {
+                    if (showPermissionsOnboarding) {
+                        PermissionsOnboardingDialog(
+                            notificationGranted = isNotificationGranted(),
+                            onRequestNotifications = { requestNotificationPermissionIfNeeded() },
+                            batteryExempt = BatteryOpt.isExempt(this@MainActivity),
+                            onRequestBattery = { BatteryOpt.requestExemption(this@MainActivity) },
+                            cameraGranted = isCameraGranted(),
+                            onRequestCamera = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                            mediaGranted = isMediaGranted(),
+                            onRequestMedia = { mediaPermissionLauncher.launch(mediaPermissions()) },
+                            onContinue = {
+                                markPermissionsOnboarded()
+                                showPermissionsOnboarding = false
+                            }
+                        )
+                    }
+                }
             }
         }
 
@@ -433,6 +518,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         GroupChatNavigation.appInForeground = true
+        // v1.9.82: segarkan status izin (mis. kembali dari layar sistem baterai).
+        permissionRefreshTick++
         val currentId = activeAccountId
         if (currentId != null) {
             if (sessionStartElapsedMs == 0L) {
@@ -454,7 +541,7 @@ class MainActivity : ComponentActivity() {
         // berikutnya ikut ter-pause; begitu gilirannya tiba halamannya beku
         // dan balasan tidak mengalir. Saat tidak ada lari, pause seperti
         // biasa (hemat baterai).
-        if (relayJob?.isActive != true && autoJob?.isActive != true) {
+        if (relayRunningGroupId == null && autoRunningGroupId == null) {
             webViewManager.pauseAllWebViews()
         }
         super.onPause()
@@ -576,13 +663,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteGroup(group: LocalGroup) {
-        if (autoRunningGroupId == group.id) {
-            relayStopRequested = true
-            autoJob?.cancel()
+        if (autoRunningGroupId == group.id || relayRunningGroupId == group.id) {
+            AutoRelayService.requestStop(this)
             autoRunningGroupId = null
-            if (relayJob?.isActive != true) {
-                AutoRelayService.stop(this)
-            }
+            relayRunningGroupId = null
         }
         groups = groups.filterNot { it.id == group.id }
         groupRepository.saveGroups(groups)
@@ -603,7 +687,7 @@ class MainActivity : ComponentActivity() {
             replyToLabel = replyTo?.senderLabel, replyToText = replyTo?.text
         )
         pendingGroupAttachment = null
-        if (group.relayEnabled && relayJob?.isActive != true) {
+        if (group.relayEnabled && relayRunningGroupId != group.id) {
             val quotePrefix = replyTo?.let {
                 "[membalas ${it.senderLabel}: ${it.text.take(200)}] "
             } ?: ""
@@ -627,6 +711,12 @@ class MainActivity : ComponentActivity() {
         replyToLabel: String? = null,
         replyToText: String? = null
     ) {
+        // v1.9.82: saat ada lari service, service juga menulis pesan —
+        // muat ulang dulu supaya pesan service tidak tertimpa simpanan lokal
+        // yang kedaluwarsa.
+        if (relayRunningGroupId != null || autoRunningGroupId != null) {
+            groupMessages = groupRepository.loadMessages()
+        }
         if (text.isBlank() && attachment == null) return
         val message = LocalGroupMessage(
             id = groupRepository.newMessageId(),
@@ -652,41 +742,11 @@ class MainActivity : ComponentActivity() {
     // ------------------------------------------------------------------
 
     private fun buildTranscript(group: LocalGroup): String {
-        val msgs = groupMessages.filter { it.groupId == group.id }
-        val memberNames = accounts.filter { it.id in group.memberIds }
-            .joinToString(", ") { it.label }
-            .ifBlank { "-" }
-        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale("id", "ID"))
-        val dateFmt = java.text.SimpleDateFormat(
-            "dd MMM yyyy, HH:mm", java.util.Locale("id", "ID")
-        )
-        return buildString {
-            appendLine("Log Percakapan Grup \"${group.name}\"")
-            appendLine("Muse Multi • diperbarui ${dateFmt.format(java.util.Date())}")
-            appendLine("Anggota: $memberNames")
-            appendLine("============================================================")
-            appendLine()
-            msgs.forEach { msg ->
-                appendLine("[${timeFmt.format(java.util.Date(msg.epochMs))}] ${msg.senderLabel}:")
-                if (msg.replyToLabel != null && msg.replyToText != null) {
-                    appendLine("(membalas ${msg.replyToLabel}: ${msg.replyToText.take(200)})")
-                }
-                appendLine(msg.text)
-                if (msg.attachmentName != null) {
-                    appendLine("[lampiran: ${msg.attachmentName}]")
-                }
-                appendLine()
-            }
-            appendLine("============================================================")
-            appendLine("Akhir log • ${msgs.size} pesan")
-        }
+        return GroupTranscript.buildTranscript(group, groupMessages, accounts)
     }
 
     private fun saveTranscriptFile(group: LocalGroup) {
-        runCatching {
-            val dir = File(filesDir, "transcripts").apply { mkdirs() }
-            File(dir, "${group.id}.txt").writeText(buildTranscript(group))
-        }
+        GroupTranscript.saveTranscriptFile(this, group, groupMessages, accounts)
     }
 
     private fun transcriptFileName(group: LocalGroup): String {
@@ -876,15 +936,6 @@ class MainActivity : ComponentActivity() {
     // Rotasi grup: pesan diteruskan bergiliran ke sesi muse.ai tiap akun.
     // ------------------------------------------------------------------
 
-    private open class RelayException(message: String) : Exception(message)
-
-    /** v1.9.3: giliran dilewati karena akun tidak konek di muse.ai
-     *  ("Tidak ada aktivitas"). Berbeda dari RelayException biasa — lari
-     *  rotasi LANJUT ke anggota berikutnya, bukan berhenti total. */
-    private class MemberOfflineException(message: String) : RelayException(message)
-
-    private data class RelayTurnResult(val reply: String, val attachment: GroupAttachment? = null)
-
     private fun setGroupRelay(group: LocalGroup, enabled: Boolean, rounds: Int) {
         RelayLog.add("ROTASI", "mode ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\" • $rounds putaran")
         val updated = groups.map { item ->
@@ -916,16 +967,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopRelay() {
-        if (relayJob?.isActive == true) {
-            relayStopRequested = true
+        if (relayRunningGroupId != null) {
             relayStatusText = "Menghentikan rotasi…"
+            AutoRelayService.requestStop(this)
         }
-    }
-
-    private sealed interface RelayOutcome {
-        data object Completed : RelayOutcome
-        data object Stopped : RelayOutcome
-        data class Failed(val reason: String) : RelayOutcome
     }
 
     private fun startRelay(group: LocalGroup, triggerText: String, triggerAttachmentUri: Uri? = null) {
@@ -934,40 +979,18 @@ class MainActivity : ComponentActivity() {
             appendGroupMessage(group, "Sistem", "Rotasi butuh minimal 2 akun anggota di grup ini.")
             return
         }
-        if (autoJob?.isActive == true || autoRunningGroupId != null) {
+        if (autoRunningGroupId != null) {
             appendGroupMessage(group, "Sistem", "Rotasi tidak bisa dimulai saat Mode Otomatis sedang berjalan.")
             return
         }
-        relayStopRequested = false
-        // v1.7.0: layanan latar menjaga proses tetap hidup selama lari —
-        // tanpa ini, aplikasi yang diminimize bisa dibekukan/dimatikan
-        // sistem di tengah giliran (log 09:44: jeda 4,5 menit tanpa log,
-        // lalu aplikasi mulai ulang 09:53).
-        AutoRelayService.startRelay(this, group.name, group.relayRounds.coerceIn(1, 10))
-        relayJob = lifecycleScope.launch {
-            try {
-                appendGroupMessage(
-                    group, "Sistem",
-                    "Rotasi dimulai • ${group.relayRounds.coerceIn(1, 10)} putaran • ${members.size} akun" +
-                        if (group.qaMode) " • Tanya Jawab" else ""
-                )
-                when (val outcome = runRelayLoop(group, triggerText, triggerAttachmentUri, qaMode = group.qaMode)) {
-                    RelayOutcome.Completed -> appendGroupMessage(
-                        group, "Sistem",
-                        "Rotasi selesai • ${group.relayRounds.coerceIn(1, 10)} putaran."
-                    )
-                    RelayOutcome.Stopped -> appendGroupMessage(group, "Sistem", "Rotasi dihentikan.")
-                    // v1.9.17: bubble "Rotasi berhenti" dihapus atas permintaan
-                    // Yagi — kegagalan tetap tercatat di log teknis, tapi tidak
-                    // lagi muncul sebagai bubble di chat grup.
-                    is RelayOutcome.Failed -> Unit
-                }
-            } finally {
-                MuseNotificationHelper.cancelRelayNotification(this@MainActivity, group.id)
-                if (autoJob?.isActive != true && autoRunningGroupId == null) {
-                    AutoRelayService.stop(this@MainActivity)
-                }
-            }
+        if (relayRunningGroupId != null) return
+        // v1.9.82: lari diserahkan ke service (loop tidak lagi di Activity).
+        // Pesan "Rotasi dimulai" ditulis service supaya tetap muncul walau
+        // Activity sudah mati.
+        maybeRequestBatteryExemption {
+            relayRunningGroupId = group.id
+            relayStatusText = "Memulai rotasi…"
+            AutoRelayService.startRun(this, group, RelayRun.MODE_RELAY, triggerText, triggerAttachmentUri)
         }
     }
 
@@ -978,121 +1001,13 @@ class MainActivity : ComponentActivity() {
      * menghitung cap Mode Otomatis); [statusTextFor] boleh mengganti teks
      * status tiap giliran (progres Mode Otomatis).
      */
-    private suspend fun runRelayLoop(
-        group: LocalGroup,
-        triggerText: String,
-        triggerAttachmentUri: Uri? = null,
-        onMemberTurn: ((MuseAccount) -> Unit)? = null,
-        statusTextFor: ((MuseAccount, Int, Int) -> String)? = null,
-        /** Mode Tanya Jawab (v1.8.0): satu putaran, tiap anggota menjawab
-         *  pertanyaan pemicu secara langsung. Mode Otomatis selalu false. */
-        qaMode: Boolean = false
-    ): RelayOutcome {
-        val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
-        if (members.size < 2) return RelayOutcome.Failed("butuh minimal 2 akun anggota di grup ini.")
-        relayRunningGroupId = group.id
-        val rounds = if (qaMode) 1 else group.relayRounds.coerceIn(1, 10)
-        val transcript = mutableListOf<Pair<String, String>>()
-        transcript.add("Kamu" to triggerText)
-        val seenCount = HashMap<String, Int>()
-        try {
-            RelayLog.add(
-                "ROTASI",
-                "MULAI grup \"${group.name}\" • $rounds putaran" +
-                    (if (qaMode) " • Tanya Jawab" else "") +
-                    " • anggota: " +
-                    members.joinToString(", ") { it.label } +
-                    " • pemicu: \"$triggerText\""
-            )
-            var stopped = false
-            for (round in 1..rounds) {
-                if (stopped) break
-                for (member in members) {
-                    if (relayStopRequested) {
-                        stopped = true
-                        break
-                    }
-                    val fromIndex = seenCount[member.id] ?: 0
-                    val newEntries = transcript
-                        .subList(fromIndex, transcript.size)
-                        .filter { it.first != member.label }
-                    if (!qaMode && newEntries.isEmpty()) continue
-                    relayStageAccountId = member.id
-                    relayStatusText = statusTextFor?.invoke(member, round, rounds)
-                        ?: "Giliran ${member.label} • putaran $round/$rounds…"
-                    val prompt = if (qaMode) {
-                        GroupRelay.buildQaPrompt(member.label, group.name, triggerText)
-                    } else {
-                        GroupRelay.buildPrompt(
-                            groupName = group.name,
-                            memberLabel = member.label,
-                            memberNames = members.map { it.label },
-                            entries = newEntries
-                        )
-                    }
-                    val attachmentForTurn =
-                        if (round == 1 && member == members.first()) triggerAttachmentUri else null
-                    // v1.9.3: anggota yang akunnya tidak konek dilewati saja,
-                    // lari lanjut ke anggota berikutnya (bukan berhenti total).
-                    val result = try {
-                        runRelayTurn(member, prompt, attachmentForTurn)
-                    } catch (e: MemberOfflineException) {
-                        RelayLog.add("ROTASI", "LEWATI ${member.label}: ${e.message}")
-                        appendGroupMessage(
-                            group,
-                            "Sistem",
-                            "⚠ ${member.label} dilewati — akunnya tidak konek (Tidak ada aktivitas di muse.ai). Buka akun itu di tab Akun, pastikan hijaunya nyala."
-                        )
-                        continue
-                    }
-                    appendGroupMessage(
-                        group, member.label, result.reply,
-                        senderId = member.id, attachment = result.attachment
-                    )
-                    transcript.add(member.label to result.reply)
-                    seenCount[member.id] = transcript.size
-                    onMemberTurn?.invoke(member)
-                    // v1.9.0: notifikasi obrolan di lock screen — kecuali pengguna
-                    // sedang melihat grup ini di foreground.
-                    if (!(GroupChatNavigation.appInForeground && GroupChatNavigation.openGroupId == group.id)) {
-                        MuseNotificationHelper.showRelayTurn(
-                            this@MainActivity, group.id, group.name, member.label, result.reply
-                        )
-                    }
-                }
-            }
-            RelayLog.add("ROTASI", "SELESAI grup \"${group.name}\"${if (stopped) " (dihentikan pengguna)" else ""}")
-            return if (stopped) RelayOutcome.Stopped else RelayOutcome.Completed
-        } catch (e: RelayException) {
-            RelayLog.add("ROTASI", "BERHENTI: ${e.message}")
-            return RelayOutcome.Failed(e.message ?: "gangguan tak terduga")
-        } catch (e: CancellationException) {
-            RelayLog.add("ROTASI", "TERPUTUS: proses rotasi dibatalkan sistem (aplikasi menyegarkan tampilannya)")
-            appendGroupMessage(
-                group,
-                "Sistem",
-                "Rotasi terputus di tengah jalan (aplikasi menyegarkan tampilannya). Kirim pesan lagi untuk mengulang."
-            )
-            throw e
-        } catch (e: Exception) {
-            RelayLog.add("ROTASI", "BERHENTI (error): ${e.message}")
-            return RelayOutcome.Failed(e.message ?: "gangguan tak terduga")
-        } finally {
-            relayRunningGroupId = null
-            relayStageAccountId = null
-            relayStatusText = ""
-            relayPendingAttachmentUri = null
-            webViewManager.pauseAllWebViews()
-        }
-    }
-
     // ------------------------------------------------------------------
     // Mode Otomatis: akun anggota terus saling membalas sendiri di latar
     // belakang (untuk riset). Satu lari = satu rotasi penuh; antar lari
     // ada jeda; tiap giliran anggota yang selesai dihitung ke cap.
     // Berhenti bila: cap tercapai, tombol Berhenti, atau error (kuota/auth/
-    // timeout). Loop berjalan di coroutine MainActivity — bila aplikasi
-    // digeser dari recent-apps, proses mati dan Mode Otomatis ikut berhenti.
+    // timeout). Loop berjalan di AutoRelayService (v1.9.82) — tahan
+    // di-swipe dari recents, service restart dan lanjut dari posisi tersimpan.
     // ------------------------------------------------------------------
 
     private fun setAutoSettings(group: LocalGroup, maxTurns: Int, delaySec: Int) {
@@ -1124,8 +1039,8 @@ class MainActivity : ComponentActivity() {
             appendGroupMessage(group, "Sistem", "Mode Otomatis butuh minimal 2 akun anggota di grup ini.")
             return
         }
-        if (autoJob?.isActive == true || autoRunningGroupId != null) return
-        if (relayJob?.isActive == true) {
+        if (autoRunningGroupId != null) return
+        if (relayRunningGroupId != null) {
             appendGroupMessage(group, "Sistem", "Mode Otomatis tidak bisa dimulai saat rotasi sedang berjalan.")
             return
         }
@@ -1137,117 +1052,78 @@ class MainActivity : ComponentActivity() {
             )
             return
         }
-        val maxTurns = group.autoMaxTurns.coerceIn(1, 100)
-        val delaySec = group.autoDelaySec.coerceIn(5, 60)
-        autoMaxTurns = maxTurns
-        autoTurnsUsed = 0
-        autoRunningGroupId = group.id
-        relayStopRequested = false
-        AutoRelayService.start(this, group.name, 0, maxTurns)
-        RelayLog.add(
-            "OTOMATIS",
-            "MULAI grup \"${group.name}\" • maks $maxTurns giliran • jeda ${delaySec}dtk • anggota: " +
-                members.joinToString(", ") { it.label }
-        )
-        appendGroupMessage(
-            group, "Sistem",
-            // v1.9.24: gelembung jadi satu baris pendek sesuai permintaan
-            // Yagi ("Otomatis rotasi 10 jeda 5detik anggota saling
-            // membalas", teks tengah); angka tetap dinamis dari setelan.
-            "Otomatis rotasi $maxTurns jeda ${delaySec}detik anggota saling membalas"
-        )
-        autoJob = lifecycleScope.launch {
-            try {
-                var runNo = 0
-                while (autoTurnsUsed < maxTurns) {
-                    if (relayStopRequested) {
-                        appendGroupMessage(group, "Sistem", "Mode Otomatis dihentikan.")
-                        RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\" • $autoTurnsUsed giliran")
-                        break
-                    }
-                    if (latestTranscriptEntries(group).isEmpty()) {
-                        appendGroupMessage(group, "Sistem", "Mode Otomatis berhenti: tidak ada pesan untuk dilanjutkan.")
-                        break
-                    }
-                    runNo++
-                    RelayLog.add("OTOMATIS", "lari ke-$runNo grup \"${group.name}\" • giliran $autoTurnsUsed/$maxTurns")
-                    val turnsBeforeRun = autoTurnsUsed
-                    val outcome = runRelayLoop(
-                        group,
-                        "Lanjutkan diskusi.",
-                        null,
-                        onMemberTurn = {
-                            autoTurnsUsed++
-                            AutoRelayService.updateProgress(
-                                this@MainActivity, group.name, autoTurnsUsed, maxTurns
-                            )
-                        },
-                        statusTextFor = { member, _, _ ->
-                            "Giliran ke-${autoTurnsUsed + 1} dari maks $maxTurns • ${member.label}…"
-                        }
-                    )
-                    when (outcome) {
-                        is RelayOutcome.Failed -> {
-                            appendGroupMessage(group, "Sistem", "Mode Otomatis berhenti: ${outcome.reason}")
-                            RelayLog.add("OTOMATIS", "BERHENTI (error) grup \"${group.name}\": ${outcome.reason}")
-                            break
-                        }
-                        RelayOutcome.Stopped -> {
-                            appendGroupMessage(group, "Sistem", "Mode Otomatis dihentikan.")
-                            RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\" • $autoTurnsUsed giliran")
-                            break
-                        }
-                        RelayOutcome.Completed -> {
-                            // Lanjut ke lari berikut, atau selesai bila cap tercapai.
-                            // Pengaman: bila satu lari tidak menghasilkan giliran
-                            // sama sekali, berhenti daripada berputar tanpa henti.
-                            if (autoTurnsUsed == turnsBeforeRun) {
-                                appendGroupMessage(
-                                    group, "Sistem",
-                                    "Mode Otomatis berhenti: tidak ada giliran baru yang terjadi."
-                                )
-                                RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\": lari tanpa giliran")
-                                break
-                            }
-                        }
-                    }
-                    if (autoTurnsUsed >= maxTurns) {
-                        appendGroupMessage(group, "Sistem", "Mode Otomatis selesai • $autoTurnsUsed giliran.")
-                        RelayLog.add("OTOMATIS", "SELESAI grup \"${group.name}\" • $autoTurnsUsed giliran")
-                        break
-                    }
-                    // Jeda antar lari — bisa dipotong tombol Berhenti.
-                    var waited = 0
-                    while (waited < delaySec) {
-                        if (relayStopRequested) break
-                        relayStatusText = "Mode Otomatis • jeda ${delaySec - waited} detik sebelum lari berikutnya…"
-                        delay(1_000L)
-                        waited++
-                    }
-                    if (relayStopRequested) {
-                        appendGroupMessage(group, "Sistem", "Mode Otomatis dihentikan.")
-                        RelayLog.add("OTOMATIS", "BERHENTI grup \"${group.name}\" • $autoTurnsUsed giliran")
-                        break
-                    }
-                }
-            } finally {
-                autoRunningGroupId = null
-                relayStatusText = ""
-                MuseNotificationHelper.cancelRelayNotification(this@MainActivity, group.id)
-                // Layanan dipakai bersama rotasi manual (v1.7.0): jangan
-                // dimatikan bila ada lari manual yang masih jalan.
-                if (relayJob?.isActive != true) {
-                    AutoRelayService.stop(this@MainActivity)
-                }
-            }
+        // v1.9.82: lari diserahkan ke service (loop tidak lagi di Activity).
+        maybeRequestBatteryExemption {
+            autoRunningGroupId = group.id
+            relayStatusText = "Memulai Mode Otomatis…"
+            AutoRelayService.startRun(this, group, RelayRun.MODE_AUTO, "Lanjutkan diskusi.", null)
         }
     }
 
     private fun stopAutoMode() {
-        if (autoJob?.isActive == true || autoRunningGroupId != null) {
-            relayStopRequested = true
+        if (autoRunningGroupId != null) {
             relayStatusText = "Menghentikan Mode Otomatis…"
+            AutoRelayService.requestStop(this)
         }
+    }
+
+    /** v1.9.82: sebelum lari pertama tiap sesi aplikasi, tawarkan
+     *  pengecualian optimasi baterai supaya service bisa restart setelah
+     *  di-swipe. Tidak memblokir lari — "Nanti" tetap lanjut seperti biasa. */
+    private fun maybeRequestBatteryExemption(onContinue: () -> Unit) {
+        if (batteryPromptShownThisSession || BatteryOpt.isExempt(this)) {
+            onContinue()
+            return
+        }
+        batteryPromptShownThisSession = true
+        AlertDialog.Builder(this)
+            .setTitle("Izinkan berjalan di latar belakang")
+            .setMessage("Biar rotasi tetap jalan setelah aplikasi di-swipe dari recents, izinkan Muse Multi mengabaikan optimasi baterai.")
+            .setPositiveButton("Izinkan") { _, _ ->
+                BatteryOpt.requestExemption(this)
+                onContinue()
+            }
+            .setNegativeButton("Nanti") { _, _ -> onContinue() }
+            .setOnCancelListener { onContinue() }
+            .show()
+    }
+
+    /** Status izin untuk layar onboarding perizinan (v1.9.82). */
+    private fun isNotificationGranted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            this, Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun isCameraGranted(): Boolean =
+        ContextCompat.checkSelfPermission(
+            this, Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+
+    private fun mediaPermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO
+            )
+        } else {
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+
+    private fun isMediaGranted(): Boolean =
+        mediaPermissions().all {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+
+    private fun isPermissionsOnboarded(): Boolean =
+        getSharedPreferences(ThemeState.PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("permissions_onboarded", false)
+
+    private fun markPermissionsOnboarded() {
+        getSharedPreferences(ThemeState.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean("permissions_onboarded", true).apply()
     }
 
     /** Pemanasan sesi saat aplikasi dibuka (v1.6.7, v1.6.9).
@@ -1274,7 +1150,7 @@ class MainActivity : ComponentActivity() {
                 // jadi pemanasan yang jalan berbarengan dengan giliran bisa
                 // membekukan halaman giliran itu (log 09:54: eosxda tidak
                 // pernah dapat composer sementara pemanasan denzxda jalan).
-                if (relayJob?.isActive == true || autoJob?.isActive == true) {
+                if (relayRunningGroupId != null || autoRunningGroupId != null) {
                     RelayLog.add("ROTASI", "pemanasan dihentikan — rotasi/otomatis sedang berjalan")
                     return@launch
                 }
@@ -1332,16 +1208,6 @@ class MainActivity : ComponentActivity() {
      *  (document.hidden) dan muse.ai bisa menahan/menunda balasan.
      *  Dipanggil tiap giliran setelah halaman termuat (dan setelah muat
      *  ulang) supaya lari tetap jalan di latar belakang. */
-    private suspend fun keepPageVisible(webView: WebView) {
-        GroupRelay.evalJs(
-            webView,
-            "(function(){try{" +
-                "Object.defineProperty(Document.prototype,'visibilityState',{get:function(){return 'visible';},configurable:true});" +
-                "Object.defineProperty(Document.prototype,'hidden',{get:function(){return false;},configurable:true});" +
-                "}catch(e){} return 'ok';})()"
-        )
-    }
-
     /** v1.9.19: "bangunkan hantu" v3 — ketuk di AREA PESAN (di atas composer),
      *  bukan di tengah WebView. v1.9.15 (ghost v2) masih memunculkan keyboard
      *  sekali (video 17:54, giliran Blackxda): bila sesi sedang di halaman
@@ -1351,41 +1217,6 @@ class MainActivity : ComponentActivity() {
      *  composer); bila kotak tidak terbaca, jatuh ke seperempat atas layar.
      *  Tetap tanpa focus() dan dengan jaring pengaman sembunyikan keyboard
      *  700ms setelah ketuk. Mengembalikan cara bangunkan, untuk log teknis. */
-    private suspend fun wakeRelayWebView(webView: WebView): String {
-        val rect = GroupRelay.composerRect(webView)
-        val tapped = withContext(Dispatchers.Main) {
-            val w = webView.width
-            val h = webView.height
-            if (w <= 0 || h <= 0) return@withContext "no-view"
-            val density = webView.resources.displayMetrics.density
-            val (x, y) = if (rect != null) {
-                val aboveComposer = rect.y * webView.scale - 40f * density
-                val clampedY = aboveComposer.coerceIn(
-                    16f * density,
-                    (h - 16f * density).coerceAtLeast(16f * density)
-                )
-                (w / 2f) to clampedY
-            } else {
-                (w / 2f) to (h * 0.25f)
-            }
-            webView.requestFocus()
-            val downTime = SystemClock.uptimeMillis()
-            webView.dispatchTouchEvent(
-                MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
-            )
-            webView.dispatchTouchEvent(
-                MotionEvent.obtain(downTime, downTime + 80, MotionEvent.ACTION_UP, x, y, 0)
-            )
-            if (rect != null) "atas-composer" else "fallback-atas"
-        }
-        delay(700L)
-        withContext(Dispatchers.Main) {
-            val imm = webView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.hideSoftInputFromWindow(webView.windowToken, 0)
-        }
-        return "ghost v3 $tapped"
-    }
-
     /**
      * Panggung rotasi permanen (v1.7.0). WebView giliran rotasi tinggal di
      * sini — di root Activity, di luar layar grup — supaya pindah tab, tutup
@@ -1532,507 +1363,6 @@ class MainActivity : ComponentActivity() {
                 onRendererGone = { warmAccountIds = webViewManager.warmAccountIds },
                 onShowFileChooser = ::launchFileChooser
             ).also { warmAccountIds = webViewManager.warmAccountIds }
-        }
-    }
-
-    private fun describeProbe(p: GroupRelay.ProbeState?): String {
-        if (p == null) return "probe=null"
-        return "url=${p.url} judul=\"${p.title}\" composer=${p.composerFound} " +
-            "isiKolom=${p.composerLen}char cuplikan=\"${p.composerSnippet}\" " +
-            "pesanUser=${p.userCount} pesanAssistant=${p.assistantCount} " +
-            "generating=${p.generating} teksBalasan=${p.lastAssistantText.length}char"
-    }
-
-    /** Nama tampilan sebuah URI lampiran (kolom OpenableColumns, atau nama file). */
-    private fun attachmentDisplayName(uri: Uri): String? {
-        if (uri.scheme == "content") {
-            runCatching {
-                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            cursor.getString(0)?.takeIf { it.isNotBlank() }?.let { return it }
-                        }
-                    }
-            }
-        }
-        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-    }
-
-    /** Membaca isi URI lampiran, maksimal [maxBytes]; null bila gagal / terlalu besar. */
-    private fun readAttachmentBytes(uri: Uri, maxBytes: Int): ByteArray? {
-        return runCatching {
-            val stream = if (uri.scheme == "file") {
-                java.io.FileInputStream(java.io.File(uri.path ?: return null))
-            } else {
-                contentResolver.openInputStream(uri) ?: return null
-            }
-            stream.use {
-                val buf = ByteArray(32 * 1024)
-                val out = java.io.ByteArrayOutputStream()
-                var total = 0
-                while (true) {
-                    val n = it.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > maxBytes) return null
-                    out.write(buf, 0, n)
-                }
-                out.toByteArray()
-            }
-        }.getOrNull()
-    }
-
-    private suspend fun runRelayTurn(
-        account: MuseAccount,
-        prompt: String,
-        attachmentUri: Uri? = null
-    ): RelayTurnResult {
-        val tag = "ROTASI"
-        val webView = obtainRelayWebView(account)
-        attachToRelayStage(webView)
-        webViewManager.resumeActiveWebView(account.id)
-        RelayLog.add(tag, "--- giliran ${account.label} ---")
-        RelayLog.add(tag, "prompt (${prompt.length} char): " + prompt.replace("\n", " ⏎ ").take(500))
-
-        val currentUrl = withContext(Dispatchers.Main) { webView.url }
-        if (currentUrl.isNullOrBlank() || currentUrl == "about:blank") {
-            withContext(Dispatchers.Main) { webView.loadUrl(account.targetUrl) }
-            RelayLog.add(tag, "memuat ${account.targetUrl}")
-        }
-
-        // Tunggu kolom chat muncul (halaman selesai dimuat & akun sudah login).
-        relayStatusText = "Membuka sesi ${account.label}…"
-        var composerState = "no-composer"
-        val waitStart = System.currentTimeMillis()
-        var lastLoggedState = ""
-        while (System.currentTimeMillis() - waitStart < 45_000L) {
-            if (relayStopRequested) throw RelayException("dihentikan pengguna.")
-            composerState = GroupRelay.checkComposer(webView)
-            if (composerState != lastLoggedState) {
-                RelayLog.add(tag, "cek composer ${account.label}: $composerState")
-                lastLoggedState = composerState
-            }
-            if (composerState == "ready") break
-            if (composerState == "login") {
-                throw RelayException(
-                    "akun ${account.label} belum login di muse.ai. Buka akunnya di tab Akun, login dulu, lalu coba lagi."
-                )
-            }
-            delay(1_000L)
-        }
-        if (composerState != "ready") {
-            RelayLog.add(tag, "composer tidak siap: ${describeProbe(GroupRelay.probeState(webView))}")
-            throw RelayException(
-                "kolom chat muse.ai untuk akun ${account.label} tidak ditemukan (halaman belum siap / tampilan berubah)."
-            )
-        }
-        delay(800L)
-        // v1.9.45: halaman harus mengira dirinya terlihat — kalau aplikasi
-        // diminimize, Chromium menandai halaman tersembunyi dan muse.ai
-        // bisa menahan balasan. Dipanggil tiap giliran setelah halaman
-        // termuat (dan setelah muat ulang) supaya lari jalan di latar.
-        keepPageVisible(webView)
-
-        // v1.9.12: bangunkan sesi cara hantu — tanpa keyboard.
-        val wakeHow = wakeRelayWebView(webView)
-        RelayLog.add(tag, "bangunkan sesi ${account.label} (ghost: $wakeHow)")
-
-        // v1.9.7: pastikan masih di halaman chat setelah ketukan — bila halaman
-        // berpindah (mis. ke daftar chat), muat ulang sesi dan tunggu composer.
-        var composerState2 = GroupRelay.checkComposer(webView)
-        if (composerState2 != "ready") {
-            RelayLog.add(tag, "composer ${account.label} hilang setelah ketukan ($composerState2) — muat ulang halaman")
-            withContext(Dispatchers.Main) { webView.loadUrl(account.targetUrl) }
-            val recoverStart = System.currentTimeMillis()
-            var recovered = false
-            while (System.currentTimeMillis() - recoverStart < 30_000L) {
-                if (relayStopRequested) throw RelayException("dihentikan pengguna.")
-                composerState2 = GroupRelay.checkComposer(webView)
-                if (composerState2 == "ready") { recovered = true; break }
-                if (composerState2 == "login") {
-                    throw RelayException(
-                        "akun ${account.label} belum login di muse.ai. Buka akunnya di tab Akun, login dulu, lalu coba lagi."
-                    )
-                }
-                delay(1_000L)
-            }
-            if (!recovered) {
-                throw RelayException(
-                    "kolom chat muse.ai untuk akun ${account.label} tidak ditemukan setelah muat ulang (halaman berpindah saat membangunkan sesi)."
-                )
-            }
-            delay(800L)
-            keepPageVisible(webView)
-        }
-
-        val baseline = GroupRelay.probeState(webView)
-        RelayLog.add(tag, "baseline ${account.label}: ${describeProbe(baseline)}")
-        val baseAssistant = baseline?.assistantCount ?: 0
-        val baseUser = baseline?.userCount ?: 0
-
-        // v1.9.38: jeda penyelesaian 1 detik DIHAPUS (Yagi: "potong jeda") —
-        // pengaman kirim yang ketat (prompt harus tampak di halaman, sampai
-        // 3 percobaan + kirim ulang) sudah cukup; hemat ~1 dtk/giliran.
-        RelayLog.add(tag, "sensus DOM ${account.label}: " + GroupRelay.domCensus(webView).take(900))
-
-        // Lampiran balasan yang sudah ada di halaman (acuan untuk mendeteksi
-        // lampiran baru yang dibagikan akun ini di balasannya).
-        val baseLinks = GroupRelay.attachmentLinks(webView)
-
-        if (attachmentUri != null) {
-            relayPendingAttachmentUri = attachmentUri
-            relayAttachmentDelivered = false
-            relayStatusText = "Melampirkan file ke ${account.label}…"
-            // Langkah 0 (v1.5.8): injeksi data. Pemilih file WebView TIDAK PERNAH
-            // terbuka dari klik JS (log 07:30 & 07:33: input & tombol terklik,
-            // chooser tetap diam — klik tanpa gestur pengguna tidak memicu
-            // chooser di WebView ini), jadi berkas disuntikkan langsung ke
-            // input file composer lewat DataTransfer + event 'change', memakai
-            // jalur unggah halaman itu sendiri. Batas 8 MB (base64 via JS).
-            val attachName = attachmentDisplayName(attachmentUri)
-            val attachMime = contentResolver.getType(attachmentUri) ?: "application/octet-stream"
-            val attachBytes = withContext(Dispatchers.IO) {
-                readAttachmentBytes(attachmentUri, 8 * 1024 * 1024)
-            }
-            if (attachBytes != null && attachName != null) {
-                val b64 = android.util.Base64.encodeToString(attachBytes, android.util.Base64.NO_WRAP)
-                val dataResult = GroupRelay.attachFileData(webView, b64, attachName, attachMime)
-                RelayLog.add(tag, "lampirkan ke ${account.label} [data]: $dataResult")
-                if (dataResult == "injected") {
-                    // Unggahan butuh waktu: tunggu nama file muncul sebagai
-                    // chip lampiran di composer (maks 10 detik).
-                    val probeStart = System.currentTimeMillis()
-                    while (System.currentTimeMillis() - probeStart < 10_000L) {
-                        if (GroupRelay.pageText(webView).contains(attachName)) {
-                            relayAttachmentDelivered = true
-                            break
-                        }
-                        delay(1_000L)
-                    }
-                    RelayLog.add(
-                        tag,
-                        if (relayAttachmentDelivered) "chip lampiran '$attachName' terlihat di composer ${account.label}"
-                        else "chip lampiran '$attachName' tidak muncul di composer ${account.label} setelah injeksi"
-                    )
-                }
-            } else {
-                RelayLog.add(tag, "lampiran ${account.label}: lewati injeksi data (nama/file tidak terbaca atau >8 MB)")
-            }
-            if (!relayAttachmentDelivered) {
-                // Cadangan: pemilih file (input, tombol, menu) — sejauh ini
-                // tidak pernah membuka chooser, tapi tetap dicoba.
-                val attachSteps = listOf(
-                    "input" to suspend { GroupRelay.clickAttachInput(webView) },
-                    "tombol" to suspend { GroupRelay.clickAttach(webView) },
-                    "menu" to suspend { GroupRelay.clickAttachMenu(webView) }
-                )
-                for ((stepName, step) in attachSteps) {
-                    if (relayAttachmentDelivered) break
-                    val result = step()
-                    RelayLog.add(tag, "lampirkan ke ${account.label} [$stepName]: $result")
-                    if (result.startsWith("clicked")) {
-                        val attachStart = System.currentTimeMillis()
-                        while (System.currentTimeMillis() - attachStart < 2_500L) {
-                            if (relayAttachmentDelivered) break
-                            delay(500L)
-                        }
-                    }
-                }
-            }
-            if (relayAttachmentDelivered) {
-                RelayLog.add(tag, "lampiran TERPASANG di sesi ${account.label}")
-            } else {
-                RelayLog.add(tag, "lampiran tidak terpasang di sesi ${account.label} (chooser tidak terbuka) — lanjut teks saja")
-            }
-            relayPendingAttachmentUri = null
-        }
-        // Jangkar teks: selector pesan halaman ini tidak stabil (hitungan pesan
-        // selalu 0 di log), jadi verifikasi kirim & tangkap balasan memakai teks
-        // halaman (innerText) dengan jangkar kepala & ekor prompt. Kemunculan
-        // kepala prompt harus BERTAMBAH dari baseline — sesi yang sama bisa
-        // berisi prompt lama yang identik dari lari sebelumnya.
-        val promptHead = prompt.take(80)
-        val promptTail = prompt.substringAfterLast("\n").takeLast(60)
-        fun occOf(text: String): Int =
-            if (promptHead.isEmpty()) 0 else text.split(promptHead).size - 1
-        // v1.9.2 (log #8): saat model belum mulai menulis, area balasan berisi
-        // label status "Masih mengirim" — teks statis yang lolos uji stabilitas
-        // (3-6 poll tak berubah) lalu tercatat sebagai balasan palsu 14 char dan
-        // meracuni transkrip (9 dari 28 giliran di log #8). Baris-baris status
-        // ini dibuang; bila tak tersisa teks, anggap belum ada balasan.
-        val generatingStatusLines = setOf(
-            "masih mengirim",
-            "mengirim",
-            "mengetik",
-            "masih mengetik",
-            "memuat",
-            "memuat obrolan",
-            "memuat pesan yang diformat",
-            "memuat navigasi seluler"
-        )
-        fun isGeneratingStatusLine(line: String): Boolean {
-            val normalized = line.trim().trimEnd('…', '.').trim().lowercase()
-            return normalized in generatingStatusLines
-        }
-        fun extractReply(text: String, minOcc: Int): String {
-            if (occOf(text) <= minOcc) return ""
-            val headIdx = text.lastIndexOf(promptHead)
-            if (headIdx < 0) return ""
-            val tailIdx = text.indexOf(promptTail, headIdx)
-            if (tailIdx < 0) return ""
-            var rest = text.substring(tailIdx + promptTail.length)
-            val cut = rest.indexOf("Kirim pesan")
-            if (cut >= 0) rest = rest.substring(0, cut)
-            var cleaned = rest.lines()
-                .map { it.trim() }
-                .filter { line -> line.isNotEmpty() && !isGeneratingStatusLine(line) }
-                .joinToString("\n")
-                .trim()
-            if (cleaned.lowercase().startsWith("masih mengirim")) {
-                cleaned = cleaned.substring("masih mengirim".length)
-                    .trim().trimStart('…', '.', ':', '—').trim()
-            }
-            return cleaned.take(2_500).trim()
-        }
-        val baseOcc = occOf(GroupRelay.pageText(webView))
-        RelayLog.add(tag, "jangkar teks ${account.label}: kemunculan prompt di baseline=$baseOcc")
-
-        suspend fun finishTurn(reply: String): RelayTurnResult {
-            val replyAttachment = captureReplyAttachment(webView, baseLinks)
-            return RelayTurnResult(reply.take(6_000), replyAttachment)
-        }
-
-        // Kirim dengan percobaan berulang. Pesan dianggap terkirim HANYA bila pesan
-        // pengguna/balasan benar-benar muncul di halaman, atau halaman sedang
-        // memproses (generating) dengan kolom kosong pada dua probe berurutan.
-        // (Pelajaran dari log 2026-12-07: kolom kosong saja BUKAN bukti terkirim —
-        // pesan bisa hilang diam-diam bila klien chat belum siap.)
-        relayStatusText = "Mengirim pesan ke ${account.label}…"
-        var sent = false
-        var attempt = 0
-        while (!sent && attempt < 3) {
-            attempt++
-            val before = GroupRelay.probeState(webView)
-            if ((before?.composerLen ?: 0) < prompt.length / 2) {
-                val fillResult = GroupRelay.fillComposer(webView, prompt)
-                RelayLog.add(tag, "percobaan #$attempt isi composer ${account.label}: $fillResult")
-                if (fillResult == "no-composer") {
-                    delay(1_000L)
-                    continue
-                }
-                delay(700L)
-                val afterFill = GroupRelay.probeState(webView)
-                RelayLog.add(tag, "percobaan #$attempt setelah isi: ${describeProbe(afterFill)}")
-                val snippet = afterFill?.composerSnippet?.trim().orEmpty()
-                val fillOk = (afterFill?.composerLen ?: 0) >= prompt.length / 2 ||
-                    (snippet.length >= 12 && prompt.contains(snippet.take(24)))
-                if (!fillOk) {
-                    RelayLog.add(tag, "percobaan #$attempt teks tidak masuk kolom — ulangi")
-                    delay(1_000L)
-                    continue
-                }
-            }
-            val sendResult = GroupRelay.clickSend(webView)
-            RelayLog.add(tag, "percobaan #$attempt klik kirim ${account.label}: $sendResult")
-            if (sendResult == "no-send") {
-                GroupRelay.pressEnter(webView)
-                RelayLog.add(tag, "percobaan #$attempt tombol kirim tidak ada — pakai Enter")
-            }
-            val watchStart = System.currentTimeMillis()
-            var genEmptyStreak = 0
-            while (System.currentTimeMillis() - watchStart < 12_000L) {
-                if (relayStopRequested) throw RelayException("dihentikan pengguna.")
-                delay(1_000L)
-                val p = GroupRelay.probeState(webView)
-                RelayLog.add(tag, "percobaan #$attempt verifikasi: ${describeProbe(p)}")
-                val occNow = occOf(GroupRelay.pageText(webView))
-                if (occNow > baseOcc) {
-                    RelayLog.add(tag, "percobaan #$attempt prompt TAMPAK di halaman (kemunculan $occNow > baseline $baseOcc)")
-                    sent = true
-                    break
-                }
-                if (p != null && p.generating && p.composerLen == 0) {
-                    genEmptyStreak++
-                    if (genEmptyStreak >= 2) {
-                        sent = true
-                        break
-                    }
-                } else {
-                    genEmptyStreak = 0
-                }
-            }
-            if (!sent) {
-                RelayLog.add(tag, "percobaan #$attempt TIDAK terbukti terkirim")
-                delay(1_000L)
-            }
-        }
-        if (!sent) {
-            throw RelayException(
-                "pesan tidak benar-benar terkirim dari sesi ${account.label} setelah 3 percobaan " +
-                    "(pesan tidak muncul di halaman chat-nya). Keadaan halamannya tercatat di log teknis."
-            )
-        }
-        RelayLog.add(tag, "pesan TERKIRIM ke ${account.label} (percobaan #$attempt), menunggu balasan…")
-
-        // Tunggu balasan baru selesai ditulis. Stabilitas teks adalah sinyal utama;
-        // status generating hanya memperketat syarat (tombol stop bisa berasal dari elemen lain).
-        relayStatusText = "Menunggu balasan ${account.label}…"
-        val deadline = System.currentTimeMillis() + 240_000L
-        var stableText: String? = null
-        var stablePolls = 0
-        var pollNo = 0
-        var lastSummary = ""
-        var sentAt = System.currentTimeMillis()
-        var resent = false
-        // v1.9.3: hitung poll berturut-turut saat akun tampak tidak konek.
-        var idleStreak = 0
-        while (System.currentTimeMillis() < deadline) {
-            if (relayStopRequested) throw RelayException("dihentikan pengguna.")
-            delay(1_000L)
-            pollNo++
-            val poll = GroupRelay.probeState(webView)
-            val pageTxt = GroupRelay.pageText(webView)
-            val occNow = occOf(pageTxt)
-            val replyNow = extractReply(pageTxt, baseOcc)
-            val summary = "kemunculan=$occNow gen=${poll?.generating} balasan=${replyNow.length}char"
-            if (summary != lastSummary || pollNo % 10 == 0) {
-                RelayLog.add(tag, "tunggu balasan #$pollNo: $summary")
-                lastSummary = summary
-            }
-            // Pesan terdeteksi jatuh: prompt tidak tampak di halaman sama sekali
-            // setelah 25 detik dan halaman tidak sedang memproses.
-            if (!resent && occNow <= baseOcc && poll?.generating != true &&
-                System.currentTimeMillis() - sentAt > 25_000L
-            ) {
-                resent = true
-                RelayLog.add(tag, "pesan terdeteksi JATUH (prompt tak tampak di halaman) — kirim ulang sekali")
-                relayStatusText = "Mengirim ulang ke ${account.label}…"
-                GroupRelay.fillComposer(webView, prompt)
-                delay(700L)
-                GroupRelay.clickSend(webView)
-                sentAt = System.currentTimeMillis()
-                idleStreak = 0
-                relayStatusText = "Menunggu balasan ${account.label}…"
-                continue
-            }
-            if (replyNow.isEmpty()) {
-                stableText = null
-                stablePolls = 0
-                // v1.9.3: akun tidak konek di muse.ai ("Tidak ada aktivitas")
-                // tidak akan menjawab — jangan bakar waktu sampai timeout
-                // 4 menit. Bila balasan masih kosong DAN label itu tampak
-                // terus-menerus, lewati anggota ini. Batas 30 detik bila
-                // tidak sedang memproses; 120 detik bila generating==true
-                // tapi teks tak kunjung muncul (giliran paling lambat yang
-                // pernah tercatat baru keluar teks di detik ke-65, log #9).
-                if (pageTxt.contains("tidak ada aktivitas", ignoreCase = true)) {
-                    idleStreak++
-                    val limit = if (poll?.generating == true) 120 else 30
-                    if (idleStreak >= limit) {
-                        RelayLog.add(tag, "akun ${account.label} TIDAK KONEK (Tidak ada aktivitas, $idleStreak detik tanpa teks, generating=${poll?.generating}) — giliran dilewati")
-                        throw MemberOfflineException(
-                            "akun ${account.label} tidak konek (Tidak ada aktivitas di muse.ai)"
-                        )
-                    }
-                } else {
-                    idleStreak = 0
-                }
-                continue
-            }
-            idleStreak = 0
-            if (replyNow == stableText) {
-                stablePolls++
-                // v1.9.38: syarat stabil dipotong 3→2 poll saat tidak
-                // generating (Yagi: "potong jeda") — model sudah berhenti,
-                // teks sama 2 dtk berturut-turut = selesai. Saat generating
-                // tetap 6 poll; filter label status tetap jalan.
-                val needed = if (poll?.generating == true) 6 else 2
-                if (stablePolls >= needed) {
-                    RelayLog.add(tag, "balasan DITERIMA dari ${account.label} (${replyNow.length} char)")
-                    return finishTurn(replyNow)
-                }
-            } else {
-                stableText = replyNow
-                stablePolls = 0
-            }
-        }
-        // Timeout: pakai balasan yang sudah stabil bila ada, daripada gagal total.
-        val finalReply = extractReply(GroupRelay.pageText(webView), baseOcc)
-        RelayLog.add(tag, "timeout — balasan akhir terdeteksi: ${finalReply.length} char")
-        if (finalReply.length >= 2 && finalReply == stableText) {
-            RelayLog.add(tag, "balasan stabil dipakai meski timeout (${finalReply.length} char)")
-            return finishTurn(finalReply)
-        }
-        // Pesan di grup dibuat SINGKAT — penjelasan lengkapnya hanya di log teknis.
-        RelayLog.add(tag, "kemungkinan menunggu persetujuan di sesi ${account.label} — buka akun itu di tab Akun untuk menyetujui, lalu kirim pesan lagi")
-        throw RelayException("akun ${account.label} tidak jawab dalam 4 menit")
-    }
-
-    /** Lampiran baru yang dibagikan akun di balasannya (bila ada) — diunduh
-     *  dari sesinya supaya masuk ke grup sebagai lampiran balasan itu. */
-    private suspend fun captureReplyAttachment(
-        webView: WebView,
-        baseLinks: List<GroupRelay.AttachmentLink>
-    ): GroupAttachment? {
-        val now = GroupRelay.attachmentLinks(webView)
-        val baseHrefs = baseLinks.map { it.href }.toSet()
-        val fresh = now.firstOrNull { it.href !in baseHrefs } ?: return null
-        RelayLog.add("ROTASI", "lampiran balasan terdeteksi: ${fresh.name} (${fresh.href.take(120)})")
-        return downloadSessionFile(fresh)
-    }
-
-    private suspend fun downloadSessionFile(link: GroupRelay.AttachmentLink): GroupAttachment? {
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val url = if (link.href.startsWith("http")) link.href else "https://muse.ai" + link.href
-                val safeName = link.name.replace(Regex("[^a-zA-Z0-9._-]+"), "_").take(100)
-                    .ifBlank { "lampiran" }
-                val tempDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                    ?: return@runCatching null
-                val tempName = UUID.randomUUID().toString().take(8) + "_$safeName"
-                val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-                val request = DownloadManager.Request(Uri.parse(url)).apply {
-                    CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
-                    setTitle("Lampiran rotasi: $safeName")
-                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
-                    setDestinationInExternalFilesDir(
-                        this@MainActivity, Environment.DIRECTORY_DOWNLOADS, tempName
-                    )
-                }
-                val downloadId = dm.enqueue(request)
-                val deadline = System.currentTimeMillis() + 60_000L
-                var done = false
-                while (System.currentTimeMillis() < deadline) {
-                    val status = dm.query(DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                        } else -1
-                    }
-                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        done = true
-                        break
-                    }
-                    if (status == DownloadManager.STATUS_FAILED) break
-                    delay(1_000L)
-                }
-                if (!done) return@runCatching null
-                val tempFile = File(tempDir, tempName)
-                if (!tempFile.exists() || tempFile.length() == 0L) return@runCatching null
-                val dir = File(filesDir, "group_attachments").apply { mkdirs() }
-                val dest = File(dir, tempName)
-                if (!tempFile.renameTo(dest)) {
-                    tempFile.copyTo(dest, overwrite = true)
-                    tempFile.delete()
-                }
-                val ext = safeName.substringAfterLast('.', "").lowercase()
-                GroupAttachment(
-                    uri = FileProvider.getUriForFile(this@MainActivity, FILE_PROVIDER_AUTHORITY, dest),
-                    name = link.name,
-                    mime = android.webkit.MimeTypeMap.getSingleton()
-                        .getMimeTypeFromExtension(ext),
-                    size = dest.length()
-                )
-            }.getOrNull()
         }
     }
 
@@ -2297,10 +1627,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(stopAutoReceiver) }
+        runCatching { unregisterReceiver(relayProgressReceiver) }
         flushActiveSessionDuration()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
-        webViewManager.destroyAll()
+        // v1.9.82: jangan hancurkan WebView bila ada lari service yang aktif —
+        // service masih memakainya setelah Activity digeser dari recents.
+        if (relayRunningGroupId == null && autoRunningGroupId == null && RelayRunStore.load(this) == null) {
+            webViewManager.destroyAll()
+        }
         super.onDestroy()
     }
 }

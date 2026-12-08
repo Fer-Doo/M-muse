@@ -505,6 +505,12 @@ class MuseWebViewManager {
     }
 
     companion object {
+        /** Satu pengelola untuk seluruh proses (v1.9.82): Activity dan
+         *  service berbagi cache WebView yang sama — tidak ada dua WebView
+         *  untuk satu akun, dan batas 10 WebView hangat tetap berlaku
+         *  untuk gabungan keduanya. */
+        val shared = MuseWebViewManager()
+
         // v1.6.9: batas WebView hangat 3 -> 10 (Yagi: semua akun hangat saat
         // aplikasi dibuka). Tiap WebView makan RAM sendiri — kalau HP terasa
         // berat, turunkan lagi angka ini; eviction LRU tetap melindungi.

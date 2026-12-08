@@ -1,5 +1,6 @@
 package com.multimuse.ai.ui
 
+import android.app.Activity
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -91,6 +92,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.multimuse.ai.BatteryOpt
 import com.multimuse.ai.R
 import java.util.Locale
 
@@ -124,6 +126,7 @@ fun AccountSwitcherScreen(
     pendingGroupAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
+    onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onTakePhoto: () -> Unit,
     onClearPendingAttachment: () -> Unit,
@@ -186,6 +189,7 @@ fun AccountSwitcherScreen(
                         pendingGroupAttachment = pendingGroupAttachment,
                         onPickPhoto = onPickPhoto,
                         onPickVideo = onPickVideo,
+                        onPickAudio = onPickAudio,
                         onPickFile = onPickFile,
                         onTakePhoto = onTakePhoto,
                         onClearPendingAttachment = onClearPendingAttachment,
@@ -1734,6 +1738,38 @@ private fun AppSettingsDialog(onDismiss: () -> Unit) {
                         PillState.select(context, color)
                     }
                 )
+                // v1.9.82: status pengecualian optimasi baterai — ketuk untuk
+                // meminta izin bila belum exempt (service rotasi bisa restart
+                // setelah aplikasi di-swipe dari recents).
+                Text(
+                    text = "Perizinan baterai",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.Ink,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (!BatteryOpt.isExempt(context)) {
+                                (context as? Activity)?.let { BatteryOpt.requestExemption(it) }
+                            }
+                        }
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (BatteryOpt.isExempt(context)) "Sudah diizinkan" else "Belum diizinkan",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MuseColors.Ink
+                    )
+                    Text(
+                        text = if (BatteryOpt.isExempt(context)) "Aktif" else "Izinkan",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MuseColors.Teal
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
