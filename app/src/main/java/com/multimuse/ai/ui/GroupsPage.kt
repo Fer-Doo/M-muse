@@ -857,7 +857,8 @@ private fun GroupChatView(
                     // v1.9.11: indikator status rotasi di samping tulisan mode —
                     // tosca bila rotasi / mode otomatis sedang jalan, abu-abu
                     // bila mati. Ketuk untuk membangunkan semua anggota grup.
-                    Box(
+                    // v1.9.130: sembunyi di mode Bridge (tidak berfungsi di sana).
+                    if (group.transportMode != "bridge") Box(
                         modifier = Modifier
                             .size(24.dp)
                             .clickable { onWakeAll() },
