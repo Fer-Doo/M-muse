@@ -1436,12 +1436,6 @@ private fun TypingIndicator(member: MuseAccount) {
             )
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = member.label,
-                fontSize = 10.sp,
-                color = MuseColors.TextMuted,
-                modifier = Modifier.padding(bottom = 2.dp, start = 2.dp)
-            )
             Surface(
                 shape = RoundedCornerShape(
                     topStart = 4.dp,
@@ -1479,7 +1473,7 @@ private fun TypingIndicator(member: MuseAccount) {
                         )
                     }
                     Text(
-                        text = "sedang mengetik…",
+                        text = "${member.label} sedang mengetik…",
                         fontSize = 12.sp,
                         color = MuseColors.TextSecondary,
                         modifier = Modifier.padding(start = 5.dp)
