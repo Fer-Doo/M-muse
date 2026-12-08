@@ -1456,7 +1456,9 @@ private fun AccountUsageQuotaSection(
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = MuseColors.TealInk
                     )
-                    if (quota.planName.isNotEmpty()) {
+                    // v1.9.130: chip paket sejajar Weekly; di baris Kuota
+                    // Token hanya bila Weekly tidak ada.
+                    if (quota.planName.isNotEmpty() && quota.weeklyUsedPercent == null) {
                         CompactTagPill(
                             text = quota.planName,
                             bg = MuseColors.YellowSoft,
@@ -1489,7 +1491,8 @@ private fun AccountUsageQuotaSection(
                     title = "Weekly",
                     valueText = rightLabel,
                     percent = weeklyPct,
-                    barColor = barColor
+                    barColor = barColor,
+                    tagText = quota.planName
                 )
             }
 
@@ -1516,7 +1519,8 @@ private fun QuotaBarRow(
     title: String,
     valueText: String,
     percent: Int,
-    barColor: Color
+    barColor: Color,
+    tagText: String = ""
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
@@ -1524,13 +1528,25 @@ private fun QuotaBarRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                // v1.9.75: judul kuota (Weekly/Additional) ikut warna tema.
-                color = MuseColors.TealInk,
-                maxLines = 1
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                    // v1.9.75: judul kuota (Weekly/Additional) ikut warna tema.
+                    color = MuseColors.TealInk,
+                    maxLines = 1
+                )
+                if (tagText.isNotEmpty()) {
+                    CompactTagPill(
+                        text = tagText,
+                        bg = MuseColors.YellowSoft,
+                        fg = MuseColors.YellowInk
+                    )
+                }
+            }
             Text(
                 text = valueText,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
