@@ -1163,12 +1163,6 @@ private fun AccountProfileCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = "muse.ai",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = MuseColors.TextMuted,
-                        maxLines = 1
-                    )
                 }
 
                 Box {
@@ -1244,6 +1238,16 @@ private fun AccountProfileCard(
                     }
                 }
             }
+
+            // v1.9.130: "muse.ai" di bawah "Sebagai: ...", tepat di atas
+            // baris chip Sesi Aktif/VM unknown.
+            Text(
+                text = "muse.ai",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = MuseColors.TextMuted,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp)
+            )
 
             // v1.9.21: chip status pindah ke lebar penuh kartu — di kolom nama
             // yang sempit (avatar 48dp + menu ⋮), "VM unknown" dan
