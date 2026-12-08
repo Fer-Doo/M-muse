@@ -975,7 +975,7 @@ private fun GroupChatView(
                             color = when {
                                 autoRunning -> MuseColors.Teal
                                 relayRunning -> MuseColors.SurfaceSand
-                                else -> MuseColors.SurfaceWhite
+                                else -> MuseColors.DangerRed
                             },
                             border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                         ) {
@@ -987,7 +987,7 @@ private fun GroupChatView(
                                 color = when {
                                     autoRunning -> MuseColors.OnTeal
                                     relayRunning -> MuseColors.TextMuted
-                                    else -> MuseColors.TextPrimary
+                                    else -> MuseColors.Ink
                                 }
                             )
                         }

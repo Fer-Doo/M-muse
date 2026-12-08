@@ -968,7 +968,10 @@ class MainActivity : ComponentActivity() {
 
     private fun stopRelay() {
         if (relayRunningGroupId != null) {
-            relayStatusText = "Menghentikan rotasi…"
+            relayStatusText = ""
+            relayRunningGroupId = null
+            relayStageAccountId = null
+            RelayRunStore.clear(this)
             AutoRelayService.requestStop(this)
         }
     }
@@ -1039,6 +1042,12 @@ class MainActivity : ComponentActivity() {
             appendGroupMessage(group, "Sistem", "Mode Otomatis butuh minimal 2 akun anggota di grup ini.")
             return
         }
+        if (autoRunningGroupId != null && RelayRunStore.load(this) == null) {
+            autoRunningGroupId = null
+        }
+        if (relayRunningGroupId != null && RelayRunStore.load(this) == null) {
+            relayRunningGroupId = null
+        }
         if (autoRunningGroupId != null) return
         if (relayRunningGroupId != null) {
             appendGroupMessage(group, "Sistem", "Mode Otomatis tidak bisa dimulai saat rotasi sedang berjalan.")
@@ -1062,7 +1071,10 @@ class MainActivity : ComponentActivity() {
 
     private fun stopAutoMode() {
         if (autoRunningGroupId != null) {
-            relayStatusText = "Menghentikan Mode Otomatis…"
+            relayStatusText = ""
+            autoRunningGroupId = null
+            relayStageAccountId = null
+            RelayRunStore.clear(this)
             AutoRelayService.requestStop(this)
         }
     }

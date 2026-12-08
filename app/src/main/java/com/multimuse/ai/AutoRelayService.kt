@@ -109,6 +109,9 @@ class AutoRelayService : Service() {
                 startForegroundForRun(run)
                 startRun(run, resumed = false)
             }
+            ACTION_STOP_AUTO, ACTION_STOP_RELAY, ACTION_STOP_ALL -> {
+                requestStop()
+            }
             ACTION_UPDATE -> {
                 val groupName = intent.getStringExtra(EXTRA_GROUP_NAME) ?: currentGroupName
                 val turns = intent.getIntExtra(EXTRA_TURNS, currentTurnsUsed)
@@ -275,22 +278,17 @@ class AutoRelayService : Service() {
      *  dan keluar sendiri. Bila 5 detik kemudian loop masih jalan, batalkan
      *  paksa sebagai pengaman. */
     private fun requestStop() {
-        if (loopJob?.isActive != true && currentRun == null) return
+        if (loopJob?.isActive != true && currentRun == null) {
+            RelayRunStore.clear(this)
+            stopSelf()
+            return
+        }
         if (stopRequested) return
         stopRequested = true
         currentStatusText = "Menghentikan…"
         currentStageAccountId = null
-        broadcastProgress()
-        if (!stopWatchdogLaunched) {
-            stopWatchdogLaunched = true
-            serviceScope.launch {
-                delay(5_000L)
-                if (loopJob?.isActive == true) {
-                    RelayLog.add("ROTASI", "pengaman berhenti: batalkan loop paksa setelah 5 detik")
-                    loopJob?.cancel()
-                }
-            }
-        }
+        broadcastProgress(runningOverride = false)
+        loopJob?.cancel()
     }
 
     private fun finishRun(outcome: RelayOutcome) {
@@ -446,12 +444,17 @@ class AutoRelayService : Service() {
 
         /** Minta service berhenti dengan sopan (tombol Berhenti / hapus grup). */
         fun requestStop(context: Context) {
-            runCatching {
-                context.sendBroadcast(
-                    Intent(ACTION_STOP_ALL).apply {
-                        setPackage(context.packageName)
-                    }
-                )
+            val intent = Intent(context, AutoRelayService::class.java).apply {
+                action = ACTION_STOP_ALL
+            }
+            runCatching { context.startService(intent) }.onFailure {
+                runCatching {
+                    context.sendBroadcast(
+                        Intent(ACTION_STOP_ALL).apply {
+                            setPackage(context.packageName)
+                        }
+                    )
+                }
             }
         }
     }
