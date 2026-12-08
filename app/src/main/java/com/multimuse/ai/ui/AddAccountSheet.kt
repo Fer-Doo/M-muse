@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,17 +45,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddAccountSheet(
     suggestedLabel: String,
+    groups: List<LocalGroup>,
     onDismiss: () -> Unit,
-    onCreateAndOpen: (label: String, accentId: String) -> Unit
+    onCreateAndOpen: (label: String, accentId: String) -> Unit,
+    onCreateGroup: (name: String) -> Unit,
+    onOpenGroup: (LocalGroup) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var label by remember(suggestedLabel) { mutableStateOf(suggestedLabel) }
     var selectedAccent by remember { mutableStateOf(AccentPreset.TEAL) }
+    var groupName by remember { mutableStateOf("") }
     val trimmedLabel = label.trim()
+    val trimmedGroupName = groupName.trim()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -64,30 +73,36 @@ fun AddAccountSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Tambah Akun Muse AI",
+                    text = "Tambah Akun / Grup",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MuseColors.Ink
                 )
                 Text(
-                    text = "Buat profil WebView baru yang terisolasi untuk login ke muse.ai.",
+                    text = "Buat akun Muse baru, buat grup, atau buka grup yang sudah ada.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MuseColors.TextSecondary
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             OutlinedTextField(
                 value = label,
                 onValueChange = { if (it.length <= 32) label = it },
                 singleLine = true,
-                label = { Text("Nama / Label Akun") },
+                label = { Text("Nama muse") },
                 placeholder = { Text("Contoh: Muse 1, Studio A", color = MuseColors.TextMuted) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(50),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MuseColors.Teal,
                     unfocusedBorderColor = MuseColors.BorderStrong,
@@ -99,12 +114,25 @@ fun AddAccountSheet(
                     unfocusedLabelColor = MuseColors.TextSecondary,
                     cursorColor = MuseColors.Teal
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.weight(1f)
             )
+            Button(
+                onClick = { onCreateAndOpen(trimmedLabel, selectedAccent.id) },
+                enabled = trimmedLabel.isNotEmpty(),
+                shape = CircleShape,
+                border = BorderStroke(2.dp, MuseColors.Ink),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MuseColors.Yellow,
+                    contentColor = MuseColors.Ink,
+                    disabledContainerColor = MuseColors.SurfaceSand,
+                    disabledContentColor = MuseColors.TextMuted
+                )
+            ) { Text("Buat") }
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Warna Aksen Profil",
+                    text = "Warna aksen",
                     style = MaterialTheme.typography.labelLarge,
                     color = MuseColors.Ink
                 )
@@ -130,71 +158,77 @@ fun AddAccountSheet(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = preset.label,
-                                    tint = MuseColors.Ink,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(preset.color)
-                                )
-                            }
+                            Text(
+                                text = "${preset.ordinal + 1}",
+                                color = MuseColors.Ink,
+                                style = MaterialTheme.typography.labelLarge
+                            )
                         }
                     }
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MuseColors.TealBg,
-                border = BorderStroke(1.dp, MuseColors.TealSoft)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = MuseColors.TealInk,
-                        modifier = Modifier.size(18.dp)
+                OutlinedTextField(
+                    value = groupName,
+                    onValueChange = { if (it.length <= 40) groupName = it },
+                    singleLine = true,
+                    label = { Text("Nama Grup") },
+                    placeholder = { Text("Contoh: Kerja", color = MuseColors.TextMuted) },
+                    shape = RoundedCornerShape(50),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MuseColors.Teal,
+                        unfocusedBorderColor = MuseColors.BorderStrong,
+                        focusedContainerColor = MuseColors.SurfaceWhite,
+                        unfocusedContainerColor = MuseColors.SurfaceWhite,
+                        focusedTextColor = MuseColors.Ink,
+                        unfocusedTextColor = MuseColors.Ink,
+                        focusedLabelColor = MuseColors.Teal,
+                        unfocusedLabelColor = MuseColors.TextSecondary,
+                        cursorColor = MuseColors.Teal
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = { onCreateGroup(trimmedGroupName) },
+                    enabled = trimmedGroupName.isNotEmpty(),
+                    shape = CircleShape,
+                    border = BorderStroke(2.dp, MuseColors.Ink),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MuseColors.Yellow,
+                        contentColor = MuseColors.Ink,
+                        disabledContainerColor = MuseColors.SurfaceSand,
+                        disabledContentColor = MuseColors.TextMuted
                     )
-                    Text(
-                        text = "Cookie, cache, dan sesi login dipisahkan sepenuhnya dari akun lain.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MuseColors.TealInk
-                    )
-                }
+                ) { Text("Buat") }
             }
 
-            Button(
-                onClick = { onCreateAndOpen(trimmedLabel, selectedAccent.id) },
-                enabled = trimmedLabel.isNotEmpty(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = CircleShape,
-                border = BorderStroke(2.dp, MuseColors.Ink),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MuseColors.Yellow,
-                    contentColor = MuseColors.Ink,
-                    disabledContainerColor = MuseColors.SurfaceSand,
-                    disabledContentColor = MuseColors.TextMuted
-                )
-            ) {
-                Text(
-                    text = "Buat & Buka Muse AI",
-                    style = MaterialTheme.typography.labelLarge
-                )
+            if (groups.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    groups.forEach { group ->
+                        Surface(
+                            onClick = { onOpenGroup(group) },
+                            shape = RoundedCornerShape(50),
+                            color = MuseColors.SurfaceWhite,
+                            border = BorderStroke(1.dp, MuseColors.Teal)
+                        ) {
+                            Text(
+                                text = "Buka grup ${group.name}",
+                                color = MuseColors.Ink,
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

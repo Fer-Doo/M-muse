@@ -453,10 +453,22 @@ class MainActivity : ComponentActivity() {
                     if (showAddSheet) {
                         AddAccountSheet(
                             suggestedLabel = accountRepository.nextSuggestedLabel(accounts),
+                            groups = groups,
                             onDismiss = { showAddSheet = false },
                             onCreateAndOpen = { label, accentId ->
                                 showAddSheet = false
                                 createAndOpenAccount(label, accentId)
+                            },
+                            onCreateGroup = { name ->
+                                showAddSheet = false
+                                createGroup(name, accounts.map { it.id })
+                                selectedHomeTab = HomeTab.GROUPS
+                                GroupChatNavigation.pendingOpenGroupId = groups.lastOrNull()?.id
+                            },
+                            onOpenGroup = { group ->
+                                showAddSheet = false
+                                selectedHomeTab = HomeTab.GROUPS
+                                GroupChatNavigation.pendingOpenGroupId = group.id
                             }
                         )
                     }
