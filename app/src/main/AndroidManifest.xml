@@ -47,6 +47,10 @@
             android:name=".AutoRelayService"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
+        <service
+            android:name=".BridgePollingService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
     </application>
 
 </manifest>

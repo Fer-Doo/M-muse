@@ -96,6 +96,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multimuse.ai.BatteryOpt
+import com.multimuse.ai.BridgePollingService
 import com.multimuse.ai.BridgeSettings
 import com.multimuse.ai.BridgeSettingsStore
 import com.multimuse.ai.R
@@ -1809,6 +1810,7 @@ private fun AppSettingsDialog(onDismiss: () -> Unit) {
                     )
                     TextButton(onClick = {
                         BridgeSettingsStore.save(context, bridgeSettings)
+                        BridgePollingService.startIfNeeded(context)
                         bridgeSettings = BridgeSettingsStore.load(context)
                         bridgeSaved = true
                     }) {

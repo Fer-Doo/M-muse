@@ -96,7 +96,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -111,7 +110,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
     private lateinit var groupRepository: GroupRepository
     private lateinit var telemetryCollector: TelemetryCollector
-    private val bridgeMutex = Mutex()
     private val webViewManager = MuseWebViewManager.shared
 
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
@@ -254,6 +252,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** v1.9.94: pesan Bridge dari service latar — muat ulang chat grup. */
+    private val bridgeMessagesReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != BridgePollingService.ACTION_BRIDGE_MESSAGES) return
+            groups = groupRepository.loadGroups()
+            groupMessages = groupRepository.loadMessages()
+        }
+    }
+
     // --- Lampiran grup (foto/video/file, dua arah) ---
     private var pendingGroupAttachment by mutableStateOf<GroupAttachment?>(null)
     private var relayPendingAttachmentUri: Uri? = null
@@ -290,7 +297,7 @@ class MainActivity : ComponentActivity() {
             groups.forEach { saveTranscriptFile(it) }
         }
         telemetryCollector = TelemetryCollector(this)
-        startBridgePolling()
+        BridgePollingService.startIfNeeded(this)
         accounts = accountRepository.loadAccounts()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         MuseNotificationHelper.ensureChannels(this)
@@ -310,6 +317,12 @@ class MainActivity : ComponentActivity() {
             this,
             relayProgressReceiver,
             IntentFilter(AutoRelayService.ACTION_RELAY_PROGRESS),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ContextCompat.registerReceiver(
+            this,
+            bridgeMessagesReceiver,
+            IntentFilter(BridgePollingService.ACTION_BRIDGE_MESSAGES),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         // v1.9.82: bila ada lari service yang aktif (mis. Activity dibuka
@@ -525,6 +538,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         GroupChatNavigation.appInForeground = true
+        BridgePollingService.startIfNeeded(this)
         // v1.9.82: segarkan status izin (mis. kembali dari layar sistem baterai).
         permissionRefreshTick++
         val currentId = activeAccountId
@@ -679,6 +693,7 @@ class MainActivity : ComponentActivity() {
         groupRepository.saveGroups(groups)
         groupMessages = groupMessages.filterNot { it.groupId == group.id }
         groupRepository.saveMessages(groupMessages)
+        BridgePollingService.startIfNeeded(this)
     }
 
     private fun sendGroupMessage(
@@ -721,6 +736,7 @@ class MainActivity : ComponentActivity() {
         groups = updated
         groupRepository.saveGroups(updated)
         RelayLog.add("BRIDGE", "mode grup \"${group.name}\" = $cleanMode")
+        BridgePollingService.startIfNeeded(this)
         if (cleanMode == "bridge") {
             val fresh = updated.firstOrNull { it.id == group.id } ?: return
             lifecycleScope.launch { syncBridgeGroup(fresh, null, reportError = true) }
@@ -730,20 +746,6 @@ class MainActivity : ComponentActivity() {
     private fun sendBridgeMessage(group: LocalGroup, text: String) {
         lifecycleScope.launch {
             syncBridgeGroup(group, text, reportError = true)
-        }
-    }
-
-    private fun startBridgePolling() {
-        lifecycleScope.launch {
-            while (true) {
-                delay(12_000L)
-                val settings = BridgeSettingsStore.load(this@MainActivity)
-                if (settings.isConfigured) {
-                    groups.filter { it.transportMode == "bridge" }.forEach { group ->
-                        syncBridgeGroup(group, null, reportError = false)
-                    }
-                }
-            }
         }
     }
 
@@ -762,11 +764,12 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        bridgeMutex.withLock {
+        BridgeSyncLock.mutex.withLock {
+            val cursorBefore = BridgeSettingsStore.cursor(this, group.id)
             runCatching {
                 MuseTalkBridgeClient.sync(
                     settings = settings,
-                    cursor = BridgeSettingsStore.cursor(this, group.id),
+                    cursor = cursorBefore,
                     outgoingText = outgoingText
                 )
             }.onSuccess { result ->
@@ -776,6 +779,18 @@ class MainActivity : ComponentActivity() {
                         senderLabel = message.from,
                         text = message.text,
                         senderId = "bridge:${message.from}"
+                    )
+                }
+                if (
+                    cursorBefore != 0L && result.messages.isNotEmpty() &&
+                    !(GroupChatNavigation.appInForeground &&
+                        GroupChatNavigation.openGroupId == group.id)
+                ) {
+                    MuseNotificationHelper.showBridgeMessages(
+                        context = applicationContext,
+                        groupId = group.id,
+                        groupName = group.name,
+                        messages = result.messages.map { it.from to it.text }
                     )
                 }
                 BridgeSettingsStore.saveCursor(this, group.id, result.cursor)
@@ -1736,6 +1751,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(stopAutoReceiver) }
         runCatching { unregisterReceiver(relayProgressReceiver) }
+        runCatching { unregisterReceiver(bridgeMessagesReceiver) }
         flushActiveSessionDuration()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null

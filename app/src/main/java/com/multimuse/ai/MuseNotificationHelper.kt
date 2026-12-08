@@ -89,13 +89,43 @@ object MuseNotificationHelper {
         groupName: String,
         senderLabel: String,
         replyText: String
+    ) = showGroupMessages(
+        context = context,
+        groupId = groupId,
+        groupName = groupName,
+        messages = listOf(senderLabel to replyText),
+        showStopAction = true
+    )
+
+    /** Notifikasi chat Bridge baru di grup (v1.9.94), tanpa tombol Berhenti. */
+    fun showBridgeMessages(
+        context: Context,
+        groupId: String,
+        groupName: String,
+        messages: List<Pair<String, String>>
+    ) = showGroupMessages(
+        context = context,
+        groupId = groupId,
+        groupName = groupName,
+        messages = messages,
+        showStopAction = false
+    )
+
+    private fun showGroupMessages(
+        context: Context,
+        groupId: String,
+        groupName: String,
+        messages: List<Pair<String, String>>,
+        showStopAction: Boolean
     ) {
-        if (!canPostNotifications(context)) return
+        if (messages.isEmpty() || !canPostNotifications(context)) return
         ensureChannels(context)
 
-        val text = replyText.trim().take(800).ifEmpty { "membalas di grup $groupName" }
         val history = relayHistories.getOrPut(groupId) { mutableListOf() }
-        history.add(RelayTurn(senderLabel, text, System.currentTimeMillis()))
+        messages.forEach { (senderLabel, replyText) ->
+            val text = replyText.trim().take(800).ifEmpty { "mengirim chat di grup $groupName" }
+            history.add(RelayTurn(senderLabel, text, System.currentTimeMillis()))
+        }
         while (history.size > MAX_RELAY_HISTORY) history.removeAt(0)
 
         // JANGAN pakai .apply { } di sini: NotificationCompat.Style punya
@@ -138,7 +168,9 @@ object MuseNotificationHelper {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(openPending)
-            .addAction(0, "Berhenti", stopPending)
+            .apply {
+                if (showStopAction) addAction(0, "Berhenti", stopPending)
+            }
             .build()
 
         runCatching {

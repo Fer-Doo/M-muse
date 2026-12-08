@@ -1,0 +1,201 @@
+package com.multimuse.ai
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.multimuse.ai.ui.LocalGroupMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Penjaga chat Bridge di latar belakang (v1.9.94).
+ *
+ * Polling Bridge sebelumnya hidup di coroutine MainActivity, jadi chat
+ * grup baru hanya masuk saat aplikasi terbuka dan tidak pernah memunculkan
+ * notifikasi. Service foreground ini memeriksa ruangan tiap 12 detik,
+ * menyimpan pesan ke grup Bridge, lalu memberi notifikasi chat bila grup
+ * itu tidak sedang dibuka.
+ */
+class BridgePollingService : Service() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var pollingJob: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(NOTIF_ID, buildNotification())
+        if (pollingJob?.isActive != true) {
+            pollingJob = serviceScope.launch {
+                while (isActive) {
+                    val active = pollOnce()
+                    if (!active) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                        break
+                    }
+                    delay(POLL_INTERVAL_MS)
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        pollingJob?.cancel()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    /** True bila Bridge masih perlu dijaga; false bila service boleh berhenti. */
+    private suspend fun pollOnce(): Boolean {
+        val settings = BridgeSettingsStore.load(this)
+        val groupRepository = GroupRepository(this)
+        val bridgeGroups = groupRepository.loadGroups().filter { it.transportMode == "bridge" }
+        if (!settings.isConfigured || bridgeGroups.isEmpty()) return false
+
+        val notifiedMessageIds = mutableSetOf<Long>()
+        bridgeGroups.forEach { group ->
+            BridgeSyncLock.mutex.withLock {
+                val cursor = BridgeSettingsStore.cursor(this, group.id)
+                runCatching {
+                    MuseTalkBridgeClient.sync(settings = settings, cursor = cursor)
+                }.onSuccess { result ->
+                    if (result.messages.isNotEmpty()) {
+                        val messages = groupRepository.loadMessages().toMutableList()
+                        result.messages.forEach { message ->
+                            messages.add(
+                                LocalGroupMessage(
+                                    id = groupRepository.newMessageId(),
+                                    groupId = group.id,
+                                    senderLabel = message.from,
+                                    text = message.text,
+                                    epochMs = System.currentTimeMillis(),
+                                    senderId = "bridge:${message.from}"
+                                )
+                            )
+                        }
+                        groupRepository.saveMessages(messages)
+                        sendBroadcast(
+                            Intent(ACTION_BRIDGE_MESSAGES).apply {
+                                setPackage(packageName)
+                                putExtra(EXTRA_GROUP_ID, group.id)
+                            }
+                        )
+
+                        // Cursor 0 = impor riwayat pertama; jangan banjiri
+                        // notifikasi dengan chat lama. Satu pesan ruangan
+                        // juga hanya dinotifikasikan sekali walau beberapa
+                        // grup lokal memakai mode Bridge.
+                        val fresh = if (cursor == 0L) {
+                            emptyList()
+                        } else {
+                            result.messages.filter { notifiedMessageIds.add(it.id) }
+                        }
+                        if (
+                            fresh.isNotEmpty() &&
+                            !(GroupChatNavigation.appInForeground &&
+                                GroupChatNavigation.openGroupId == group.id)
+                        ) {
+                            MuseNotificationHelper.showBridgeMessages(
+                                context = applicationContext,
+                                groupId = group.id,
+                                groupName = group.name,
+                                messages = fresh.map { it.from to it.text }
+                            )
+                        }
+                    }
+                    BridgeSettingsStore.saveCursor(this, group.id, result.cursor)
+                }.onFailure { error ->
+                    RelayLog.add(
+                        "BRIDGE",
+                        "cek latar gagal: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "Chat Bridge",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Menjaga chat grup Bridge dan memberi notifikasi pesan baru"
+            }
+        )
+    }
+
+    private fun buildNotification(): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Muse Multi • Chat grup")
+            .setContentText("Menunggu chat Bridge baru")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openPending)
+            .build()
+    }
+
+    companion object {
+        const val ACTION_BRIDGE_MESSAGES = "com.multimuse.ai.ACTION_BRIDGE_MESSAGES"
+        const val EXTRA_GROUP_ID = "bridge_group_id"
+
+        private const val CHANNEL_ID = "bridge_polling"
+        private const val NOTIF_ID = 9102
+        private const val POLL_INTERVAL_MS = 12_000L
+
+        fun startIfNeeded(context: Context) {
+            val settings = BridgeSettingsStore.load(context)
+            val hasBridgeGroup = GroupRepository(context).loadGroups()
+                .any { it.transportMode == "bridge" }
+            if (!settings.isConfigured || !hasBridgeGroup) return
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, BridgePollingService::class.java)
+                )
+            }.onFailure { error ->
+                RelayLog.add(
+                    "BRIDGE",
+                    "service notifikasi gagal mulai: ${error.message ?: error.javaClass.simpleName}"
+                )
+            }
+        }
+    }
+}

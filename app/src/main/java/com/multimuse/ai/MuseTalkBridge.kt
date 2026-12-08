@@ -2,6 +2,7 @@ package com.multimuse.ai
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,6 +60,11 @@ object BridgeSettingsStore {
             .putLong("bridge_cursor_$groupId", cursor)
             .apply()
     }
+}
+
+/** Satu kunci untuk polling service + kirim/sync dari Activity. */
+object BridgeSyncLock {
+    val mutex = Mutex()
 }
 
 data class BridgeIncomingMessage(
