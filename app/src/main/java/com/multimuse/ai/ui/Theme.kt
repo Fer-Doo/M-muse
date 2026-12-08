@@ -520,10 +520,13 @@ object PillState {
 }
 
 // v1.9.65: pilihan warna pil — 8 warna pil tema asli (Tosca = kuning).
-val PillColorOptions: List<Color> = listOf(
+// v1.9.70: tiap warna pil dipasangkan ke temanya (Yagi: "warna ikut
+// warna pil") — ketuk warna pil di kapsul juga mengganti tema ke tema
+// itu, jadi warna tema ngikut warna pil, bukan kebalikannya.
+val PillThemePairs: List<Pair<MuseTheme, Color>> = listOf(
     MuseTheme.BIRU, MuseTheme.UNGU, MuseTheme.PINK, MuseTheme.MERAH,
     MuseTheme.ORANYE, MuseTheme.AMBER, MuseTheme.HIJAU, MuseTheme.TOSCA
-).mapNotNull { ThemePalettes[it]?.pill }
+).mapNotNull { theme -> ThemePalettes[theme]?.pill?.let { theme to it } }
 
 // v1.9.44: font default Neue Einstellung — keluarga lengkap 9 bobot
 // (file dari Yagi), jadi tiap gaya teks pakai bobot yang semestinya.

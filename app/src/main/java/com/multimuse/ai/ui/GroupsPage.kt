@@ -1182,7 +1182,10 @@ private fun GroupChatView(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                PillColorOptions.forEach { color ->
+                                // v1.9.70: ketuk warna pil = ganti tema ke
+                                // tema warna itu + pil pakai warna itu
+                                // (Yagi: "warna ikut warna pil").
+                                PillThemePairs.forEach { (theme, color) ->
                                     val selected = PillState.override == color
                                     Box(
                                         modifier = Modifier
@@ -1198,6 +1201,7 @@ private fun GroupChatView(
                                                 shape = CircleShape
                                             )
                                             .clickable {
+                                                ThemeState.select(context, theme)
                                                 PillState.select(context, color)
                                                 showPillMenu = false
                                             },
