@@ -1777,7 +1777,9 @@ private fun GroupChatView(
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(14.dp))
                     Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
