@@ -1129,16 +1129,18 @@ private fun GroupChatView(
                             }
                         }
                     }
-                    // v1.9.65: swatch warna pil — bentuk pil (bukan
-                    // lingkaran) supaya beda dari dot tema. Ketuk untuk
-                    // buka pilihan warna pil: "Ikut tema" atau 8 warna.
+                    // v1.9.65: swatch warna pil di sebelah dot tema.
+                    // Ketuk untuk buka pilihan warna pil: "Ikut tema"
+                    // atau 8 warna.
+                    // v1.9.71: bentuknya bundar (lingkaran 32dp, sama
+                    // seperti dot tema) — Yagi: "jangan lonjong kek pil".
                     Box {
                         Surface(
                             onClick = { showPillMenu = true },
-                            shape = RoundedCornerShape(50),
+                            shape = CircleShape,
                             color = MuseColors.Pill,
                             border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-                            modifier = Modifier.size(width = 36.dp, height = 24.dp)
+                            modifier = Modifier.size(32.dp)
                         ) { }
                         DropdownMenu(
                             expanded = showPillMenu,
