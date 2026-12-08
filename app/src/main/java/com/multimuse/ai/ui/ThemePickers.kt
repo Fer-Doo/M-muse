@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.sp
  * Grid dot warna tema (16 dot, 7 per baris) gaya BEUI color-selector.
  * Dot yang terpilih dikasih cincin warnanya sendiri.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemeDotGrid(onSelect: (MuseTheme) -> Unit) {
     FlowRow(
@@ -74,6 +76,7 @@ fun ThemeDotGrid(onSelect: (MuseTheme) -> Unit) {
  * Ketuk dot pil = tema ikut warna itu + pil pakai warna itu
  * (Yagi: "warna ikut warna pil").
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PillDotGrid(
     onFollowTheme: () -> Unit,
