@@ -100,6 +100,8 @@ import com.multimuse.ai.BridgePollingService
 import com.multimuse.ai.BridgeSettings
 import com.multimuse.ai.BridgeSettingsStore
 import com.multimuse.ai.R
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -1115,6 +1117,12 @@ private fun AccountProfileCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Text(
+                        text = "muse.ai",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = MuseColors.TextMuted,
+                        maxLines = 1
+                    )
                 }
 
                 Box {
@@ -1296,14 +1304,15 @@ private fun AccountProfileCard(
                             // v1.9.21: awalan "Dibuka " dibuang (baris di atasnya
                             // sudah "Nx dibuka") dan boleh 2 baris supaya tidak
                             // terpotong di tengah kata ("Dibuka 0...").
-                            text = if (account.usageQuota == null) {
-                                "muse.ai • ${account.lastOpenedText.removePrefix("Dibuka ")} • Buka akun utk auto-sync"
+                            text = if (account.lastOpenedEpochMs > 0L) {
+                                SimpleDateFormat("dd-MM-yyyy, HH:mm", Locale("id", "ID"))
+                                    .format(Date(account.lastOpenedEpochMs))
                             } else {
-                                "muse.ai • ${account.lastOpenedText.removePrefix("Dibuka ")}"
+                                account.lastOpenedText.removePrefix("Dibuka ")
                             },
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                             color = MuseColors.TextMuted,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
