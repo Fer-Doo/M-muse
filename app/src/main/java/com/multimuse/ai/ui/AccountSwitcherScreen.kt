@@ -1030,7 +1030,7 @@ private fun AccountProfileCard(
 
                     account.detectedName?.takeIf { it.isNotBlank() }?.let { detected ->
                         Text(
-                            text = "Terdeteksi: $detected",
+                            text = "Sebagai: $detected",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                             color = MuseColors.TealInk,
                             // v1.9.66: nama terdeteksi boleh 2 baris biar
