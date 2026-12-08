@@ -1831,7 +1831,7 @@ private fun GroupChatView(
                                 onClick = {
                                     taskMenuFor = null
                                     showTaskDialog = false
-                                    onSend("@${message.senderLabel} percepat proses tugasmu", null, null)
+                                    onSend("@${message.senderLabel} udah nyampe mana prosesnya", null, null)
                                 }
                             )
                         }
