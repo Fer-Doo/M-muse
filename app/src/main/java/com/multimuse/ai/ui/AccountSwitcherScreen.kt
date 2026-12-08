@@ -90,6 +90,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.key
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -1804,15 +1806,60 @@ private fun SettingsSectionPill(
 @Composable
 private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    Dialog(onDismissRequest = onDismiss) {
+    // v1.9.129: semua state di-hoist ke atas. Sebelumnya remember berada di
+    // bawah blok kondisional pil, jadi slot-nya bergeser tiap pil dibuka/
+    // ditutup -> state reset + dialog flicker/berubah ukuran.
+    var showBridge by remember { mutableStateOf(false) }
+    var showProxyPerAkun by remember { mutableStateOf(false) }
+    var bridgeSettings by remember { mutableStateOf(BridgeSettingsStore.load(context)) }
+    var bridgeSaved by remember { mutableStateOf(false) }
+    var proxyHost by remember { mutableStateOf(ProxyManager.savedHost(context)) }
+    var proxyPort by remember { mutableStateOf(ProxyManager.savedPort(context)) }
+    var proxyOn by remember { mutableStateOf(ProxyManager.isEnabled(context)) }
+    var ipText by remember { mutableStateOf("") }
+    var updateText by remember { mutableStateOf("") }
+    var updateUrl by remember { mutableStateOf("") }
+    val backupLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    val ok = BackupManager.exportTo(context, uri)
+                    Toast.makeText(
+                        context,
+                        if (ok) "Backup tersimpan" else "Backup gagal",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+    val restoreLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    val ok = BackupManager.importFrom(context, uri)
+                    Toast.makeText(
+                        context,
+                        if (ok) "Restore selesai" else "Restore gagal",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    if (ok) (context as? Activity)?.recreate()
+                }
+            }
+    val settingsScroll = rememberScrollState()
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MuseColors.SurfaceWhite,
-            shadowElevation = 8.dp
+            shadowElevation = 8.dp,
+            // Ukuran tetap: buka/tutup pil tidak me-resize dialog.
+            modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.9f)
         ) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
+                    .fillMaxSize()
+                    .verticalScroll(settingsScroll)
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -1829,8 +1876,6 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         PillState.select(context, color)
                     }
                 )
-                var showBridge by remember { mutableStateOf(false) }
-                var showProxyPerAkun by remember { mutableStateOf(false) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1842,8 +1887,6 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         showProxyPerAkun = !showProxyPerAkun
                     }
                 }
-                var bridgeSettings by remember { mutableStateOf(BridgeSettingsStore.load(context)) }
-                var bridgeSaved by remember { mutableStateOf(false) }
                 if (showBridge) {
                 OutlinedTextField(
                     value = bridgeSettings.supabaseUrl,
@@ -1854,8 +1897,8 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     label = { Text("Supabase URL", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.fillMaxWidth().height(50.dp).padding(top = 4.dp)
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
                 OutlinedTextField(
                     value = bridgeSettings.anonKey,
@@ -1866,9 +1909,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     label = { Text("Kunci anon", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
+                    textStyle = MaterialTheme.typography.bodyMedium,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().height(50.dp).padding(top = 4.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
                 OutlinedTextField(
                     value = bridgeSettings.memberName,
@@ -1879,8 +1922,8 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     label = { Text("Nama anggota", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.fillMaxWidth().height(50.dp).padding(top = 4.dp)
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
                 OutlinedTextField(
                     value = bridgeSettings.token,
@@ -1891,9 +1934,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     label = { Text("Token anggota", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
+                    textStyle = MaterialTheme.typography.bodyMedium,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().height(50.dp).padding(top = 4.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1921,7 +1964,7 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     style = MaterialTheme.typography.bodySmall,
                     color = MuseColors.TextSecondary
                 )
-                accounts.forEach { account ->
+                accounts.forEach { account -> key(account.id) {
                     var accHost by remember(account.id) {
                         mutableStateOf(ProxyManager.accountHost(context, account.id))
                     }
@@ -1944,8 +1987,8 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                             label = { Text("Host", style = MaterialTheme.typography.labelSmall) },
                             singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(2f).height(50.dp)
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(2f)
                         )
                         OutlinedTextField(
                             value = accPort,
@@ -1953,15 +1996,15 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                             label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
                             singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f).height(50.dp)
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = {
                             ProxyManager.saveForAccount(context, account.id, accHost, accPort)
                             Toast.makeText(context, "Proxy ${account.label} tersimpan", Toast.LENGTH_SHORT).show()
                         }) { Text("Simpan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                     }
-                }
+                } }
                 }
                 // v1.9.82: status pengecualian optimasi baterai — ketuk untuk
                 // meminta izin bila belum exempt (service rotasi bisa restart
@@ -2001,10 +2044,6 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     color = MuseColors.Ink,
                     modifier = Modifier.padding(top = 8.dp)
                 )
-                var proxyHost by remember { mutableStateOf(ProxyManager.savedHost(context)) }
-                var proxyPort by remember { mutableStateOf(ProxyManager.savedPort(context)) }
-                var proxyOn by remember { mutableStateOf(ProxyManager.isEnabled(context)) }
-                var ipText by remember { mutableStateOf("") }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2015,8 +2054,8 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         label = { Text("Host proxy", style = MaterialTheme.typography.labelSmall) },
                         singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(2f).height(50.dp)
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(2f)
                     )
                     OutlinedTextField(
                         value = proxyPort,
@@ -2024,8 +2063,8 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         label = { Text("Port", style = MaterialTheme.typography.labelSmall) },
                         singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f).height(50.dp)
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
                     )
                 }
                 Row(
@@ -2057,8 +2096,6 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     color = MuseColors.Ink,
                     modifier = Modifier.padding(top = 8.dp)
                 )
-                var updateText by remember { mutableStateOf("") }
-                var updateUrl by remember { mutableStateOf("") }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2102,31 +2139,6 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     color = MuseColors.Ink,
                     modifier = Modifier.padding(top = 8.dp)
                 )
-                val backupLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.CreateDocument("application/json")
-                ) { uri ->
-                    if (uri != null) {
-                        val ok = BackupManager.exportTo(context, uri)
-                        Toast.makeText(
-                            context,
-                            if (ok) "Backup tersimpan" else "Backup gagal",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
-                val restoreLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.OpenDocument()
-                ) { uri ->
-                    if (uri != null) {
-                        val ok = BackupManager.importFrom(context, uri)
-                        Toast.makeText(
-                            context,
-                            if (ok) "Restore selesai" else "Restore gagal",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        if (ok) (context as? Activity)?.recreate()
-                    }
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
