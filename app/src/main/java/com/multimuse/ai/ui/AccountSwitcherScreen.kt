@@ -121,6 +121,7 @@ fun AccountSwitcherScreen(
     onOpenAccount: (MuseAccount) -> Unit,
     onAddAccountClick: () -> Unit,
     onRenameAccount: (MuseAccount, String) -> Unit,
+    onSetAccountTitle: (MuseAccount, String) -> Unit,
     onResetSession: (MuseAccount) -> Unit,
     onDeleteAccount: (MuseAccount) -> Unit,
     onReorderAccounts: (List<MuseAccount>) -> Unit,
@@ -159,6 +160,8 @@ fun AccountSwitcherScreen(
     modifier: Modifier = Modifier
 ) {
     var renamingAccount by remember { mutableStateOf<MuseAccount?>(null) }
+    var titleAccount by remember { mutableStateOf<MuseAccount?>(null) }
+    var titleInput by remember { mutableStateOf("") }
     var showAppSettings by remember { mutableStateOf(false) }
     var resettingAccount by remember { mutableStateOf<MuseAccount?>(null) }
     var deletingAccount by remember { mutableStateOf<MuseAccount?>(null) }
@@ -182,6 +185,7 @@ fun AccountSwitcherScreen(
                         onOpenAccount = onOpenAccount,
                         onAddAccountClick = onAddAccountClick,
                         onRename = { renamingAccount = it },
+                        onKasihTitel = { titleAccount = it; titleInput = it.title.orEmpty() },
                         onReset = { resettingAccount = it },
                         onDelete = { deletingAccount = it },
                         onReorderAccounts = onReorderAccounts
@@ -332,6 +336,31 @@ fun AccountSwitcherScreen(
         }
     }
 
+    titleAccount?.let { target ->
+        AlertDialog(
+            onDismissRequest = { titleAccount = null },
+            title = { Text("Kasih titel") },
+            text = {
+                OutlinedTextField(
+                    value = titleInput,
+                    onValueChange = { if (it.length <= 32) titleInput = it },
+                    singleLine = true,
+                    label = { Text("Titel ${target.label}") },
+                    placeholder = { Text("Kosongkan untuk menghapus") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSetAccountTitle(target, titleInput)
+                    titleAccount = null
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { titleAccount = null }) { Text("Batal") }
+            }
+        )
+    }
+
     renamingAccount?.let { target ->
         RenameAccountDialog(
             account = target,
@@ -389,6 +418,7 @@ private fun AccountsPage(
     onOpenAccount: (MuseAccount) -> Unit,
     onAddAccountClick: () -> Unit,
     onRename: (MuseAccount) -> Unit,
+    onKasihTitel: (MuseAccount) -> Unit,
     onReset: (MuseAccount) -> Unit,
     onDelete: (MuseAccount) -> Unit,
     onReorderAccounts: (List<MuseAccount>) -> Unit
@@ -626,6 +656,7 @@ private fun AccountsPage(
                             if (reordering) reordering = false else onOpenAccount(account)
                         },
                         onRename = { onRename(account) },
+                        onKasihTitel = { onKasihTitel(account) },
                         onReset = { onReset(account) },
                         onDelete = { onDelete(account) }
                     )
@@ -1032,6 +1063,7 @@ private fun AccountProfileCard(
     maxOpens: Int,
     onOpen: () -> Unit,
     onRename: () -> Unit,
+    onKasihTitel: () -> Unit,
     onReset: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -1151,6 +1183,20 @@ private fun AccountProfileCard(
                             onClick = {
                                 menuExpanded = false
                                 onRename()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Kasih titel", color = MuseColors.Ink) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    contentDescription = null,
+                                    tint = MuseColors.TextSecondary
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onKasihTitel()
                             }
                         )
                         DropdownMenuItem(

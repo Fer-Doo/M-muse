@@ -382,6 +382,7 @@ class MainActivity : ComponentActivity() {
                         onOpenAccount = { target -> openAccount(target) },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
+                        onSetAccountTitle = { target, title -> setAccountTitle(target, title) },
                         onResetSession = { target -> resetAccountSession(target) },
                         onDeleteAccount = { target -> deleteAccount(target) },
                         onReorderAccounts = { ordered -> reorderAccounts(ordered) },
