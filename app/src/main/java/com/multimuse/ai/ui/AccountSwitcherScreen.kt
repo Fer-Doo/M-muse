@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -143,6 +145,7 @@ fun AccountSwitcherScreen(
     modifier: Modifier = Modifier
 ) {
     var renamingAccount by remember { mutableStateOf<MuseAccount?>(null) }
+    var showAppSettings by remember { mutableStateOf(false) }
     var resettingAccount by remember { mutableStateOf<MuseAccount?>(null) }
     var deletingAccount by remember { mutableStateOf<MuseAccount?>(null) }
 
@@ -243,7 +246,7 @@ fun AccountSwitcherScreen(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MobileFloatingNavDock(
@@ -257,32 +260,51 @@ fun AccountSwitcherScreen(
                     )
 
                     if (selectedHomeTab == HomeTab.ACCOUNTS) {
-                        Surface(
-                            onClick = onAddAccountClick,
-                            shape = CircleShape,
-                            color = MuseColors.Teal,
-                            border = BorderStroke(2.dp, MuseColors.OnTeal),
-                            shadowElevation = 4.dp
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .height(54.dp)
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            // v1.9.74: tombol pengaturan bundar di atas
+                            // tombol tambah (Yagi: "kasih tombol
+                            // pengaturan di atas Tambah background
+                            // bundar") — buka dialog Pengaturan (tema +
+                            // warna pil).
+                            Surface(
+                                onClick = { showAppSettings = true },
+                                shape = CircleShape,
+                                color = MuseColors.Teal,
+                                border = BorderStroke(2.dp, MuseColors.OnTeal),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.size(54.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "Tambah Akun",
-                                    tint = MuseColors.OnTeal,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = "Tambah",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = MuseColors.OnTeal,
-                                    maxLines = 1
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Settings,
+                                        contentDescription = "Pengaturan",
+                                        tint = MuseColors.OnTeal,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                            // v1.9.74: tombol tambah jadi (+) bundar saja
+                            // (Yagi: "yg (+Tambah) ubah jadi (+)
+                            // background bundar").
+                            Surface(
+                                onClick = onAddAccountClick,
+                                shape = CircleShape,
+                                color = MuseColors.Teal,
+                                border = BorderStroke(2.dp, MuseColors.OnTeal),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.size(54.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "Tambah Akun",
+                                        tint = MuseColors.OnTeal,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -300,6 +322,10 @@ fun AccountSwitcherScreen(
                 renamingAccount = null
             }
         )
+    }
+
+    if (showAppSettings) {
+        AppSettingsDialog(onDismiss = { showAppSettings = false })
     }
 
     resettingAccount?.let { target ->
@@ -1644,6 +1670,56 @@ private fun RenameAccountDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Batal", color = MuseColors.TextSecondary)
+            }
+        }
+    )
+}
+
+// v1.9.74: dialog Pengaturan global (tema + warna pil) — dibuka dari
+// tombol gear bundar di atas tombol tambah (Yagi). Ketuk dot langsung
+// terapkan; dialog tetap terbuka biar bisa coba-coba, tutup pakai "Tutup".
+@Composable
+private fun AppSettingsDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MuseColors.SurfaceWhite,
+        title = {
+            Text(
+                text = "Pengaturan",
+                style = MaterialTheme.typography.titleMedium,
+                color = MuseColors.Ink
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Tema",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.Ink
+                )
+                ThemeDotGrid(onSelect = { theme ->
+                    ThemeState.select(context, theme)
+                })
+                Text(
+                    text = "Warna pil",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.Ink
+                )
+                PillDotGrid(
+                    onFollowTheme = { PillState.select(context, null) },
+                    onPillDotClick = { theme, color ->
+                        ThemeState.select(context, theme)
+                        PillState.select(context, color)
+                    }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Tutup", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
             }
         }
     )

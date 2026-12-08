@@ -1091,42 +1091,13 @@ private fun GroupChatView(
                             // bawah (Yagi: "blebar ke samping bukan ke
                             // bawah / ngga terlalu nutupin chat") — 21 dot
                             // jadi 3 baris × 7, dot lebih kecil.
-                            FlowRow(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                maxItemsInEachRow = 7,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                MuseTheme.entries.forEach { theme ->
-                                    val selected = ThemeState.current == theme
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selected) Color.Transparent
-                                                else Color.White.copy(alpha = 0.08f)
-                                            )
-                                            .border(
-                                                width = if (selected) 2.dp else 0.dp,
-                                                color = if (selected) theme.accent else Color.Transparent,
-                                                shape = CircleShape
-                                            )
-                                            .clickable {
-                                                ThemeState.select(context, theme)
-                                                showThemeMenu = false
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(18.dp)
-                                                .clip(CircleShape)
-                                                .background(theme.accent)
-                                        )
-                                    }
-                                }
-                            }
+                            // v1.9.74: grid dot tema diekstrak ke
+                            // ThemePickers.kt (dipakai juga di dialog
+                            // Pengaturan global).
+                            ThemeDotGrid(onSelect = { theme ->
+                                ThemeState.select(context, theme)
+                                showThemeMenu = false
+                            })
                         }
                     }
                     // v1.9.65: swatch warna pil di sebelah dot tema.
@@ -1146,78 +1117,20 @@ private fun GroupChatView(
                             expanded = showPillMenu,
                             onDismissRequest = { showPillMenu = false }
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        PillState.select(context, null)
-                                        showPillMenu = false
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "Ikut tema",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MuseColors.Ink
-                                )
-                                if (PillState.override == null) {
-                                    Text(
-                                        text = "✓",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MuseColors.Teal
-                                    )
+                            // v1.9.74: pilihan warna pil diekstrak ke
+                            // ThemePickers.kt (dipakai juga di dialog
+                            // Pengaturan global).
+                            PillDotGrid(
+                                onFollowTheme = {
+                                    PillState.select(context, null)
+                                    showPillMenu = false
+                                },
+                                onPillDotClick = { theme, color ->
+                                    ThemeState.select(context, theme)
+                                    PillState.select(context, color)
+                                    showPillMenu = false
                                 }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(MuseColors.BorderSubtle)
                             )
-                            FlowRow(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                maxItemsInEachRow = 4,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                // v1.9.70: ketuk warna pil = ganti tema ke
-                                // tema warna itu + pil pakai warna itu
-                                // (Yagi: "warna ikut warna pil").
-                                PillThemePairs.forEach { (theme, color) ->
-                                    val selected = PillState.override == color
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selected) Color.Transparent
-                                                else Color.White.copy(alpha = 0.08f)
-                                            )
-                                            .border(
-                                                width = if (selected) 2.dp else 0.dp,
-                                                color = if (selected) color else Color.Transparent,
-                                                shape = CircleShape
-                                            )
-                                            .clickable {
-                                                ThemeState.select(context, theme)
-                                                PillState.select(context, color)
-                                                showPillMenu = false
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(18.dp)
-                                                .clip(CircleShape)
-                                                .background(color)
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                     Surface(
