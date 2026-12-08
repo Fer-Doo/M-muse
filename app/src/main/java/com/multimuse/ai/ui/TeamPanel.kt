@@ -1,6 +1,7 @@
 package com.multimuse.ai.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.multimuse.ai.DivisionRoom
 import com.multimuse.ai.TeamStore
+import kotlinx.coroutines.delay
 
 // v1.9.126: dialog Fitur tim (Musenatix) — ruangan divisi, polling,
 // approval izin, stok konten, transfer/daftar skill, statistik 7 hari.
@@ -44,6 +48,7 @@ fun TeamFeaturesDialog(
     val clipboard = LocalClipboardManager.current
     var refresh by remember { mutableIntStateOf(0) }
     fun bump() { refresh++ }
+    var openDivision by remember { mutableStateOf<DivisionRoom?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MuseColors.SurfaceWhite, shadowElevation = 8.dp) {
@@ -72,14 +77,19 @@ fun TeamFeaturesDialog(
                         divisionName = ""; bump()
                     }) { Text("Buat", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 }
-                TeamStore.divisions(context).forEach { div ->
+                TeamStore.divisions(context, group.name).forEach { div ->
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             "${div.name} • ${div.groupName}",
                             color = MuseColors.TextPrimary, fontSize = 13.sp,
-                            modifier = Modifier.weight(1f).padding(top = 8.dp)
+                            modifier = Modifier.weight(1f)
+                                .clickable { openDivision = div }
+                                .padding(top = 8.dp, bottom = 8.dp)
                         )
-                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.deleteDivision(context, div.id)); bump() }) {
+                        TextButton(onClick = { openDivision = div }) {
+                            Text("Chat", color = MuseColors.Teal, fontSize = 12.sp)
+                        }
+                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.deleteDivision(context, div.id, group.name)); bump() }) {
                             Text("Hapus", color = MuseColors.Teal, fontSize = 12.sp)
                         }
                     }
@@ -100,11 +110,11 @@ fun TeamFeaturesDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        TeamStore.sendMarker(context, TeamStore.addPoll(context, group.id, pollQuestion, pollOptions.split(",")))
+                        TeamStore.sendMarker(context, TeamStore.addPoll(context, group.id, group.name, pollQuestion, pollOptions.split(",")))
                         pollQuestion = ""; pollOptions = ""; bump()
                     }) { Text("Buat", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 }
-                TeamStore.polls(context, group.id).forEach { poll ->
+                TeamStore.polls(context, group.id, group.name).forEach { poll ->
                     Text(poll.question, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     poll.options.forEachIndexed { index, option ->
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -113,7 +123,7 @@ fun TeamFeaturesDialog(
                                 color = MuseColors.TextSecondary, fontSize = 13.sp,
                                 modifier = Modifier.weight(1f).padding(top = 8.dp)
                             )
-                            TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.votePoll(context, poll.id, index)); bump() }) {
+                            TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.votePoll(context, poll.id, index, group.name)); bump() }) {
                                 Text("Pilih", color = MuseColors.Teal, fontSize = 12.sp)
                             }
                         }
@@ -129,11 +139,11 @@ fun TeamFeaturesDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        TeamStore.sendMarker(context, TeamStore.addApproval(context, group.id, approvalText))
+                        TeamStore.sendMarker(context, TeamStore.addApproval(context, group.id, group.name, approvalText))
                         approvalText = ""; bump()
                     }) { Text("Minta", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 }
-                TeamStore.approvals(context, group.id).forEach { item ->
+                TeamStore.approvals(context, group.id, group.name).forEach { item ->
                     val statusText = when (item.status) {
                         "approved" -> "Disetujui"
                         "rejected" -> "Ditolak"
@@ -143,10 +153,10 @@ fun TeamFeaturesDialog(
                     if (item.status == "pending") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = {
-                                TeamStore.sendMarker(context, TeamStore.setApprovalStatus(context, item.id, "approved")); bump()
+                                TeamStore.sendMarker(context, TeamStore.setApprovalStatus(context, item.id, "approved", group.name)); bump()
                             }) { Text("Setuju", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                             TextButton(onClick = {
-                                TeamStore.sendMarker(context, TeamStore.setApprovalStatus(context, item.id, "rejected")); bump()
+                                TeamStore.sendMarker(context, TeamStore.setApprovalStatus(context, item.id, "rejected", group.name)); bump()
                             }) { Text("Tolak", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                         }
                     }
@@ -161,18 +171,18 @@ fun TeamFeaturesDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        TeamStore.sendMarker(context, TeamStore.addContent(context, contentTitle))
+                        TeamStore.sendMarker(context, TeamStore.addContent(context, group.name, contentTitle))
                         contentTitle = ""; bump()
                     }) { Text("Tambah", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 }
-                TeamStore.contents(context).forEach { item ->
+                TeamStore.contents(context, group.name).forEach { item ->
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             "${item.title} • ${item.status}",
                             color = MuseColors.TextPrimary, fontSize = 13.sp,
                             modifier = Modifier.weight(1f).padding(top = 8.dp)
                         )
-                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.cycleContentStatus(context, item.id)); bump() }) {
+                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.cycleContentStatus(context, item.id, group.name)); bump() }) {
                             Text("Status", color = MuseColors.Teal, fontSize = 12.sp)
                         }
                     }
@@ -192,10 +202,10 @@ fun TeamFeaturesDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 TextButton(onClick = {
-                    TeamStore.sendMarker(context, TeamStore.addSkill(context, skillName, skillContent))
+                    TeamStore.sendMarker(context, TeamStore.addSkill(context, group.name, skillName, skillContent))
                     skillName = ""; skillContent = ""; bump()
                 }) { Text("Kirim skill", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
-                TeamStore.skills(context).forEach { skill ->
+                TeamStore.skills(context, group.name).forEach { skill ->
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             skill.name, color = MuseColors.TextPrimary, fontSize = 13.sp,
@@ -205,7 +215,7 @@ fun TeamFeaturesDialog(
                             clipboard.setText(AnnotatedString(skill.content))
                             Toast.makeText(context, "Skill ${skill.name} disalin", Toast.LENGTH_SHORT).show()
                         }) { Text("Unduh", color = MuseColors.Teal, fontSize = 12.sp) }
-                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.deleteSkill(context, skill.id)); bump() }) {
+                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.deleteSkill(context, skill.id, group.name)); bump() }) {
                             Text("Hapus", color = MuseColors.Teal, fontSize = 12.sp)
                         }
                     }
@@ -226,6 +236,72 @@ fun TeamFeaturesDialog(
                     }
                 }
 
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Tutup", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+    openDivision?.let { div ->
+        DivisionChatDialog(division = div, onDismiss = { openDivision = null })
+    }
+}
+
+// v1.9.130: chat terpisah per ruangan divisi; pesan lokal + sinkron
+// Bridge marker [tim:divisi-chat], tidak masuk chat grup utama.
+@Composable
+private fun DivisionChatDialog(division: DivisionRoom, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    var draft by remember { mutableStateOf("") }
+    // Muat ulang berkala supaya pesan sinkron Bridge yang masuk tampil.
+    LaunchedEffect(division.id) {
+        while (true) { delay(3000); refresh++ }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(28.dp), color = MuseColors.SurfaceWhite, shadowElevation = 8.dp) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val refreshTick = refresh
+                if (refreshTick < 0) return@Column
+                Text(division.name, style = MaterialTheme.typography.titleMedium, color = MuseColors.Ink)
+                Text(
+                    "Ruangan divisi • ${division.groupName}",
+                    color = MuseColors.TextSecondary, fontSize = 12.sp
+                )
+                val chats = TeamStore.divisionChats(context, division.id)
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (chats.isEmpty()) {
+                        Text("Belum ada pesan di ruangan ini.", color = MuseColors.TextSecondary, fontSize = 13.sp)
+                    } else {
+                        chats.forEach { chat ->
+                            Column {
+                                Text(chat.sender, color = MuseColors.Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(chat.text, color = MuseColors.TextPrimary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draft, onValueChange = { draft = it },
+                        label = { Text("Tulis pesan divisi…") }, singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        TeamStore.sendMarker(context, TeamStore.addDivisionChat(context, division, draft))
+                        draft = ""; refresh++
+                    }) { Text("Kirim", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) {
                         Text("Tutup", color = MuseColors.Teal, fontWeight = FontWeight.Bold)

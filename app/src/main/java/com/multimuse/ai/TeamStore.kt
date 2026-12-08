@@ -21,6 +21,10 @@ data class TeamPoll(val id: String, val groupId: String, val question: String, v
 data class ApprovalItem(val id: String, val groupId: String, val text: String, val status: String)
 data class ContentItem(val id: String, val title: String, val status: String)
 data class SkillItem(val id: String, val name: String, val content: String)
+data class DivisionChatMessage(
+    val id: String, val divisionId: String, val divisionName: String,
+    val groupName: String, val sender: String, val text: String, val epochMs: Long
+)
 
 object TeamStore {
     const val PREFS = "muse_multi_team"
@@ -40,8 +44,10 @@ object TeamStore {
         prefix + "_" + UUID.randomUUID().toString().replace("-", "").take(10)
 
     // ---- Sinkron Bridge v1.9.127 ----
-    // Marker: [tim:<jenis>] <JSON item>. Jenis: divisi, polling,
-    // approval, stok, skill. Hapus = {"id":..., "deleted":true}.
+    // Marker: [tim:<jenis>] <JSON item>. Jenis: divisi, divisi-chat,
+    // polling, approval, stok, skill. Hapus = {"id":..., "deleted":true}.
+    // v1.9.130: item membawa groupName asal; impor hanya tampil di grup
+    // bernama sama. Item lama tanpa groupName tampil di semua grup.
     private fun marker(type: String, item: JSONObject): String =
         "[tim:$type] $item"
 
@@ -69,9 +75,10 @@ object TeamStore {
     /** Impor marker tim dari Bridge; upsert per id, tanpa duplikat. */
     fun importMarker(context: Context, text: String): Boolean {
         val trimmed = text.trim()
-        val match = Regex("""^\[tim:(divisi|polling|approval|stok|skill)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
+        val match = Regex("""^\[tim:(divisi-chat|divisi|polling|approval|stok|skill)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
             .find(trimmed) ?: return false
         val key = when (match.groupValues[1]) {
+            "divisi-chat" -> "divisionChats"
             "divisi" -> "divisions"
             "polling" -> "polls"
             "approval" -> "approvals"
@@ -81,8 +88,8 @@ object TeamStore {
         val item = runCatching { JSONObject(match.groupValues[2]) }.getOrNull() ?: return false
         val id = item.optString("id")
         if (id.isBlank()) return false
-        // groupId lokal tiap HP beda; item impor dibuat global (kosong)
-        // supaya tampil di panel grup mana pun.
+        // groupId lokal tiap HP beda; kosongkan, kunci per grup memakai
+        // groupName (v1.9.130). Tanpa groupName = item lama, tampil semua.
         if (item.has("groupId")) item.put("groupId", "")
         val arr = loadArray(context, key)
         val out = JSONArray()
@@ -96,12 +103,47 @@ object TeamStore {
     }
 
     // ---- Ruangan divisi ----
-    fun divisions(context: Context): List<DivisionRoom> {
+    fun divisions(context: Context, groupName: String): List<DivisionRoom> {
         val arr = loadArray(context, "divisions")
-        return List(arr.length()) { i ->
+        val result = mutableListOf<DivisionRoom>()
+        for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            DivisionRoom(o.optString("id"), o.optString("name"), o.optString("groupName"))
+            val gn = o.optString("groupName")
+            if (gn.isNotBlank() && gn != groupName) continue
+            result.add(DivisionRoom(o.optString("id"), o.optString("name"), gn))
         }
+        return result
+    }
+
+    // ---- Chat ruangan divisi (v1.9.130) ----
+    fun divisionChats(context: Context, divisionId: String): List<DivisionChatMessage> {
+        val arr = loadArray(context, "divisionChats")
+        val result = mutableListOf<DivisionChatMessage>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("divisionId") != divisionId) continue
+            result.add(
+                DivisionChatMessage(
+                    o.optString("id"), divisionId, o.optString("divisionName"),
+                    o.optString("groupName"), o.optString("sender"),
+                    o.optString("text"), o.optLong("epochMs")
+                )
+            )
+        }
+        return result.sortedBy { it.epochMs }
+    }
+
+    fun addDivisionChat(context: Context, division: DivisionRoom, text: String): String? {
+        if (text.isBlank()) return null
+        val sender = BridgeSettingsStore.load(context).memberName.ifBlank { "Saya" }
+        val arr = loadArray(context, "divisionChats")
+        val item = JSONObject().put("id", newId("dchat"))
+            .put("divisionId", division.id).put("divisionName", division.name)
+            .put("groupName", division.groupName).put("sender", sender)
+            .put("text", text.trim()).put("epochMs", System.currentTimeMillis())
+        arr.put(item)
+        saveArray(context, "divisionChats", arr)
+        return marker("divisi-chat", item)
     }
 
     fun addDivision(context: Context, name: String, groupName: String): String? {
@@ -113,7 +155,7 @@ object TeamStore {
         return marker("divisi", item)
     }
 
-    fun deleteDivision(context: Context, id: String): String? {
+    fun deleteDivision(context: Context, id: String, groupName: String = ""): String? {
         val arr = loadArray(context, "divisions")
         val out = JSONArray()
         for (i in 0 until arr.length()) {
@@ -121,16 +163,19 @@ object TeamStore {
             if (o.optString("id") != id) out.put(o)
         }
         saveArray(context, "divisions", out)
-        return marker("divisi", JSONObject().put("id", id).put("deleted", true))
+        return marker("divisi", JSONObject().put("id", id).put("groupName", groupName).put("deleted", true))
     }
 
     // ---- Polling ----
-    fun polls(context: Context, groupId: String): List<TeamPoll> {
+    fun polls(context: Context, groupId: String, groupName: String): List<TeamPoll> {
         val arr = loadArray(context, "polls")
         val result = mutableListOf<TeamPoll>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            if (o.optString("groupId").isNotBlank() && o.optString("groupId") != groupId) continue
+            val gn = o.optString("groupName")
+            val local = o.optString("groupId").isNotBlank() && o.optString("groupId") == groupId
+            if (!local && gn.isNotBlank() && gn != groupName) continue
+            if (!local && gn.isBlank() && o.optString("groupId").isNotBlank()) continue
             val opts = o.optJSONArray("options") ?: JSONArray()
             result.add(
                 TeamPoll(
@@ -145,20 +190,20 @@ object TeamStore {
         return result
     }
 
-    fun addPoll(context: Context, groupId: String, question: String, options: List<String>): String? {
+    fun addPoll(context: Context, groupId: String, groupName: String, question: String, options: List<String>): String? {
         val clean = options.map { it.trim() }.filter { it.isNotBlank() }
         if (question.isBlank() || clean.size < 2) return null
         val arr = loadArray(context, "polls")
         val opts = JSONArray()
         clean.forEach { opts.put(JSONObject().put("text", it).put("votes", 0)) }
-        val item = JSONObject().put("id", newId("poll")).put("groupId", groupId)
+        val item = JSONObject().put("id", newId("poll")).put("groupId", groupId).put("groupName", groupName)
             .put("question", question.trim()).put("options", opts)
         arr.put(item)
         saveArray(context, "polls", arr)
         return marker("polling", item)
     }
 
-    fun votePoll(context: Context, pollId: String, optionIndex: Int): String? {
+    fun votePoll(context: Context, pollId: String, optionIndex: Int, groupName: String = ""): String? {
         val arr = loadArray(context, "polls")
         var changed: JSONObject? = null
         for (i in 0 until arr.length()) {
@@ -168,6 +213,7 @@ object TeamStore {
             if (optionIndex in 0 until opts.length()) {
                 val oo = opts.getJSONObject(optionIndex)
                 oo.put("votes", oo.optInt("votes") + 1)
+                if (o.optString("groupName").isBlank() && groupName.isNotBlank()) o.put("groupName", groupName)
                 changed = o
             }
         }
@@ -176,57 +222,69 @@ object TeamStore {
     }
 
     // ---- Approval izin ----
-    fun approvals(context: Context, groupId: String): List<ApprovalItem> {
+    fun approvals(context: Context, groupId: String, groupName: String): List<ApprovalItem> {
         val arr = loadArray(context, "approvals")
         val result = mutableListOf<ApprovalItem>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            if (o.optString("groupId").isNotBlank() && o.optString("groupId") != groupId) continue
+            val gn = o.optString("groupName")
+            val local = o.optString("groupId").isNotBlank() && o.optString("groupId") == groupId
+            if (!local && gn.isNotBlank() && gn != groupName) continue
+            if (!local && gn.isBlank() && o.optString("groupId").isNotBlank()) continue
             result.add(ApprovalItem(o.optString("id"), groupId, o.optString("text"), o.optString("status", "pending")))
         }
         return result
     }
 
-    fun addApproval(context: Context, groupId: String, text: String): String? {
+    fun addApproval(context: Context, groupId: String, groupName: String, text: String): String? {
         if (text.isBlank()) return null
         val arr = loadArray(context, "approvals")
-        val item = JSONObject().put("id", newId("appr")).put("groupId", groupId)
+        val item = JSONObject().put("id", newId("appr")).put("groupId", groupId).put("groupName", groupName)
             .put("text", text.trim()).put("status", "pending")
         arr.put(item)
         saveArray(context, "approvals", arr)
         return marker("approval", item)
     }
 
-    fun setApprovalStatus(context: Context, id: String, status: String): String? {
+    fun setApprovalStatus(context: Context, id: String, status: String, groupName: String = ""): String? {
         val arr = loadArray(context, "approvals")
         var changed: JSONObject? = null
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            if (o.optString("id") == id) { o.put("status", status); changed = o }
+            if (o.optString("id") == id) {
+                o.put("status", status)
+                if (o.optString("groupName").isBlank() && groupName.isNotBlank()) o.put("groupName", groupName)
+                changed = o
+            }
         }
         saveArray(context, "approvals", arr)
         return changed?.let { marker("approval", it) }
     }
 
     // ---- Stok konten ----
-    fun contents(context: Context): List<ContentItem> {
+    fun contents(context: Context, groupName: String): List<ContentItem> {
         val arr = loadArray(context, "contents")
-        return List(arr.length()) { i ->
+        val result = mutableListOf<ContentItem>()
+        for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            ContentItem(o.optString("id"), o.optString("title"), o.optString("status", "Menunggu ACC"))
+            val gn = o.optString("groupName")
+            if (gn.isNotBlank() && gn != groupName) continue
+            result.add(ContentItem(o.optString("id"), o.optString("title"), o.optString("status", "Menunggu ACC")))
         }
+        return result
     }
 
-    fun addContent(context: Context, title: String): String? {
+    fun addContent(context: Context, groupName: String, title: String): String? {
         if (title.isBlank()) return null
         val arr = loadArray(context, "contents")
-        val item = JSONObject().put("id", newId("stok")).put("title", title.trim()).put("status", "Menunggu ACC")
+        val item = JSONObject().put("id", newId("stok")).put("groupName", groupName)
+            .put("title", title.trim()).put("status", "Menunggu ACC")
         arr.put(item)
         saveArray(context, "contents", arr)
         return marker("stok", item)
     }
 
-    fun cycleContentStatus(context: Context, id: String): String? {
+    fun cycleContentStatus(context: Context, id: String, groupName: String = ""): String? {
         val order = listOf("Menunggu ACC", "Siap tayang", "Sudah tayang")
         val arr = loadArray(context, "contents")
         var changed: JSONObject? = null
@@ -235,6 +293,7 @@ object TeamStore {
             if (o.optString("id") == id) {
                 val next = order[(order.indexOf(o.optString("status")) + 1).mod(order.size)]
                 o.put("status", next)
+                if (o.optString("groupName").isBlank() && groupName.isNotBlank()) o.put("groupName", groupName)
                 changed = o
             }
         }
@@ -243,18 +302,23 @@ object TeamStore {
     }
 
     // ---- Transfer & daftar skill ----
-    fun skills(context: Context): List<SkillItem> {
+    fun skills(context: Context, groupName: String): List<SkillItem> {
         val arr = loadArray(context, "skills")
-        return List(arr.length()) { i ->
+        val result = mutableListOf<SkillItem>()
+        for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            SkillItem(o.optString("id"), o.optString("name"), o.optString("content"))
+            val gn = o.optString("groupName")
+            if (gn.isNotBlank() && gn != groupName) continue
+            result.add(SkillItem(o.optString("id"), o.optString("name"), o.optString("content")))
         }
+        return result
     }
 
-    fun addSkill(context: Context, name: String, content: String): String? {
+    fun addSkill(context: Context, groupName: String, name: String, content: String): String? {
         if (name.isBlank() || content.isBlank()) return null
         val arr = loadArray(context, "skills")
-        val item = JSONObject().put("id", newId("skill")).put("name", name.trim()).put("content", content.trim())
+        val item = JSONObject().put("id", newId("skill")).put("groupName", groupName)
+            .put("name", name.trim()).put("content", content.trim())
         arr.put(item)
         saveArray(context, "skills", arr)
         // Isi skill sangat panjang tidak disinkronkan (dokumen Bridge
@@ -262,7 +326,7 @@ object TeamStore {
         return if (content.length <= 8000) marker("skill", item) else null
     }
 
-    fun deleteSkill(context: Context, id: String): String? {
+    fun deleteSkill(context: Context, id: String, groupName: String = ""): String? {
         val arr = loadArray(context, "skills")
         val out = JSONArray()
         for (i in 0 until arr.length()) {
@@ -270,7 +334,7 @@ object TeamStore {
             if (o.optString("id") != id) out.put(o)
         }
         saveArray(context, "skills", out)
-        return marker("skill", JSONObject().put("id", id).put("deleted", true))
+        return marker("skill", JSONObject().put("id", id).put("groupName", groupName).put("deleted", true))
     }
 }
 
