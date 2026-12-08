@@ -160,7 +160,7 @@ fun GroupsPage(
     onShareTechLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var openGroupId by remember { mutableStateOf<String?>(null) }
+    var openGroupId by remember { mutableStateOf(groups.firstOrNull { it.pinned }?.id) }
     var showCreate by remember { mutableStateOf(false) }
     val openGroup = groups.firstOrNull { it.id == openGroupId }
 
@@ -192,6 +192,8 @@ fun GroupsPage(
             onSend = { text, attachment, replyTo -> onSendMessage(openGroup, text, attachment, replyTo) },
             onEdit = { message, text -> onEditMessage(openGroup, message, text) },
             onOpenAccount = onOpenAccount,
+            allGroups = groups,
+            onSwitchGroup = { openGroupId = it.id },
             pendingAttachment = pendingGroupAttachment,
             onPickPhoto = onPickPhoto,
             onPickVideo = onPickVideo,
@@ -663,6 +665,8 @@ private fun GroupChatView(
     onSend: (String, GroupAttachment?, LocalGroupMessage?) -> Unit,
     onEdit: (LocalGroupMessage, String) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
+    allGroups: List<LocalGroup>,
+    onSwitchGroup: (LocalGroup) -> Unit,
     pendingAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
@@ -718,6 +722,7 @@ private fun GroupChatView(
     var turnsInput by remember { mutableStateOf("") }
     var delayInput by remember { mutableStateOf("") }
     var showRelayInfo by remember { mutableStateOf(false) }
+    var showGroupSwitcher by remember { mutableStateOf(false) }
     var chatQuery by remember { mutableStateOf("") }
     var showChatSearch by remember { mutableStateOf(false) }
     // Status tugas grup: kuning saat jalan, merah bila tidak ada
@@ -1012,6 +1017,49 @@ private fun GroupChatView(
                             fontWeight = FontWeight.Bold,
                             color = MuseColors.OnTeal
                         )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        onClick = { showGroupSwitcher = !showGroupSwitcher },
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Switch grup",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
+                        )
+                    }
+                }
+                if (showGroupSwitcher) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        allGroups.filter { it.id != group.id }.forEach { other ->
+                            Surface(
+                                onClick = { onSwitchGroup(other) },
+                                shape = RoundedCornerShape(50),
+                                color = MuseColors.SurfaceWhite,
+                                border = BorderStroke(1.dp, MuseColors.Teal)
+                            ) {
+                                Text(
+                                    text = other.name,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MuseColors.TextPrimary
+                                )
+                            }
+                        }
                     }
                 }
                 Row(
