@@ -80,9 +80,15 @@ class BridgePollingService : Service() {
                 runCatching {
                     MuseTalkBridgeClient.sync(settings = settings, cursor = cursor)
                 }.onSuccess { result ->
-                    if (result.messages.isNotEmpty()) {
+                    // v1.9.127: marker fitur tim diimpor ke data lokal,
+                    // tidak ditampilkan sebagai chat.
+                    val visibleMessages = result.messages.filter { message ->
+                        !(TeamStore.isTeamMarker(message.text) &&
+                            TeamStore.importMarker(this, message.text))
+                    }
+                    if (visibleMessages.isNotEmpty()) {
                         val messages = groupRepository.loadMessages().toMutableList()
-                        result.messages.forEach { message ->
+                        visibleMessages.forEach { message ->
                             messages.add(
                                 LocalGroupMessage(
                                     id = groupRepository.newMessageId(),
@@ -113,7 +119,7 @@ class BridgePollingService : Service() {
                         val fresh = if (cursor == 0L) {
                             emptyList()
                         } else {
-                            result.messages.filter { notifiedMessageIds.add(it.id) }
+                            visibleMessages.filter { notifiedMessageIds.add(it.id) }
                         }
                         if (
                             fresh.isNotEmpty() &&

@@ -815,7 +815,13 @@ class MainActivity : ComponentActivity() {
                     outgoingText = combinedText
                 )
             }.onSuccess { result ->
-                result.messages.forEach { message ->
+                // v1.9.127: marker fitur tim diimpor ke data lokal,
+                // tidak ditampilkan sebagai chat.
+                val visibleMessages = result.messages.filter { message ->
+                    !(TeamStore.isTeamMarker(message.text) &&
+                        TeamStore.importMarker(this, message.text))
+                }
+                visibleMessages.forEach { message ->
                     appendGroupMessage(
                         group = group,
                         senderLabel = message.from,
@@ -832,7 +838,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (
-                    cursorBefore != 0L && result.messages.isNotEmpty() &&
+                    cursorBefore != 0L && visibleMessages.isNotEmpty() &&
                     !(GroupChatNavigation.appInForeground &&
                         GroupChatNavigation.openGroupId == group.id)
                 ) {
@@ -840,7 +846,7 @@ class MainActivity : ComponentActivity() {
                         context = applicationContext,
                         groupId = group.id,
                         groupName = group.name,
-                        messages = result.messages.map { it.from to it.text }
+                        messages = visibleMessages.map { it.from to it.text }
                     )
                 }
                 BridgeSettingsStore.saveCursor(this, group.id, result.cursor)

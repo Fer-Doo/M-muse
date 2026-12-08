@@ -68,7 +68,7 @@ fun TeamFeaturesDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        TeamStore.addDivision(context, divisionName, group.name)
+                        TeamStore.sendMarker(context, TeamStore.addDivision(context, divisionName, group.name))
                         divisionName = ""; bump()
                     }) { Text("Buat", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 }
@@ -79,7 +79,7 @@ fun TeamFeaturesDialog(
                             color = MuseColors.TextPrimary, fontSize = 13.sp,
                             modifier = Modifier.weight(1f).padding(top = 8.dp)
                         )
-                        TextButton(onClick = { TeamStore.deleteDivision(context, div.id); bump() }) {
+                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.deleteDivision(context, div.id)); bump() }) {
                             Text("Hapus", color = MuseColors.Teal, fontSize = 12.sp)
                         }
                     }
@@ -100,7 +100,7 @@ fun TeamFeaturesDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        TeamStore.addPoll(context, group.id, pollQuestion, pollOptions.split(","))
+                        TeamStore.sendMarker(context, TeamStore.addPoll(context, group.id, pollQuestion, pollOptions.split(",")))
                         pollQuestion = ""; pollOptions = ""; bump()
                     }) { Text("Buat", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 }
@@ -113,7 +113,7 @@ fun TeamFeaturesDialog(
                                 color = MuseColors.TextSecondary, fontSize = 13.sp,
                                 modifier = Modifier.weight(1f).padding(top = 8.dp)
                             )
-                            TextButton(onClick = { TeamStore.votePoll(context, poll.id, index); bump() }) {
+                            TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.votePoll(context, poll.id, index)); bump() }) {
                                 Text("Pilih", color = MuseColors.Teal, fontSize = 12.sp)
                             }
                         }
@@ -129,7 +129,7 @@ fun TeamFeaturesDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        TeamStore.addApproval(context, group.id, approvalText)
+                        TeamStore.sendMarker(context, TeamStore.addApproval(context, group.id, approvalText))
                         approvalText = ""; bump()
                     }) { Text("Minta", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 }
@@ -143,10 +143,10 @@ fun TeamFeaturesDialog(
                     if (item.status == "pending") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = {
-                                TeamStore.setApprovalStatus(context, item.id, "approved"); bump()
+                                TeamStore.sendMarker(context, TeamStore.setApprovalStatus(context, item.id, "approved")); bump()
                             }) { Text("Setuju", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                             TextButton(onClick = {
-                                TeamStore.setApprovalStatus(context, item.id, "rejected"); bump()
+                                TeamStore.sendMarker(context, TeamStore.setApprovalStatus(context, item.id, "rejected")); bump()
                             }) { Text("Tolak", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                         }
                     }
@@ -161,7 +161,7 @@ fun TeamFeaturesDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        TeamStore.addContent(context, contentTitle)
+                        TeamStore.sendMarker(context, TeamStore.addContent(context, contentTitle))
                         contentTitle = ""; bump()
                     }) { Text("Tambah", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 }
@@ -172,7 +172,7 @@ fun TeamFeaturesDialog(
                             color = MuseColors.TextPrimary, fontSize = 13.sp,
                             modifier = Modifier.weight(1f).padding(top = 8.dp)
                         )
-                        TextButton(onClick = { TeamStore.cycleContentStatus(context, item.id); bump() }) {
+                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.cycleContentStatus(context, item.id)); bump() }) {
                             Text("Status", color = MuseColors.Teal, fontSize = 12.sp)
                         }
                     }
@@ -192,7 +192,7 @@ fun TeamFeaturesDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 TextButton(onClick = {
-                    TeamStore.addSkill(context, skillName, skillContent)
+                    TeamStore.sendMarker(context, TeamStore.addSkill(context, skillName, skillContent))
                     skillName = ""; skillContent = ""; bump()
                 }) { Text("Kirim skill", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 TeamStore.skills(context).forEach { skill ->
@@ -205,7 +205,7 @@ fun TeamFeaturesDialog(
                             clipboard.setText(AnnotatedString(skill.content))
                             Toast.makeText(context, "Skill ${skill.name} disalin", Toast.LENGTH_SHORT).show()
                         }) { Text("Unduh", color = MuseColors.Teal, fontSize = 12.sp) }
-                        TextButton(onClick = { TeamStore.deleteSkill(context, skill.id); bump() }) {
+                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.deleteSkill(context, skill.id)); bump() }) {
                             Text("Hapus", color = MuseColors.Teal, fontSize = 12.sp)
                         }
                     }
