@@ -90,13 +90,13 @@ fun AddAccountSheet(
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "Tambah Akun / Grup",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     color = MuseColors.Ink
                 )
             }
@@ -116,7 +116,7 @@ fun AddAccountSheet(
                         val isSelected = preset == selectedAccent
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(32.dp)
                                 .clip(CircleShape)
                                 .background(preset.color.copy(alpha = if (isSelected) 0.28f else 0.16f))
                                 .border(
@@ -163,7 +163,7 @@ fun AddAccountSheet(
                     unfocusedLabelColor = MuseColors.TextSecondary,
                     cursorColor = MuseColors.Teal
                 ),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).height(52.dp)
             )
             Button(
                 onClick = { onCreateAndOpen(trimmedLabel, selectedAccent.id) },
@@ -202,7 +202,7 @@ fun AddAccountSheet(
                         unfocusedLabelColor = MuseColors.TextSecondary,
                         cursorColor = MuseColors.Teal
                     ),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).height(52.dp)
                 )
                 Button(
                     onClick = { onCreateGroup(trimmedGroupName) },
@@ -239,7 +239,7 @@ fun AddAccountSheet(
                                     text = "Buka grup ${group.name}",
                                     color = MuseColors.Ink,
                                     style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
                             DropdownMenu(
