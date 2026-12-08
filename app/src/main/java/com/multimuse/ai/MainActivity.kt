@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.multimuse.ai.ui.MuseColors
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.multimuse.ai.ui.AccountFilter
@@ -263,6 +264,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             MuseVaultTheme {
                 val activeAccount = accounts.firstOrNull { it.id == activeAccountId }
+
+                // v1.9.77: warna bar sistem ikut tema — CanvasBg
+                // berubah tiap ganti tema, jadi terapkan ulang.
+                LaunchedEffect(MuseColors.CanvasBg) {
+                    configureSystemBars(isHome = activeAccountId == null)
+                }
 
                 LaunchedEffect(activeAccountId, selectedHomeTab) {
                     configureSystemBars(isHome = activeAccountId == null)
@@ -513,8 +520,12 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun configureSystemBars(isHome: Boolean) {
         if (isHome) {
-            window.statusBarColor = 0xFF0E1821.toInt()
-            window.navigationBarColor = 0xFF0E1821.toInt()
+            // v1.9.77: warna bar sistem ikut tema (CanvasBg) — dulu
+            // hardcoded navy Tosca #0E1821, jadi bar atas/bawah keliatan
+            // terpotong (strip navy) saat tema bukan Tosca.
+            val barColor = MuseColors.CanvasBg.toArgb()
+            window.statusBarColor = barColor
+            window.navigationBarColor = barColor
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = false
                 isAppearanceLightNavigationBars = true
