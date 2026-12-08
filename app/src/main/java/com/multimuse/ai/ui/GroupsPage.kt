@@ -313,16 +313,16 @@ private fun GroupListView(
                             if (!showGroupSearch) groupQuery = ""
                         },
                         shape = CircleShape,
-                        color = MuseColors.SurfaceWhite,
+                        color = Color.Transparent,
                         border = BorderStroke(1.5.dp, MuseColors.Teal),
-                        shadowElevation = 6.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier.size(44.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = "Cari grup",
-                                tint = MuseColors.TextPrimary,
+                                tint = MuseColors.Teal,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -364,7 +364,7 @@ private fun GroupListView(
                 value = groupQuery,
                 onValueChange = { groupQuery = it },
                 placeholder = { Text("Cari grup, anggota, atau pesan") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = MuseColors.Teal) },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -800,7 +800,7 @@ private fun GroupChatView(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Kembali",
-                    tint = MuseColors.TextPrimary
+                    tint = MuseColors.Teal
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -808,7 +808,7 @@ private fun GroupChatView(
                     text = group.name,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 18.sp,
-                    color = MuseColors.TextPrimary,
+                    color = MuseColors.TealInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -820,7 +820,7 @@ private fun GroupChatView(
                         text = "${members.size} anggota • " +
                             (if (group.transportMode == "bridge") "bridge" else if (group.relayEnabled) "rotasi" else "grup lokal"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MuseColors.TextMuted
+                        color = MuseColors.TealInk
                     )
                     // v1.9.11: indikator status rotasi di samping tulisan mode —
                     // tosca bila rotasi / mode otomatis sedang jalan, abu-abu
@@ -850,16 +850,16 @@ private fun GroupChatView(
                     if (!showChatSearch) chatQuery = ""
                 },
                 shape = CircleShape,
-                color = MuseColors.SurfaceWhite,
+                color = Color.Transparent,
                 border = BorderStroke(1.5.dp, MuseColors.Teal),
-                shadowElevation = 6.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = "Cari di grup ini",
-                        tint = MuseColors.TextPrimary,
+                        tint = MuseColors.Teal,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -868,7 +868,7 @@ private fun GroupChatView(
                 Icon(
                     imageVector = Icons.Rounded.Settings,
                     contentDescription = "Pengaturan rotasi",
-                    tint = MuseColors.TextPrimary
+                    tint = MuseColors.Teal
                 )
             }
         }
@@ -878,7 +878,7 @@ private fun GroupChatView(
                 value = chatQuery,
                 onValueChange = { chatQuery = it },
                 placeholder = { Text("Cari di grup ini") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = MuseColors.Teal) },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(52.dp),
