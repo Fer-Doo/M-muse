@@ -1756,12 +1756,6 @@ private fun GroupChatView(
                             lower.contains("jadi:") -> Color(0xFF22C55E)
                             else -> Color(0xFFF6B531)
                         }
-                        val stateLabel = when {
-                            lower.contains("gagal:") -> "gagal total"
-                            lower.contains("stuck:") -> "stuck"
-                            lower.contains("jadi:") -> "selesai"
-                            else -> "berjalan"
-                        }
                         Row(
                             verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1775,9 +1769,9 @@ private fun GroupChatView(
                             )
                             Column {
                                 Text(
-                                    text = "${message.senderLabel} kerjain • $stateLabel",
+                                    text = message.senderLabel,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (lower.contains("jadi:")) Color(0xFF22C55E) else MuseColors.Ink
+                                    color = if (lower.contains("gagal:")) MuseColors.TextMuted else dotColor
                                 )
                                 Text(message.text, color = MuseColors.TextSecondary, fontSize = 13.sp)
                             }
