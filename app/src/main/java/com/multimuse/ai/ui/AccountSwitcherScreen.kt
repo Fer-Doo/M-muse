@@ -684,11 +684,14 @@ private fun MobileNavDockItem(
                         Text(
                             text = badge,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 8.sp,
-                                lineHeight = 9.sp,
+                                fontSize = 9.sp,
+                                lineHeight = 10.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            color = if (selected) MuseColors.Pill else MuseColors.OnTeal,
+                            // v1.9.73: angka badge nav pakai Ink (putih
+                            // terang), bukan warna pil — angka di badge
+                            // gelap ngga keliatan.
+                            color = if (selected) MuseColors.Ink else MuseColors.OnTeal,
                             maxLines = 1
                         )
                     }
@@ -837,13 +840,12 @@ internal fun MonitorHeaderBlock(
 
                         val (statusBg, statusTextColor, statusText) = when {
                             telemetry.isProbing -> Triple(MuseColors.YellowSoft, MuseColors.YellowInk, "Uji")
-                            // v1.9.57: pil Online/Offline ikut tema.
-                            telemetry.museOnline == true -> Triple(MuseColors.Pill, MuseColors.OnPill, "Online")
-                            // v1.9.50: pil Offline sama seperti Online —
-                            // latar kuning, teks warna background utama.
-                            // (v1.9.49 sempat toska, dikoreksi Yagi.)
-                            // v1.9.57: keduanya ikut warna pil tema.
-                            telemetry.museOnline == false -> Triple(MuseColors.Pill, MuseColors.OnPill, "Offline")
+                            // v1.9.73: pil Online/Offline jadi gelap
+                            // (OnTeal) + teks terang (TealInk) — latar
+                            // warna pil ngga keliatan di atas banner
+                            // aksen (Ungu: pil lavender ≈ banner).
+                            telemetry.museOnline == true -> Triple(MuseColors.OnTeal, MuseColors.TealInk, "Online")
+                            telemetry.museOnline == false -> Triple(MuseColors.OnTeal, MuseColors.TealInk, "Offline")
                             else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
                         }
                         Surface(
@@ -949,8 +951,14 @@ private fun DarkPillFilterDock(
                         ) {
                             Text(
                                 text = "$count",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = if (selected) MuseColors.Pill else MuseColors.OnTeal,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                // v1.9.73: angka badge pakai Ink (putih
+                                // terang) + ExtraBold, bukan warna pil —
+                                // angka di badge gelap ngga keliatan.
+                                color = if (selected) MuseColors.Ink else MuseColors.OnTeal,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
