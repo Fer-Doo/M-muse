@@ -433,6 +433,9 @@ object MuseColors {
     val DangerInk = Color(0xFFFF8FA3)
 
     /** Terapkan palet tema ke 9 warna dinamis di atas. */
+    // v1.9.64: pil TIDAK ikut tema lagi — warna tema sendiri, pil
+    // sendiri (Yagi). Pil terpilih selalu kuning #F6B531 (nilai awal
+    // Pill/OnPill di atas), ganti tema apapun pilnya tetap kuning.
     fun applyTheme(theme: MuseTheme) {
         val p = ThemePalettes[theme] ?: return
         CanvasBg = p.canvasBg
@@ -444,8 +447,6 @@ object MuseColors {
         TealBg = p.tealBg
         TealInk = p.tealInk
         OnTeal = p.onTeal
-        Pill = p.pill
-        OnPill = p.onPill
     }
 }
 
