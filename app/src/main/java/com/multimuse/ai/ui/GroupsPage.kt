@@ -602,8 +602,10 @@ private fun GroupChatView(
     var relayPanelExpanded by remember { mutableStateOf(false) }
     // v1.9.58: dialog isi manual giliran/jeda (Yagi: pil 10/25/50/100
     // dan 5/15/30 dibuang, maunya isi sendiri).
+    var editRounds by remember { mutableStateOf(false) }
     var editTurns by remember { mutableStateOf(false) }
     var editDelay by remember { mutableStateOf(false) }
+    var roundsInput by remember { mutableStateOf("") }
     var turnsInput by remember { mutableStateOf("") }
     var delayInput by remember { mutableStateOf("") }
     var showRelayInfo by remember { mutableStateOf(false) }
@@ -837,24 +839,24 @@ private fun GroupChatView(
                             fontSize = 11.sp,
                             color = MuseColors.TextSecondary
                         )
-                        listOf(1, 2, 3, 5, 10).forEach { rounds ->
-                            val selected = group.relayRounds == rounds
-                            Surface(
-                                onClick = {
-                                    if (!relayRunning) onToggleRelay(true, rounds)
-                                },
-                                shape = RoundedCornerShape(50),
-                                color = if (selected) MuseColors.Teal else MuseColors.SurfaceWhite,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                            ) {
-                                Text(
-                                    text = "$rounds",
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) MuseColors.OnTeal else MuseColors.TextPrimary
-                                )
-                            }
+                        Surface(
+                            onClick = {
+                                if (!relayRunning) {
+                                    roundsInput = group.relayRounds.toString()
+                                    editRounds = true
+                                }
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MuseColors.Teal,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Text(
+                                text = "${group.relayRounds}",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MuseColors.OnTeal
+                            )
                         }
                         if (relayRunning) {
                             Spacer(modifier = Modifier.weight(1f))
@@ -1015,6 +1017,58 @@ private fun GroupChatView(
                             )
                         }
                     }
+                }
+                if (editRounds) {
+                    val parsed = roundsInput.trim().toIntOrNull()
+                    val valid = parsed != null && parsed in 1..100
+                    AlertDialog(
+                        onDismissRequest = { editRounds = false },
+                        containerColor = MuseColors.SurfaceWhite,
+                        title = {
+                            Text(
+                                text = "Putaran",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MuseColors.Ink
+                            )
+                        },
+                        text = {
+                            OutlinedTextField(
+                                value = roundsInput,
+                                onValueChange = { if (it.length <= 3 && it.all { c -> c.isDigit() }) roundsInput = it },
+                                singleLine = true,
+                                label = { Text("Jumlah putaran (1–100)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MuseColors.Teal,
+                                    unfocusedBorderColor = MuseColors.BorderStrong,
+                                    focusedTextColor = MuseColors.Ink,
+                                    unfocusedTextColor = MuseColors.Ink,
+                                    focusedLabelColor = MuseColors.Teal,
+                                    unfocusedLabelColor = MuseColors.TextSecondary,
+                                    cursorColor = MuseColors.Teal
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    if (valid) {
+                                        onToggleRelay(true, parsed!!.coerceIn(1, 100))
+                                        editRounds = false
+                                    }
+                                },
+                                enabled = valid
+                            ) {
+                                Text("OK", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { editRounds = false }) {
+                                Text("Batal", color = MuseColors.TextSecondary)
+                            }
+                        }
+                    )
                 }
                 // v1.9.58: dialog isi manual giliran (1–100) dan jeda
                 // respon dalam detik (0–120); Simpan aktif cuma kalau

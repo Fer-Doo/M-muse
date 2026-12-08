@@ -99,7 +99,7 @@ class RelayEngine(
         val members = group.memberIds.mapNotNull { id -> accountsProvider().firstOrNull { it.id == id } }
         if (members.size < 2) return RelayOutcome.Failed("butuh minimal 2 akun anggota di grup ini.")
         val qaMode = initialRun.qaMode
-        val rounds = if (qaMode) 1 else initialRun.rounds.coerceIn(1, 10)
+        val rounds = if (qaMode) 1 else initialRun.rounds.coerceIn(1, 100)
         val transcript = initialRun.transcript.toMutableList()
         if (transcript.isEmpty()) transcript.add("Kamu" to initialRun.triggerText)
         val seenCount = initialRun.seenCount.toMutableMap()

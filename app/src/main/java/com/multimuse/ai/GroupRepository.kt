@@ -30,7 +30,7 @@ class GroupRepository(context: Context) {
                             memberIds = members,
                             createdAtEpochMs = obj.optLong("createdAtEpochMs", 0L),
                             relayEnabled = obj.optBoolean("relayEnabled", false),
-                            relayRounds = obj.optInt("relayRounds", 1).coerceIn(1, 10),
+                            relayRounds = obj.optInt("relayRounds", 1).coerceIn(1, 100),
                             qaMode = obj.optBoolean("qaMode", false),
                             autoMaxTurns = obj.optInt("autoMaxTurns", 50).coerceIn(1, 100),
                             autoDelaySec = obj.optInt("autoDelaySec", 15).coerceIn(5, 60),

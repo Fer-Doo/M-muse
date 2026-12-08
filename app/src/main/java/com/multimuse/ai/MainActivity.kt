@@ -940,7 +940,7 @@ class MainActivity : ComponentActivity() {
         RelayLog.add("ROTASI", "mode ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\" • $rounds putaran")
         val updated = groups.map { item ->
             if (item.id == group.id) {
-                item.copy(relayEnabled = enabled, relayRounds = rounds.coerceIn(1, 10))
+                item.copy(relayEnabled = enabled, relayRounds = rounds.coerceIn(1, 100))
             } else {
                 item
             }

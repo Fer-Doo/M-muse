@@ -320,7 +320,7 @@ class AutoRelayService : Service() {
             qaMode = intent.getBooleanExtra(EXTRA_QA_MODE, false),
             triggerText = intent.getStringExtra(EXTRA_TRIGGER_TEXT) ?: "",
             triggerAttachmentUri = intent.getStringExtra(EXTRA_TRIGGER_ATTACHMENT),
-            rounds = intent.getIntExtra(EXTRA_ROUNDS, 1).coerceIn(1, 10),
+            rounds = intent.getIntExtra(EXTRA_ROUNDS, 1).coerceIn(1, 100),
             maxTurns = intent.getIntExtra(EXTRA_MAX_TURNS, 50).coerceIn(1, 100),
             delaySec = intent.getIntExtra(EXTRA_DELAY_SEC, 15).coerceIn(5, 60),
             currentRound = 1,
@@ -427,7 +427,7 @@ class AutoRelayService : Service() {
                 putExtra(EXTRA_QA_MODE, group.qaMode)
                 putExtra(EXTRA_TRIGGER_TEXT, triggerText)
                 putExtra(EXTRA_TRIGGER_ATTACHMENT, triggerAttachmentUri?.toString())
-                putExtra(EXTRA_ROUNDS, group.relayRounds.coerceIn(1, 10))
+                putExtra(EXTRA_ROUNDS, group.relayRounds.coerceIn(1, 100))
                 putExtra(EXTRA_MAX_TURNS, group.autoMaxTurns.coerceIn(1, 100))
                 putExtra(EXTRA_DELAY_SEC, group.autoDelaySec.coerceIn(5, 60))
             }
