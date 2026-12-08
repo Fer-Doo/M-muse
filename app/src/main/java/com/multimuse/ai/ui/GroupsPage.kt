@@ -741,30 +741,16 @@ private fun GroupChatView(
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Rotasi antar-akun",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = MuseColors.TextPrimary
-                        )
-                        Text(
-                            text = if (group.relayEnabled) {
-                                "Pesan diteruskan ke sesi muse.ai tiap anggota bergiliran"
-                            } else {
-                                "Akun anggota saling membalas beneran, bukan cuma papan lokal"
-                            },
-                            fontSize = 11.sp,
-                            color = MuseColors.TextSecondary
-                        )
-                    }
-                    Switch(
-                        checked = group.relayEnabled,
-                        onCheckedChange = { enabled ->
-                            if (!relayRunning) onToggleRelay(enabled, group.relayRounds)
-                        }
+                    Text(
+                        text = "Rotasi",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MuseColors.TextPrimary
                     )
-                    IconButton(onClick = { showRelayInfo = true }) {
+                    IconButton(
+                        onClick = { showRelayInfo = true },
+                        modifier = Modifier.size(32.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Info,
                             contentDescription = "Tentang rotasi",
@@ -773,15 +759,24 @@ private fun GroupChatView(
                         )
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(
+                        checked = group.relayEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!relayRunning) onToggleRelay(enabled, group.relayRounds)
+                        }
+                    )
+                    Text(
+                        text = "Pesan diteruskan ke setiap anggota",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 8.dp)
+                    )
+                }
                 if (group.relayEnabled) {
-                    if (group.qaMode) {
-                        // Tanya Jawab selalu satu putaran: tiap anggota jawab sekali.
-                        Text(
-                            text = "Putaran: 1 — Tanya Jawab selalu satu putaran (tiap anggota jawab sekali)",
-                            fontSize = 11.sp,
-                            color = MuseColors.TextSecondary
-                        )
-                    } else {
+                    if (!group.qaMode) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -821,25 +816,26 @@ private fun GroupChatView(
                 }
                 if (group.relayEnabled) {
                     Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Mode Tanya Jawab",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MuseColors.TextPrimary
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Mode Tanya Jawab",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = MuseColors.TextPrimary
-                            )
-                            Text(
-                                text = "Tiap anggota jawab pertanyaanmu langsung, bukan nimbrungin jawaban lain",
-                                fontSize = 11.sp,
-                                color = MuseColors.TextSecondary
-                            )
-                        }
                         Switch(
                             checked = group.qaMode,
                             onCheckedChange = { enabled ->
                                 if (!relayRunning) onSetQaMode(enabled)
                             }
+                        )
+                        Text(
+                            text = "Tiap anggota langsung jawab pertanyaan",
+                            fontSize = 11.sp,
+                            color = MuseColors.TextSecondary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 8.dp)
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -854,7 +850,7 @@ private fun GroupChatView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Giliran:",
+                            text = "Rotasi",
                             fontSize = 11.sp,
                             color = MuseColors.TextSecondary
                         )
@@ -883,7 +879,7 @@ private fun GroupChatView(
                             )
                         }
                         Text(
-                            text = "Jeda respon:",
+                            text = "respon",
                             fontSize = 11.sp,
                             color = MuseColors.TextSecondary
                         )
@@ -908,43 +904,66 @@ private fun GroupChatView(
                                 color = MuseColors.OnTeal
                             )
                         }
-                        if (autoRunning) {
-                            // v1.9.61: tombol otomatis jadi tulisan lagi
-                            // (Yagi: "Tulis otomatis jangan pake simbol")
-                            // — "Berhenti" saat jalan.
-                            Surface(
-                                onClick = onStopAutoMode,
-                                shape = RoundedCornerShape(50),
-                                color = MuseColors.DangerRed,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                            ) {
-                                Text(
-                                    text = "Berhenti",
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MuseColors.Ink
-                                )
-                            }
-                        } else if (group.relayEnabled) {
-                            Surface(
-                                onClick = { if (!relayRunning) onStartAutoMode() },
-                                shape = RoundedCornerShape(50),
-                                color = if (relayRunning) MuseColors.SurfaceSand else MuseColors.Teal,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                            ) {
-                                Text(
-                                    text = "Otomatis",
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (relayRunning) MuseColors.TextMuted else MuseColors.OnTeal
-                                )
-                            }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Jawab otomatis",
+                            fontSize = 11.sp,
+                            color = MuseColors.TextSecondary
+                        )
+                        Surface(
+                            onClick = {
+                                if (!autoRunning && !relayRunning) onStartAutoMode()
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = when {
+                                autoRunning -> MuseColors.Teal
+                                relayRunning -> MuseColors.SurfaceSand
+                                else -> MuseColors.SurfaceWhite
+                            },
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Text(
+                                text = "On",
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    autoRunning -> MuseColors.OnTeal
+                                    relayRunning -> MuseColors.TextMuted
+                                    else -> MuseColors.TextPrimary
+                                }
+                            )
+                        }
+                        Surface(
+                            onClick = {
+                                if (autoRunning) onStopAutoMode()
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = if (!autoRunning) {
+                                MuseColors.Teal
+                            } else {
+                                MuseColors.SurfaceWhite
+                            },
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Text(
+                                text = "Off",
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (!autoRunning) {
+                                    MuseColors.OnTeal
+                                } else {
+                                    MuseColors.TextPrimary
+                                }
+                            )
                         }
                     }
-                // v1.9.40: baris "Mulai Otomatis" dipindah ke baris aksi
-                // tunggal di bawah (samakan pil) — lihat di bawah.
                 }
                 // v1.9.58: dialog isi manual giliran (1–100) dan jeda
                 // respon dalam detik (0–120); Simpan aktif cuma kalau
@@ -957,7 +976,7 @@ private fun GroupChatView(
                         containerColor = MuseColors.SurfaceWhite,
                         title = {
                             Text(
-                                text = "Giliran",
+                                text = "Rotasi",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MuseColors.Ink
                             )
@@ -967,7 +986,7 @@ private fun GroupChatView(
                                 value = turnsInput,
                                 onValueChange = { if (it.length <= 3 && it.all { c -> c.isDigit() }) turnsInput = it },
                                 singleLine = true,
-                                label = { Text("Jumlah giliran (1–100)") },
+                                label = { Text("Jumlah rotasi (1–100)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = MuseColors.Teal,
@@ -1009,7 +1028,7 @@ private fun GroupChatView(
                         containerColor = MuseColors.SurfaceWhite,
                         title = {
                             Text(
-                                text = "Jeda respon",
+                                text = "respon",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MuseColors.Ink
                             )
@@ -1394,7 +1413,7 @@ private fun GroupChatView(
     if (showRelayInfo) {
         AlertDialog(
             onDismissRequest = { showRelayInfo = false },
-            title = { Text("Rotasi antar-akun") },
+            title = { Text("Rotasi") },
             text = {
                 Text(
                     "Pesan yang kamu kirim diteruskan ke sesi muse.ai tiap akun anggota secara bergiliran, " +
