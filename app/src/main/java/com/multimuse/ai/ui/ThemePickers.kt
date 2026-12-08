@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun ThemeDotGrid(onSelect: (MuseTheme) -> Unit) {
     FlowRow(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
         maxItemsInEachRow = 7,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -113,7 +113,7 @@ fun PillDotGrid(
                 .background(MuseColors.BorderSubtle)
         )
         FlowRow(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             maxItemsInEachRow = 4,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)

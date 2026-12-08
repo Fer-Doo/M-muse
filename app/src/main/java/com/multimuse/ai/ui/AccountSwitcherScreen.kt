@@ -77,6 +77,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -1681,27 +1682,32 @@ private fun RenameAccountDialog(
 // v1.9.74: dialog Pengaturan global (tema + warna pil) — dibuka dari
 // tombol gear bundar di atas tombol tambah (Yagi). Ketuk dot langsung
 // terapkan; dialog tetap terbuka biar bisa coba-coba, tutup pakai "Tutup".
+// v1.9.76: pakai Dialog + Column rapat, bukan AlertDialog — AlertDialog
+// memberi ruang kosong besar di bawah konten (Yagi: "kebesaran njir
+// terlalu banyak space kosong").
 @Composable
 private fun AppSettingsDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MuseColors.SurfaceWhite,
-        title = {
-            Text(
-                text = "Pengaturan",
-                style = MaterialTheme.typography.titleMedium,
-                color = MuseColors.Ink
-            )
-        },
-        text = {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MuseColors.SurfaceWhite,
+            shadowElevation = 8.dp
+        ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                Text(
+                    text = "Pengaturan",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MuseColors.Ink
+                )
                 Text(
                     text = "Tema",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MuseColors.Ink
+                    color = MuseColors.Ink,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
                 ThemeDotGrid(onSelect = { theme ->
                     ThemeState.select(context, theme)
@@ -1709,7 +1715,8 @@ private fun AppSettingsDialog(onDismiss: () -> Unit) {
                 Text(
                     text = "Warna pil",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MuseColors.Ink
+                    color = MuseColors.Ink,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
                 PillDotGrid(
                     onFollowTheme = { PillState.select(context, null) },
@@ -1718,14 +1725,17 @@ private fun AppSettingsDialog(onDismiss: () -> Unit) {
                         PillState.select(context, color)
                     }
                 )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Tutup", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Tutup", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
