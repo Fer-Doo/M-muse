@@ -655,7 +655,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
 }
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 private fun GroupChatView(
     group: LocalGroup,
     accounts: List<MuseAccount>,
@@ -732,6 +732,14 @@ private fun GroupChatView(
     var chatQuery by remember { mutableStateOf("") }
     var showChatSearch by remember { mutableStateOf(false) }
     var showTaskDialog by remember { mutableStateOf(false) }
+    // v1.9.129: entri tugas yang dihapus dari dialog (sembunyi lokal persisten).
+    var hiddenTaskIds by remember {
+        mutableStateOf(
+            context.getSharedPreferences("muse_multi_hidden_tasks", android.content.Context.MODE_PRIVATE)
+                .getStringSet("ids", emptySet())?.toSet() ?: emptySet()
+        )
+    }
+    var taskMenuFor by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var showTeamDialog by remember { mutableStateOf(false) }
     val latestTask = messages.lastOrNull { message ->
         message.senderId.startsWith("bridge:") &&
@@ -1752,6 +1760,7 @@ private fun GroupChatView(
                     message.text.contains("gagal:", ignoreCase = true))
         }
         val latestPerMember = taskMessages
+            .filter { it.id !in hiddenTaskIds }
             .groupBy { it.senderLabel }
             .values.map { it.last() }
             .sortedByDescending { it.epochMs }
@@ -1777,9 +1786,14 @@ private fun GroupChatView(
                             lower.contains("jadi:") -> Color(0xFF22C55E)
                             else -> Color(0xFFF6B531)
                         }
+                        Box {
                         Row(
                             verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth().combinedClickable(
+                                onClick = {},
+                                onLongClick = { taskMenuFor = message }
+                            )
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1796,6 +1810,31 @@ private fun GroupChatView(
                                 )
                                 Text(message.text, color = MuseColors.TextSecondary, fontSize = 13.sp)
                             }
+                        }
+                        DropdownMenu(
+                            expanded = taskMenuFor?.id == message.id,
+                            onDismissRequest = { taskMenuFor = null },
+                            containerColor = MuseColors.CanvasBg
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Hapus") },
+                                onClick = {
+                                    val updated = hiddenTaskIds + message.id
+                                    hiddenTaskIds = updated
+                                    context.getSharedPreferences("muse_multi_hidden_tasks", android.content.Context.MODE_PRIVATE)
+                                        .edit().putStringSet("ids", updated).apply()
+                                    taskMenuFor = null
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Tag trigger") },
+                                onClick = {
+                                    taskMenuFor = null
+                                    showTaskDialog = false
+                                    onSend("@${message.senderLabel} percepat proses tugasmu", null, null)
+                                }
+                            )
+                        }
                         }
                     }
                     Spacer(modifier = Modifier.height(44.dp))
