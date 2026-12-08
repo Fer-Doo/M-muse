@@ -966,7 +966,10 @@ private fun GroupChatView(
                         )
                         Surface(
                             onClick = {
-                                if (!autoRunning && !relayRunning) onStartAutoMode()
+                                when {
+                                    autoRunning -> onStopAutoMode()
+                                    !relayRunning -> onStartAutoMode()
+                                }
                             },
                             shape = RoundedCornerShape(50),
                             color = when {
@@ -977,7 +980,7 @@ private fun GroupChatView(
                             border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                         ) {
                             Text(
-                                text = "On",
+                                text = if (autoRunning) "On" else "Off",
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -985,30 +988,6 @@ private fun GroupChatView(
                                     autoRunning -> MuseColors.OnTeal
                                     relayRunning -> MuseColors.TextMuted
                                     else -> MuseColors.TextPrimary
-                                }
-                            )
-                        }
-                        Surface(
-                            onClick = {
-                                if (autoRunning) onStopAutoMode()
-                            },
-                            shape = RoundedCornerShape(50),
-                            color = if (!autoRunning) {
-                                MuseColors.Teal
-                            } else {
-                                MuseColors.SurfaceWhite
-                            },
-                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                        ) {
-                            Text(
-                                text = "Off",
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (!autoRunning) {
-                                    MuseColors.OnTeal
-                                } else {
-                                    MuseColors.TextPrimary
                                 }
                             )
                         }
