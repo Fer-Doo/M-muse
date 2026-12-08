@@ -195,6 +195,7 @@ fun AccountSwitcherScreen(
                         onUpdateGroup = onUpdateGroup,
                         onSendMessage = onSendGroupMessage,
                         onOpenAccount = onOpenAccount,
+                        onBackToMain = { onHomeTabSelected(HomeTab.ACCOUNTS) },
                         onEditMessage = onEditGroupMessage,
                         pendingGroupAttachment = pendingGroupAttachment,
                         onPickPhoto = onPickPhoto,

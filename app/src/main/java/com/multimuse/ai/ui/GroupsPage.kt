@@ -134,6 +134,7 @@ fun GroupsPage(
     onSendMessage: (LocalGroup, String, GroupAttachment?, LocalGroupMessage?) -> Unit,
     onEditMessage: (LocalGroup, LocalGroupMessage, String) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
+    onBackToMain: () -> Unit,
     pendingGroupAttachment: GroupAttachment?,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
@@ -184,7 +185,7 @@ fun GroupsPage(
             group = openGroup,
             accounts = accounts,
             messages = messages.filter { it.groupId == openGroup.id },
-            onBack = { openGroupId = null },
+            onBack = onBackToMain,
             onDelete = {
                 onDeleteGroup(openGroup)
                 openGroupId = null
