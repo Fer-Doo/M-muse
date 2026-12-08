@@ -691,7 +691,16 @@ private fun GroupChatView(
     onShareTechLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val members = accounts.filter { it.id in group.memberIds }
+    val baseMembers = accounts.filter { it.id in group.memberIds }
+    val latestSender = messages.lastOrNull { it.senderId != "user" && it.senderId != "system" }
+    val activeMember = relayStageAccount?.takeIf { relayRunning || autoRunning }
+        ?: baseMembers.firstOrNull { member ->
+            latestSender != null && (latestSender.senderId == member.id ||
+                latestSender.senderLabel.equals(member.label, ignoreCase = true) ||
+                latestSender.senderLabel.equals(member.detectedName, ignoreCase = true))
+        }
+    val members = if (activeMember == null) baseMembers
+        else listOf(activeMember) + baseMembers.filter { it.id != activeMember.id }
     var draft by remember { mutableStateOf("") }
     var showAttachMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -956,7 +965,8 @@ private fun GroupChatView(
                         Text(
                             text = member.label,
                             fontSize = 12.sp,
-                            color = MuseColors.TextPrimary
+                            fontWeight = if (member.id == activeMember?.id) FontWeight.Bold else FontWeight.Normal,
+                            color = if (member.id == activeMember?.id) Color(0xFF2ECC71) else MuseColors.TextPrimary
                         )
                         if (member.title.isNotBlank()) {
                             RoleBadge(text = member.title)
