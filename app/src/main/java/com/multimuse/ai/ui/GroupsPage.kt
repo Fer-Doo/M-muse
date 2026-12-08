@@ -2528,7 +2528,7 @@ private fun MessageBubble(
                         color = MuseColors.TextMuted
                     )
                     val badgeText = member?.title?.takeIf { it.isNotBlank() }
-                        ?: if (message.senderId.startsWith("bridge:")) "Bridge" else null
+                        ?: null
                     if (badgeText != null) {
                         RoleBadge(text = badgeText)
                     }
