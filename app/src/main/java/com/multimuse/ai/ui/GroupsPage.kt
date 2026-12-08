@@ -98,7 +98,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1839,6 +1846,39 @@ private fun QuoteBlock(label: String, text: String) {
     }
 }
 
+private fun linkedMessageText(text: String, linkColor: Color): AnnotatedString {
+    val pattern = Regex("""(https?://|www\.)[^\s]+""", RegexOption.IGNORE_CASE)
+    return buildAnnotatedString {
+        var cursor = 0
+        for (match in pattern.findAll(text)) {
+            val raw = match.value
+            val trimmed = raw.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}')
+            if (trimmed.isEmpty()) continue
+            append(text.substring(cursor, match.range.first))
+            val url = if (trimmed.startsWith("www.", ignoreCase = true)) {
+                "https://$trimmed"
+            } else {
+                trimmed
+            }
+            withLink(
+                LinkAnnotation.Url(
+                    url,
+                    TextLinkStyles(
+                        style = SpanStyle(
+                            color = linkColor,
+                            textDecoration = TextDecoration.Underline
+                        )
+                    )
+                )
+            ) {
+                append(trimmed)
+            }
+            cursor = match.range.first + trimmed.length
+        }
+        append(text.substring(cursor))
+    }
+}
+
 @Composable
 private fun RoleBadge(text: String) {
     Surface(
@@ -1943,7 +1983,7 @@ private fun MessageBubble(
                         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                     ) {
                         Text(
-                            text = message.text,
+                            text = linkedMessageText(message.text, MuseColors.Teal),
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                             color = MuseColors.TextPrimary,
                             fontSize = 14.sp
@@ -1983,7 +2023,7 @@ private fun MessageBubble(
                     color = MuseColors.Teal
                 ) {
                     Text(
-                        text = message.text,
+                        text = linkedMessageText(message.text, MuseColors.OnTeal),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                         color = MuseColors.OnTeal,
                         fontSize = 14.sp
