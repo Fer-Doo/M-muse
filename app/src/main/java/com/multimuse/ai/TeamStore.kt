@@ -81,12 +81,13 @@ object TeamStore {
     /** Impor marker tim dari Bridge; upsert per id, tanpa duplikat. */
     fun importMarker(context: Context, text: String): Boolean {
         val trimmed = text.trim()
-        val match = Regex("""^\[tim:(divisi-chat|divisi|polling|approval|stok|skill)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
+        val match = Regex("""^\[tim:(divisi-chat|divisi|polling-vote|polling|approval|stok|skill)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
             .find(trimmed) ?: return false
         val key = when (match.groupValues[1]) {
             "divisi-chat" -> "divisionChats"
             "divisi" -> "divisions"
             "polling" -> "polls"
+            "polling-vote" -> "pollVotes"
             "approval" -> "approvals"
             "stok" -> "contents"
             else -> "skills"
@@ -105,6 +106,25 @@ object TeamStore {
         }
         if (!item.optBoolean("deleted", false)) out.put(item)
         saveArray(context, key, out)
+        // v1.9.132: skill besar isi di Storage; unduh lalu simpan isinya.
+        if (key == "skills" && !item.optBoolean("deleted", false) &&
+            item.optString("content").isBlank() && item.optString("contentUrl").isNotBlank()
+        ) {
+            val appContext = context.applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    val conn = URL(item.optString("contentUrl")).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 15000; conn.readTimeout = 60000
+                    val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val arr2 = loadArray(appContext, "skills")
+                    for (i in 0 until arr2.length()) {
+                        val o = arr2.getJSONObject(i)
+                        if (o.optString("id") == id) o.put("content", text)
+                    }
+                    saveArray(appContext, "skills", arr2)
+                }
+            }
+        }
         return true
     }
 
@@ -183,12 +203,22 @@ object TeamStore {
             if (!local && gn.isNotBlank() && gn != groupName) continue
             if (!local && gn.isBlank() && o.optString("groupId").isNotBlank()) continue
             val opts = o.optJSONArray("options") ?: JSONArray()
+            // v1.9.132: hitungan = vote lama (snapshot) + event per pemilih.
+            val eventCounts = IntArray(opts.length())
+            val votesArr = loadArray(context, "pollVotes")
+            for (v in 0 until votesArr.length()) {
+                val vo = votesArr.getJSONObject(v)
+                if (vo.optString("pollId") == o.optString("id")) {
+                    val idx = vo.optInt("optionIndex", -1)
+                    if (idx in eventCounts.indices) eventCounts[idx]++
+                }
+            }
             result.add(
                 TeamPoll(
                     o.optString("id"), groupId, o.optString("question"),
                     List(opts.length()) { j ->
                         val oo = opts.getJSONObject(j)
-                        PollOption(oo.optString("text"), oo.optInt("votes"))
+                        PollOption(oo.optString("text"), oo.optInt("votes") + eventCounts[j])
                     }
                 )
             )
@@ -209,22 +239,46 @@ object TeamStore {
         return marker("polling", item)
     }
 
+    // v1.9.132: vote = event unik per perangkat, upsert per id, jadi
+    // vote bersamaan tidak saling menimpa snapshot polling.
+    private fun voterId(context: Context): String {
+        val p = prefs(context)
+        var id = p.getString("voterId", "") ?: ""
+        if (id.isBlank()) {
+            id = UUID.randomUUID().toString().replace("-", "").take(12)
+            p.edit().putString("voterId", id).apply()
+        }
+        return id
+    }
+
     fun votePoll(context: Context, pollId: String, optionIndex: Int, groupName: String = ""): String? {
-        val arr = loadArray(context, "polls")
-        var changed: JSONObject? = null
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            if (o.optString("id") != pollId) continue
-            val opts = o.optJSONArray("options") ?: continue
-            if (optionIndex in 0 until opts.length()) {
-                val oo = opts.getJSONObject(optionIndex)
-                oo.put("votes", oo.optInt("votes") + 1)
-                if (o.optString("groupName").isBlank() && groupName.isNotBlank()) o.put("groupName", groupName)
-                changed = o
+        val pollsArr = loadArray(context, "polls")
+        var pollGroup = groupName
+        var valid = false
+        for (i in 0 until pollsArr.length()) {
+            val o = pollsArr.getJSONObject(i)
+            if (o.optString("id") == pollId) {
+                val opts = o.optJSONArray("options")
+                valid = opts != null && optionIndex in 0 until opts.length()
+                if (pollGroup.isBlank()) pollGroup = o.optString("groupName")
             }
         }
-        saveArray(context, "polls", arr)
-        return changed?.let { marker("polling", it) }
+        if (!valid) return null
+        val voter = voterId(context)
+        val eventId = "vote_${pollId}_$voter"
+        val arr = loadArray(context, "pollVotes")
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("id") != eventId) out.put(o)
+        }
+        val item = JSONObject().put("id", eventId).put("pollId", pollId)
+            .put("optionIndex", optionIndex).put("groupName", pollGroup)
+            .put("voter", BridgeSettingsStore.load(context).memberName.ifBlank { voter })
+            .put("epochMs", System.currentTimeMillis())
+        out.put(item)
+        saveArray(context, "pollVotes", out)
+        return marker("polling-vote", item)
     }
 
     // ---- Approval izin ----
@@ -327,9 +381,11 @@ object TeamStore {
             .put("name", name.trim()).put("content", content.trim())
         arr.put(item)
         saveArray(context, "skills", arr)
-        // Isi skill sangat panjang tidak disinkronkan (dokumen Bridge
-        // satu JSON bersama); tetap tersimpan lokal.
-        return if (content.length <= 8000) marker("skill", item) else null
+        // v1.9.132: skill >8000 karakter diunggah ke Supabase Storage,
+        // marker hanya membawa URL. Gagal unggah = tetap lokal.
+        if (content.length <= 8000) return marker("skill", item)
+        sendLargeSkill(context, item)
+        return null
     }
 
     fun deleteSkill(context: Context, id: String, groupName: String = ""): String? {
@@ -342,9 +398,54 @@ object TeamStore {
         saveArray(context, "skills", out)
         return marker("skill", JSONObject().put("id", id).put("groupName", groupName).put("deleted", true))
     }
+    // v1.9.132: unggah isi skill besar ke bucket bridge-files.
+    private fun uploadSkillContent(settings: BridgeSettings, skillId: String, content: String): String {
+        val base = settings.supabaseUrl.trim().trimEnd('/')
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        check(bytes.size <= 20 * 1024 * 1024) { "Skill maksimal 20 MB" }
+        val path = "skill-$skillId-${UUID.randomUUID()}.txt"
+        val conn = (URL("$base/storage/v1/object/bridge-files/$path")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000; readTimeout = 60000; doOutput = true
+            setRequestProperty("apikey", settings.anonKey)
+            setRequestProperty("Authorization", "Bearer ${settings.anonKey}")
+            setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            setRequestProperty("x-upsert", "false")
+        }
+        try {
+            conn.outputStream.use { it.write(bytes) }
+            val code = conn.responseCode
+            check(code in 200..299) { "Upload skill gagal HTTP $code" }
+        } finally { conn.disconnect() }
+        return "$base/storage/v1/object/public/bridge-files/$path"
+    }
+
+    private fun largeSkillMarker(settings: BridgeSettings, item: JSONObject): String {
+        val url = uploadSkillContent(settings, item.optString("id"), item.optString("content"))
+        val copy = JSONObject(item.toString())
+        copy.put("content", "").put("contentUrl", url)
+            .put("contentSize", item.optString("content").length)
+        return marker("skill", copy)
+    }
+
+    private fun sendLargeSkill(context: Context, item: JSONObject) {
+        val appContext = context.applicationContext
+        val settings = BridgeSettingsStore.load(appContext)
+        if (!settings.isConfigured) return
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                val m = largeSkillMarker(settings, item)
+                BridgeSyncLock.mutex.withLock {
+                    MuseTalkBridgeClient.sync(settings, Long.MAX_VALUE / 2, m)
+                }
+            }
+        }
+    }
+
     // v1.9.131: kirim ulang semua item tim lokal lama ke Bridge.
     // groupName kosong diisi grup saat ini (dan disimpan). Skill >8000
-    // karakter dilewati (batasan dokumen Bridge), dihitung gagal.
+    // karakter diunggah ke Storage (v1.9.132).
     fun resendAll(context: Context, groupName: String, onResult: (String) -> Unit) {
         val appContext = context.applicationContext
         val settings = BridgeSettingsStore.load(appContext)
@@ -354,10 +455,11 @@ object TeamStore {
         }
         val kinds = listOf(
             "divisions" to "divisi", "divisionChats" to "divisi-chat",
-            "polls" to "polling", "approvals" to "approval",
+            "polls" to "polling", "pollVotes" to "polling-vote", "approvals" to "approval",
             "contents" to "stok", "skills" to "skill"
         )
         val markers = mutableListOf<String>()
+        val largeSkills = mutableListOf<JSONObject>()
         var skipped = 0
         for ((key, type) in kinds) {
             val arr = loadArray(appContext, key)
@@ -365,20 +467,31 @@ object TeamStore {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 if (o.optString("id").isBlank()) continue
-                if (type == "skill" && o.optString("content").length > 8000) { skipped++; continue }
                 if (o.optString("groupName").isBlank() && groupName.isNotBlank()) {
                     o.put("groupName", groupName); dirty = true
+                }
+                if (type == "skill" && o.optString("content").length > 8000) {
+                    largeSkills.add(JSONObject(o.toString())); continue
                 }
                 markers.add(marker(type, o))
             }
             if (dirty) saveArray(appContext, key, arr)
         }
-        if (markers.isEmpty()) {
-            onResult(if (skipped > 0) "Tidak ada item terkirim ($skipped skill terlalu panjang dilewati)" else "Tidak ada item tim lokal")
+        if (markers.isEmpty() && largeSkills.isEmpty()) {
+            onResult("Tidak ada item tim lokal")
             return
         }
         CoroutineScope(Dispatchers.IO).launch {
             var sent = 0; var failed = skipped
+            for (skill in largeSkills) {
+                val ok = runCatching {
+                    val m = largeSkillMarker(settings, skill)
+                    BridgeSyncLock.mutex.withLock {
+                        MuseTalkBridgeClient.sync(settings, Long.MAX_VALUE / 2, m)
+                    }
+                }.isSuccess
+                if (ok) sent++ else failed++
+            }
             for (m in markers) {
                 val ok = runCatching {
                     BridgeSyncLock.mutex.withLock {
@@ -387,7 +500,7 @@ object TeamStore {
                 }.isSuccess
                 if (ok) sent++ else failed++
             }
-            val msg = "Kirim ulang selesai: $sent terkirim, $failed gagal dari ${markers.size + skipped} item"
+            val msg = "Kirim ulang selesai: $sent terkirim, $failed gagal dari ${markers.size + largeSkills.size + skipped} item"
             android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(msg) }
         }
     }
