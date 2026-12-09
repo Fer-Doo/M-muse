@@ -1060,10 +1060,10 @@ private fun GroupChatView(
                         lastActiveByMemberId[member.id]?.let { lastMs ->
                             val diffSec = ((nowMs - lastMs) / 1000).coerceAtLeast(0)
                             val ago = when {
-                                diffSec < 60 -> "$diffSec d lalu"
-                                diffSec < 3600 -> "${diffSec / 60} m lalu"
-                                diffSec < 86400 -> "${diffSec / 3600} j lalu"
-                                else -> "${diffSec / 86400} h lalu"
+                                diffSec < 60 -> "$diffSec d"
+                                diffSec < 3600 -> "${diffSec / 60} m"
+                                diffSec < 86400 -> "${diffSec / 3600} j"
+                                else -> "${diffSec / 86400} h"
                             }
                             Text(
                                 text = ago,
