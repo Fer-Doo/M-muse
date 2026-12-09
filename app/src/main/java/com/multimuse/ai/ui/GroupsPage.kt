@@ -2486,20 +2486,6 @@ private fun RoleBadge(text: String) {
     }
 }
 
-// v1.9.163: penanda pesan pemilik disederhanakan (Bos: versi
-// pil emas mahkota v1.9.162 "terlalu alay") — cukup teks kecil
-// "Bos" warna aksen tema di atas bubble kanan, tanpa emoji/pil.
-@Composable
-private fun OwnerMarker() {
-    Text(
-        text = "Bos",
-        modifier = Modifier.padding(bottom = 2.dp, end = 4.dp),
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
-        color = MuseColors.Teal
-    )
-}
-
 @Composable
 private fun MessageActionMenu(
     expanded: Boolean,
@@ -2724,7 +2710,6 @@ private fun MessageBubble(
         contentAlignment = Alignment.CenterEnd
     ) {
         Column(horizontalAlignment = Alignment.End) {
-            OwnerMarker()
             if (message.replyToText != null) {
                 QuoteBlock(
                     label = message.replyToLabel ?: "",

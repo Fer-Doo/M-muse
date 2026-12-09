@@ -169,10 +169,14 @@ class BridgePollingService : Service() {
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        // Channel lama (IMPORTANCE_LOW) dihapus: kepentingan channel yang
-        // sudah dibuat tidak bisa diturunkan, jadi pakai ID baru minimum
-        // agar notifikasi foreground tidak menonjol di layar kunci.
+        // v1.9.164: notifikasi foreground "Menunggu chat Bridge baru"
+        // masih tampil di lock screen Bos. Kepentingan channel yang
+        // sudah dibuat tidak bisa diturunkan, jadi hapus channel lama
+        // dan pakai ID baru IMPORTANCE_MIN + VISIBILITY_SECRET.
+        // Notifikasi pesan grup asli memakai channel terpisah
+        // (HIGH/PUBLIC di MuseNotificationHelper), tetap muncul.
         runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
+        runCatching { manager.deleteNotificationChannel(PREV_CHANNEL_ID) }
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
@@ -209,6 +213,7 @@ class BridgePollingService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .setContentIntent(openPending)
             .build()
     }
@@ -217,7 +222,8 @@ class BridgePollingService : Service() {
         const val ACTION_BRIDGE_MESSAGES = "com.multimuse.ai.ACTION_BRIDGE_MESSAGES"
         const val EXTRA_GROUP_ID = "bridge_group_id"
 
-        private const val CHANNEL_ID = "bridge_polling_min"
+        private const val CHANNEL_ID = "bridge_polling_hidden_v2"
+        private const val PREV_CHANNEL_ID = "bridge_polling_min"
         private const val LEGACY_CHANNEL_ID = "bridge_polling"
         private const val NOTIF_ID = 9102
         private const val POLL_INTERVAL_MS = 12_000L
