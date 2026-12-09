@@ -92,6 +92,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,7 +187,7 @@ fun GroupsPage(
         GroupChatView(
             group = openGroup,
             accounts = accounts,
-            messages = messages.filter { it.groupId == openGroup.id },
+            messages = remember(messages, openGroup.id) { messages.filter { it.groupId == openGroup.id } },
             onBack = onBackToMain,
             onDelete = {
                 onDeleteGroup(openGroup)
@@ -692,16 +693,39 @@ private fun GroupChatView(
     onShareTechLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val baseMembers = accounts.filter { it.id in group.memberIds }
-    val latestSender = messages.lastOrNull { it.senderId != "user" && it.senderId != "system" }
+    // v1.9.138: memo — jangan hitung ulang tiap recompose (lag balasan grup).
+    val baseMembers = remember(accounts, group.memberIds) { accounts.filter { it.id in group.memberIds } }
+    val latestSender = remember(messages) {
+        messages.lastOrNull { it.senderId != "user" && it.senderId != "system" }
+    }
     val activeMember = relayStageAccount?.takeIf { relayRunning || autoRunning }
         ?: baseMembers.firstOrNull { member ->
             latestSender != null && (latestSender.senderId == member.id ||
                 latestSender.senderLabel.equals(member.label, ignoreCase = true) ||
                 latestSender.senderLabel.equals(member.detectedName, ignoreCase = true))
         }
-    val members = if (activeMember == null) baseMembers
+    val members = remember(baseMembers, activeMember) {
+        if (activeMember == null) baseMembers
         else listOf(activeMember) + baseMembers.filter { it.id != activeMember.id }
+    }
+    val memberById = remember(members) { members.associateBy { it.id } }
+    val memberByName = remember(members) {
+        buildMap {
+            members.forEach {
+                put(it.label.lowercase(), it)
+                if (it.detectedName.isNotBlank()) put(it.detectedName.lowercase(), it)
+            }
+        }
+    }
+    // "Sudah dibalas": cukup indeks balasan terakhir, O(n) sekali.
+    val lastReplyIndex = remember(messages) {
+        messages.indexOfLast { it.senderId != "user" && it.senderId != "system" }
+    }
+    val messageIndexById = remember(messages) {
+        messages.mapIndexed { index, m -> m.id to index }.toMap()
+    }
+    val latestMessages by rememberUpdatedState(messages)
+    val profileMessages = remember { { latestMessages } }
     var draft by remember { mutableStateOf("") }
     var showAttachMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -742,13 +766,13 @@ private fun GroupChatView(
     }
     var taskMenuFor by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var showTeamDialog by remember { mutableStateOf(false) }
-    val latestTask = messages.lastOrNull { message ->
+    val latestTask = remember(messages) { messages.lastOrNull { message ->
         message.senderId.startsWith("bridge:") &&
             (message.text.contains("progres:", ignoreCase = true) ||
                 message.text.contains("jadi:", ignoreCase = true) ||
                 message.text.contains("stuck:", ignoreCase = true) ||
                 message.text.contains("gagal:", ignoreCase = true))
-    }
+    } }
     val taskDotColor = when {
         latestTask == null -> MuseColors.TextMuted
         latestTask.text.contains("gagal:", ignoreCase = true) -> Color.Black
@@ -786,16 +810,28 @@ private fun GroupChatView(
             relayStageAccount?.label?.let { taskMember = it }
         }
     }
-    LaunchedEffect(Unit) {
-        while (true) {
+    // v1.9.138: tick 1 detik hanya saat tugas jalan; sebelumnya
+    // recompose seluruh layar grup tiap detik walau diam.
+    LaunchedEffect(taskRunning) {
+        while (taskRunning) {
             taskNow = System.currentTimeMillis()
             delay(1000L)
         }
     }
-    val visibleMessages = messages.filter { message ->
+    val visibleMessages = remember(messages, chatQuery) {
         val query = chatQuery.trim()
-        query.isEmpty() || message.text.contains(query, ignoreCase = true) ||
-            message.senderLabel.contains(query, ignoreCase = true)
+        if (query.isEmpty()) messages else messages.filter { message ->
+            message.text.contains(query, ignoreCase = true) ||
+                message.senderLabel.contains(query, ignoreCase = true)
+        }
+    }
+    // v1.9.138: tampilkan 200 pesan terakhir dulu, sisanya dimuat
+    // bertahap — daftar panjang tidak lagi dirender semua sekaligus.
+    var showCount by remember(group.id) { mutableStateOf(200) }
+    val displayMessages = remember(visibleMessages, showCount, chatQuery) {
+        if (chatQuery.isBlank() && visibleMessages.size > showCount) {
+            visibleMessages.takeLast(showCount)
+        } else visibleMessages
     }
     val listState = rememberLazyListState()
     val imeBottom = WindowInsets.ime.getBottom(
@@ -804,15 +840,19 @@ private fun GroupChatView(
 
     LaunchedEffect(imeBottom) {
         if (imeBottom > 0 && messages.isNotEmpty()) {
-            listState.scrollToItem(messages.size - 1)
+            listState.scrollToItem(displayMessages.size - 1)
         }
     }
 
-    LaunchedEffect(messages.size, relayStageAccount?.id, relayRunning, autoRunning) {
+    LaunchedEffect(displayMessages.size, relayStageAccount?.id, relayRunning, autoRunning) {
         val typingVisible = (relayRunning || autoRunning) && relayStageAccount != null
-        val lastIndex = messages.size - 1 + if (typingVisible) 1 else 0
-        if (lastIndex >= 0 && (messages.isNotEmpty() || typingVisible)) {
-            listState.animateScrollToItem(lastIndex)
+        val lastIndex = displayMessages.size - 1 + if (typingVisible) 1 else 0
+        if (lastIndex >= 0 && (displayMessages.isNotEmpty() || typingVisible)) {
+            // Jauh dari bawah (batch balasan masuk): lompat langsung,
+            // animasi panjang bikin lag.
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            if (lastIndex - lastVisible > 30) listState.scrollToItem(lastIndex)
+            else listState.animateScrollToItem(lastIndex)
         }
     }
 
@@ -1464,6 +1504,16 @@ private fun GroupChatView(
         // tinggal di RelayStageHost di root Activity, supaya pindah tab atau
         // tutup layar grup tidak melepasnya dari jendela. Di sini tinggal
         // indikator mengetik di bawah.
+        val stableOnOpenAttachment by rememberUpdatedState(onOpenAttachment)
+        val bubbleOnOpenAttachment = remember { { uri: String -> stableOnOpenAttachment(uri) } }
+        val bubbleOnReply = remember { { m: LocalGroupMessage -> replyTarget = m } }
+        val bubbleOnCopy = remember { { m: LocalGroupMessage -> copyMessages(listOf(m)) } }
+        val bubbleOnSelect = remember { { m: LocalGroupMessage -> selectedMessageIds = setOf(m.id) } }
+        val bubbleOnToggleSelect = remember { { m: LocalGroupMessage ->
+            selectedMessageIds = if (m.id in selectedMessageIds) selectedMessageIds - m.id
+            else selectedMessageIds + m.id
+        } }
+        val bubbleOnEdit = remember { { m: LocalGroupMessage -> editTarget = m; editText = m.text } }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -1472,6 +1522,13 @@ private fun GroupChatView(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (displayMessages.size < visibleMessages.size) {
+                item(key = "load_older") {
+                    TextButton(onClick = { showCount += 200 }) {
+                        Text("Muat pesan lama", color = MuseColors.Teal, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             if (visibleMessages.isEmpty()) {
                 item(key = "chat_empty") {
                     Text(
@@ -1486,38 +1543,22 @@ private fun GroupChatView(
                     )
                 }
             }
-            items(visibleMessages, key = { it.id }, contentType = { "group_message" }) { message ->
-                val messageIndex = messages.indexOfFirst { it.id == message.id }
-                val answered = message.senderId == "user" && messageIndex >= 0 &&
-                    messages.drop(messageIndex + 1).any {
-                        it.senderId != "user" && it.senderId != "system"
-                    }
+            items(displayMessages, key = { it.id }, contentType = { "group_message" }) { message ->
                 MessageBubble(
                     message = message,
-                    member = members.firstOrNull { it.id == message.senderId }
-                        ?: members.firstOrNull {
-                            it.label.equals(message.senderLabel, ignoreCase = true) ||
-                                it.detectedName.equals(message.senderLabel, ignoreCase = true)
-                        },
-                    answered = answered,
-                    onOpenAttachment = onOpenAttachment,
-                    onReply = { replyTarget = it },
+                    member = memberById[message.senderId]
+                        ?: memberByName[message.senderLabel.lowercase()],
+                    answered = message.senderId == "user" &&
+                        (messageIndexById[message.id] ?: -1) in 0 until lastReplyIndex,
+                    onOpenAttachment = bubbleOnOpenAttachment,
+                    onReply = bubbleOnReply,
                     selected = message.id in selectedMessageIds,
                     selectionMode = selectedMessageIds.isNotEmpty(),
-                    onCopy = { copyMessages(listOf(it)) },
-                    onSelect = { selectedMessageIds = setOf(it.id) },
-                    onToggleSelect = {
-                        selectedMessageIds = if (it.id in selectedMessageIds) {
-                            selectedMessageIds - it.id
-                        } else {
-                            selectedMessageIds + it.id
-                        }
-                    },
-                    onEdit = {
-                        editTarget = it
-                        editText = it.text
-                    },
-                    allMessages = messages
+                    onCopy = bubbleOnCopy,
+                    onSelect = bubbleOnSelect,
+                    onToggleSelect = bubbleOnToggleSelect,
+                    onEdit = bubbleOnEdit,
+                    profileMessages = profileMessages
                 )
             }
             if ((relayRunning || autoRunning) && relayStageAccount != null) {
@@ -2431,7 +2472,7 @@ private fun MessageBubble(
     onSelect: (LocalGroupMessage) -> Unit,
     onToggleSelect: (LocalGroupMessage) -> Unit,
     onEdit: (LocalGroupMessage) -> Unit,
-    allMessages: List<LocalGroupMessage> = emptyList()
+    profileMessages: () -> List<LocalGroupMessage> = { emptyList() }
 ) {
     var showProfile by remember(message.id) { mutableStateOf(false) }
     var menuExpanded by remember(message.id) { mutableStateOf(false) }
@@ -2527,7 +2568,7 @@ private fun MessageBubble(
                         border = BorderStroke(1.5.dp, MuseColors.Teal)
                     ) {
                         Text(
-                            text = linkedMessageText(message.text, MuseColors.Teal),
+                            text = remember(message.text) { linkedMessageText(message.text, MuseColors.Teal) },
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                             color = MuseColors.TextPrimary,
                             fontSize = 14.sp
@@ -2549,7 +2590,7 @@ private fun MessageBubble(
         )
         }
         if (showProfile) {
-            MemberProfileDialog(message = message, member = member, allMessages = allMessages) { showProfile = false }
+            MemberProfileDialog(message = message, member = member, allMessages = profileMessages()) { showProfile = false }
         }
         return
     }
@@ -2621,24 +2662,30 @@ private fun MemberProfileDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val mine = allMessages.filter {
+    val mine = remember(allMessages, message.id) { allMessages.filter {
         it.senderId == message.senderId ||
             it.senderLabel.equals(message.senderLabel, ignoreCase = true)
-    }
+    } }
     val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
     val count7 = mine.count { it.epochMs >= cutoff }
     val last = mine.maxOfOrNull { it.epochMs } ?: message.epochMs
     val lastText = if (last > 0) SimpleDateFormat("dd-MM-yyyy HH:mm", Locale("id", "ID")).format(Date(last)) else "-"
     // v1.9.137: pindai juga pesan di memori dialog (belum tentu sudah
     // tersimpan di repository, mis. grup Bridge) sebelum membaca data.
-    runCatching {
-        allMessages.filter { it.text.contains("skill-count", ignoreCase = true) }
-            .forEach { TeamStore.importEmbeddedSkillCounts(context, it.text) }
+    // v1.9.138: pindai marker sekali per dialog/pesan baru, bukan tiap render.
+    remember(message.id, allMessages.size) {
+        runCatching {
+            allMessages.filter { it.text.contains("skill-count", ignoreCase = true) }
+                .forEach { TeamStore.importEmbeddedSkillCounts(context, it.text) }
+        }
+        true
     }
     val wantedNames = listOfNotNull(message.senderLabel, member?.label, member?.detectedName)
         .map { TeamStore.normalizeSkillName(it) }.filter { it.isNotBlank() }.toSet()
-    val sc = runCatching { TeamStore.skillCounts(context) }.getOrDefault(emptyList()).firstOrNull {
-        TeamStore.normalizeSkillName(it.name) in wantedNames
+    val sc = remember(message.id, allMessages.size) {
+        runCatching { TeamStore.skillCounts(context) }.getOrDefault(emptyList()).firstOrNull {
+            TeamStore.normalizeSkillName(it.name) in wantedNames
+        }
     }
     val expertise = sc?.expertise?.takeIf { it.isNotBlank() }
         ?: member?.title?.takeIf { it.isNotBlank() }

@@ -247,8 +247,14 @@ class MainActivity : ComponentActivity() {
                 relayStatusText = ""
                 relayStageAccountId = null
             }
-            // Pesan baru dari service — muat ulang supaya chat grup tampil.
-            groupMessages = groupRepository.loadMessages()
+            // Pesan baru dari service — muat ulang di IO (v1.9.138),
+            // gabung per id agar append lokal belum tersimpan tidak hilang.
+            lifecycleScope.launch {
+                val loaded = withContext(Dispatchers.IO) { groupRepository.loadMessages() }
+                val loadedIds = loaded.mapTo(HashSet()) { it.id }
+                val localOnly = groupMessages.filter { it.id !in loadedIds }
+                groupMessages = if (localOnly.isEmpty()) loaded else loaded + localOnly
+            }
         }
     }
 
@@ -256,8 +262,18 @@ class MainActivity : ComponentActivity() {
     private val bridgeMessagesReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != BridgePollingService.ACTION_BRIDGE_MESSAGES) return
-            groups = groupRepository.loadGroups()
-            groupMessages = groupRepository.loadMessages()
+            // v1.9.138: parse JSON semua pesan di IO, bukan main thread
+            // (lag tiap balasan grup masuk); gabung per id.
+            lifecycleScope.launch {
+                val (loadedGroups, loadedMessages) = withContext(Dispatchers.IO) {
+                    groupRepository.loadGroups() to groupRepository.loadMessages()
+                }
+                groups = loadedGroups
+                val loadedIds = loadedMessages.mapTo(HashSet()) { it.id }
+                val localOnly = groupMessages.filter { it.id !in loadedIds }
+                groupMessages = if (localOnly.isEmpty()) loadedMessages
+                    else loadedMessages + localOnly
+            }
         }
     }
 
@@ -821,22 +837,22 @@ class MainActivity : ComponentActivity() {
                     !(TeamStore.isTeamMarker(message.text) &&
                         runCatching { TeamStore.importMarker(this, message.text) }.getOrDefault(true))
                 }
-                visibleMessages.forEach { message ->
-                    appendGroupMessage(
-                        group = group,
+                // v1.9.138: satu batch = satu update state + satu simpan,
+                // bukan per pesan (serialize semua pesan + transkrip tiap balasan).
+                appendBridgeMessages(group, visibleMessages.map { message ->
+                    LocalGroupMessage(
+                        id = groupRepository.newMessageId(),
+                        groupId = group.id,
                         senderLabel = message.from,
                         text = message.text,
+                        epochMs = System.currentTimeMillis(),
                         senderId = "bridge:${message.from}",
-                        attachment = message.attachmentUri?.let { uri ->
-                            GroupAttachment(
-                                uri = Uri.parse(uri),
-                                name = message.attachmentName ?: "Lampiran",
-                                mime = message.attachmentMime,
-                                size = message.attachmentSize
-                            )
-                        }
+                        attachmentUri = message.attachmentUri,
+                        attachmentName = message.attachmentName,
+                        attachmentMime = message.attachmentMime,
+                        attachmentSize = message.attachmentSize
                     )
-                }
+                })
                 if (
                     cursorBefore != 0L && visibleMessages.isNotEmpty() &&
                     !(GroupChatNavigation.appInForeground &&
@@ -900,9 +916,45 @@ class MainActivity : ComponentActivity() {
             replyToText = replyToText
         )
         groupMessages = groupMessages + message
-        runCatching { TeamStore.importEmbeddedSkillCounts(this, text) }
-        groupRepository.saveMessages(groupMessages)
-        saveTranscriptFile(group)
+        if (text.contains("skill-count", ignoreCase = true)) {
+            runCatching { TeamStore.importEmbeddedSkillCounts(this, text) }
+        }
+        schedulePersistMessages(group)
+    }
+
+    private fun appendBridgeMessages(group: LocalGroup, incoming: List<LocalGroupMessage>) {
+        if (incoming.isEmpty()) return
+        if (relayRunningGroupId != null || autoRunningGroupId != null) {
+            val loaded = groupRepository.loadMessages()
+            val loadedIds = loaded.mapTo(HashSet()) { it.id }
+            groupMessages = loaded + groupMessages.filter { it.id !in loadedIds }
+        }
+        groupMessages = groupMessages + incoming
+        incoming.forEach { message ->
+            if (message.text.contains("skill-count", ignoreCase = true)) {
+                runCatching { TeamStore.importEmbeddedSkillCounts(this, message.text) }
+            }
+        }
+        schedulePersistMessages(group)
+    }
+
+    // v1.9.138: simpan pesan + transkrip didebounce 600ms di IO.
+    // Sebelumnya tiap balasan masuk men-serialize SEMUA pesan dan
+    // menulis ulang transkrip penuh di main thread -> lag.
+    private var persistMessagesJob: Job? = null
+    private fun schedulePersistMessages(group: LocalGroup) {
+        persistMessagesJob?.cancel()
+        persistMessagesJob = lifecycleScope.launch {
+            delay(600L)
+            val snapshot = groupMessages
+            val accountsSnapshot = accounts
+            withContext(Dispatchers.IO) {
+                groupRepository.saveMessages(snapshot)
+                GroupTranscript.saveTranscriptFile(
+                    this@MainActivity, group, snapshot, accountsSnapshot
+                )
+            }
+        }
     }
 
     // ------------------------------------------------------------------
