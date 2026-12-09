@@ -88,6 +88,7 @@ import com.multimuse.ai.ui.MuseAccount
 import com.multimuse.ai.ui.MuseUsageQuota
 import com.multimuse.ai.ui.MuseVaultTheme
 import com.multimuse.ai.ui.PermissionsOnboardingDialog
+import com.multimuse.ai.ui.CardStyleState
 import com.multimuse.ai.ui.PillState
 import com.multimuse.ai.ui.ThemeState
 import com.multimuse.ai.ui.WebViewWorkspaceScreen
@@ -294,6 +295,8 @@ class MainActivity : ComponentActivity() {
         ThemeState.loadAndApply(this)
         // v1.9.65: terapkan warna pil tersimpan (ikut tema / pilihan Yagi).
         PillState.loadAndApply(this)
+        // v1.9.143: terapkan card style tersimpan (default Card 2).
+        CardStyleState.loadAndApply(this)
         ProxyManager.applySaved(this)
 
         enableHighRefreshRate()

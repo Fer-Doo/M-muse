@@ -457,6 +457,31 @@ object PillState {
     }
 }
 
+// v1.9.143: gaya kartu utama (@Paduka: Pengaturan tambah "Card style"
+// sejajar Tema/Warna pil, klik keluar Card 1-4; Card 2 = yang sekarang).
+enum class CardStyle(val label: String) {
+    CARD1("Card 1"), CARD2("Card 2"), CARD3("Card 3"), CARD4("Card 4")
+}
+
+object CardStyleState {
+    private const val KEY_CARD_STYLE = "card_style"
+    var current by mutableStateOf(CardStyle.CARD2)
+        private set
+
+    fun loadAndApply(context: Context) {
+        val name = context.getSharedPreferences(ThemeState.PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_CARD_STYLE, null)
+        current = runCatching { CardStyle.valueOf(name ?: "") }
+            .getOrDefault(CardStyle.CARD2)
+    }
+
+    fun select(context: Context, style: CardStyle) {
+        current = style
+        context.getSharedPreferences(ThemeState.PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_CARD_STYLE, style.name).apply()
+    }
+}
+
 // v1.9.65: pilihan warna pil — 8 warna pil tema asli (Tosca = kuning).
 // v1.9.70: tiap warna pil dipasangkan ke temanya (Yagi: "warna ikut
 // warna pil") — ketuk warna pil di kapsul juga mengganti tema ke tema
@@ -651,23 +676,55 @@ fun BentoCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    // v1.9.143: Card style mengubah gaya kartu utama. Card 2 persis
+    // seperti sebelumnya; border profil per akun tidak disentuh.
+    val effShape: Shape
+    val effColor: Color
+    val effBorderWidth: Dp
+    val effShadow: Dp
+    when (CardStyleState.current) {
+        CardStyle.CARD1 -> { // rata, sudut kecil, permukaan lebih terang
+            effShape = RoundedCornerShape(12.dp)
+            effColor = MuseColors.SurfaceSand
+            effBorderWidth = 1.dp
+            effShadow = 0.dp
+        }
+        CardStyle.CARD2 -> { // yang sekarang
+            effShape = shape
+            effColor = containerColor
+            effBorderWidth = borderWidth
+            effShadow = shadowElevation
+        }
+        CardStyle.CARD3 -> { // sangat membulat, latar tint tema
+            effShape = RoundedCornerShape(32.dp)
+            effColor = MuseColors.TealBg
+            effBorderWidth = 1.5.dp
+            effShadow = 0.dp
+        }
+        CardStyle.CARD4 -> { // terangkat, bayangan + border tegas
+            effShape = RoundedCornerShape(18.dp)
+            effColor = containerColor
+            effBorderWidth = 2.dp
+            effShadow = 8.dp
+        }
+    }
     if (onClick != null) {
         Surface(
             onClick = onClick,
             modifier = modifier,
-            shape = shape,
-            color = containerColor,
-            border = BorderStroke(borderWidth, borderColor),
-            shadowElevation = shadowElevation,
+            shape = effShape,
+            color = effColor,
+            border = BorderStroke(effBorderWidth, borderColor),
+            shadowElevation = effShadow,
             content = content
         )
     } else {
         Surface(
             modifier = modifier,
-            shape = shape,
-            color = containerColor,
-            border = BorderStroke(borderWidth, borderColor),
-            shadowElevation = shadowElevation,
+            shape = effShape,
+            color = effColor,
+            border = BorderStroke(effBorderWidth, borderColor),
+            shadowElevation = effShadow,
             content = content
         )
     }

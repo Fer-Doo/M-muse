@@ -1940,7 +1940,8 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                     onPillDotClick = { theme, color ->
                         ThemeState.select(context, theme)
                         PillState.select(context, color)
-                    }
+                    },
+                    onCardStyleSelect = { style -> CardStyleState.select(context, style) }
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
