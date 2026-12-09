@@ -87,7 +87,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -2123,7 +2125,8 @@ private fun SettingsCompactField(
     onValueChange: (String) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
-    visualTransformation: VisualTransformation = VisualTransformation.None
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    onCopy: (() -> Unit)? = null
 ) {
     Row(
         modifier = modifier
@@ -2149,12 +2152,27 @@ private fun SettingsCompactField(
             cursorBrush = SolidColor(MuseColors.Teal),
             modifier = Modifier.weight(1f)
         )
+        if (onCopy != null) {
+            Text(
+                text = "Salin",
+                style = MaterialTheme.typography.labelSmall,
+                color = MuseColors.Teal,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.clickable { onCopy() }.padding(horizontal = 4.dp, vertical = 6.dp)
+            )
+        }
     }
 }
 
 @Composable
 private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    fun copyBridgeField(text: String) {
+        clipboard.setText(AnnotatedString(text))
+        Toast.makeText(context, "Tersalin", Toast.LENGTH_SHORT).show()
+    }
     // v1.9.129: semua state di-hoist ke atas. Sebelumnya remember berada di
     // bawah blok kondisional pil, jadi slot-nya bergeser tiap pil dibuka/
     // ditutup -> state reset + dialog flicker/berubah ukuran.
@@ -2247,6 +2265,7 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         bridgeSaved = false
                     },
                     label = "Supabase URL",
+                    onCopy = { copyBridgeField(bridgeSettings.supabaseUrl) },
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
                 SettingsCompactField(
@@ -2256,6 +2275,7 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         bridgeSaved = false
                     },
                     label = "Kunci anon",
+                    onCopy = { copyBridgeField(bridgeSettings.anonKey) },
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
@@ -2275,6 +2295,7 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         bridgeSaved = false
                     },
                     label = "Token anggota",
+                    onCopy = { copyBridgeField(bridgeSettings.token) },
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 )
