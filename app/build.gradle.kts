@@ -59,8 +59,26 @@ android {
         jvmTarget = "17"
     }
 
+    // v1.9.155: flavor Pandora (@Paduka: "Package dengan nama
+    // Pandora") — app terpisah com.pandora.multi, bisa install
+    // berdampingan; flavor muse tetap com.multimuse.ai.
+    flavorDimensions += "app"
+    productFlavors {
+        create("muse") {
+            dimension = "app"
+            applicationId = "com.multimuse.ai"
+            resValue("string", "app_name", "Muse Multi")
+        }
+        create("pandora") {
+            dimension = "app"
+            applicationId = "com.pandora.multi"
+            resValue("string", "app_name", "Pandora")
+        }
+    }
+
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

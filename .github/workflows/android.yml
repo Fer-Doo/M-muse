@@ -18,4 +18,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: muse-multi-release-unsigned
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: |
+            app/build/outputs/apk/muse/release/app-muse-release-unsigned.apk
+            app/build/outputs/apk/pandora/release/app-pandora-release-unsigned.apk

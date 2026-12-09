@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Muse Multi</string>
+    <!-- app_name dari resValue tiap flavor (muse/pandora) -->
 </resources>

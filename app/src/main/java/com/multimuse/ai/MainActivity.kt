@@ -104,7 +104,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
-private const val FILE_PROVIDER_AUTHORITY = "com.multimuse.ai.fileprovider"
+private val FILE_PROVIDER_AUTHORITY = BuildConfig.APPLICATION_ID + ".fileprovider"
 private const val MAX_ATTACHMENT_BYTES = 50L * 1024L * 1024L
 
 class MainActivity : ComponentActivity() {

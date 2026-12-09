@@ -757,7 +757,7 @@ object UpdateChecker {
                 }
                 require(outFile.length() > 0) { "file kosong" }
                 val uri = FileProvider.getUriForFile(
-                    appContext, "com.multimuse.ai.fileprovider", outFile)
+                    appContext, BuildConfig.APPLICATION_ID + ".fileprovider", outFile)
                 val intent = Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

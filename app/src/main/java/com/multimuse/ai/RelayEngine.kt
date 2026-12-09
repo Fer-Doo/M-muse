@@ -881,7 +881,7 @@ class HeadlessStage(private val context: Context) : RelayEngine.RelayStage {
 /** Otoritas FileProvider untuk lampiran balasan yang diunduh service.
  *  (MainActivity.kt punya konstanta file-private bernama sama — nama ini
  *  dibedakan supaya tidak bentrok di paket yang sama.) */
-internal const val RELAY_FILE_PROVIDER_AUTHORITY = "com.multimuse.ai.fileprovider"
+internal val RELAY_FILE_PROVIDER_AUTHORITY = BuildConfig.APPLICATION_ID + ".fileprovider"
 
 internal open class RelayException(message: String) : Exception(message)
 
