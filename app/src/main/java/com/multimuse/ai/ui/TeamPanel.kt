@@ -3,6 +3,7 @@ package com.multimuse.ai.ui
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,8 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -141,11 +142,16 @@ fun TeamFeaturesDialog(
                     ) { }
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    // v1.9.152: judul diberi latar solid + jarak bawah
+                    // supaya tidak bertumpuk dengan isi scroll di bawahnya.
                     Text(
                         "Fitur tim",
                         style = MaterialTheme.typography.titleMedium,
                         color = MuseColors.Ink,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MuseColors.SurfaceWhite)
+                            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)
                     )
                     Column(
                         modifier = Modifier
@@ -464,6 +470,8 @@ fun TeamFeaturesDialog(
 }
 
 // v1.9.140: kolom input dialog Fitur tim — round 16dp, warna tema.
+// v1.9.152: dikecilkan ringkas 40dp seperti kolom Pengaturan
+// (label kecil di kiri, teks kecil), fungsi tetap.
 @Composable
 private fun TeamTextField(
     value: String,
@@ -472,23 +480,30 @@ private fun TeamTextField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = false
 ) {
-    OutlinedTextField(
-        value = value, onValueChange = onValueChange,
-        label = { Text(label) }, singleLine = singleLine,
-        shape = RoundedCornerShape(16.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MuseColors.Teal,
-            unfocusedBorderColor = MuseColors.BorderStrong,
-            focusedContainerColor = MuseColors.SurfaceSand,
-            unfocusedContainerColor = MuseColors.SurfaceSand,
-            focusedTextColor = MuseColors.TextPrimary,
-            unfocusedTextColor = MuseColors.TextPrimary,
-            focusedLabelColor = MuseColors.Teal,
-            unfocusedLabelColor = MuseColors.TextSecondary,
-            cursorColor = MuseColors.Teal
-        ),
+    Row(
         modifier = modifier
-    )
+            .height(40.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MuseColors.BorderStrong, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MuseColors.TextSecondary,
+            maxLines = 1
+        )
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            textStyle = MaterialTheme.typography.bodySmall.copy(color = MuseColors.TextPrimary),
+            cursorBrush = SolidColor(MuseColors.Teal),
+            modifier = Modifier.weight(1f)
+        )
+    }
 }
 
 // v1.9.130: chat terpisah per ruangan divisi; pesan lokal + sinkron
