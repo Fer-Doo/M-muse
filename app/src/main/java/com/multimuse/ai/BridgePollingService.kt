@@ -149,13 +149,19 @@ class BridgePollingService : Service() {
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        // Channel lama (IMPORTANCE_LOW) dihapus: kepentingan channel yang
+        // sudah dibuat tidak bisa diturunkan, jadi pakai ID baru minimum
+        // agar notifikasi foreground tidak menonjol di layar kunci.
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
                 "Chat Bridge",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Menjaga chat grup Bridge dan memberi notifikasi pesan baru"
+                description = "Menjaga chat grup Bridge di latar belakang"
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
             }
         )
     }
@@ -178,6 +184,11 @@ class BridgePollingService : Service() {
             .setContentText("Menunggu chat Bridge baru")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(openPending)
             .build()
     }
@@ -186,7 +197,8 @@ class BridgePollingService : Service() {
         const val ACTION_BRIDGE_MESSAGES = "com.multimuse.ai.ACTION_BRIDGE_MESSAGES"
         const val EXTRA_GROUP_ID = "bridge_group_id"
 
-        private const val CHANNEL_ID = "bridge_polling"
+        private const val CHANNEL_ID = "bridge_polling_min"
+        private const val LEGACY_CHANNEL_ID = "bridge_polling"
         private const val NOTIF_ID = 9102
         private const val POLL_INTERVAL_MS = 12_000L
 
