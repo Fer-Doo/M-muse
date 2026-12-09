@@ -713,7 +713,7 @@ private fun GroupChatView(
         buildMap {
             members.forEach {
                 put(it.label.lowercase(), it)
-                if (it.detectedName.isNotBlank()) put(it.detectedName.lowercase(), it)
+                it.detectedName?.takeIf { name -> name.isNotBlank() }?.let { name -> put(name.lowercase(), it) }
             }
         }
     }
