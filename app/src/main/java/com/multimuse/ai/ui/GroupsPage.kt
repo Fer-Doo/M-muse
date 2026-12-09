@@ -828,6 +828,16 @@ private fun GroupChatView(
     // v1.9.138: tampilkan 200 pesan terakhir dulu, sisanya dimuat
     // bertahap — daftar panjang tidak lagi dirender semua sekaligus.
     var showCount by remember(group.id) { mutableStateOf(120) }
+    // v1.9.149: lama aktif di grup ini, berjalan real time tiap detik
+    // selama layar grup terbuka; reset saat masuk grup lain.
+    var activeSeconds by remember(group.id) { mutableStateOf(0) }
+    LaunchedEffect(group.id) {
+        activeSeconds = 0
+        while (true) {
+            delay(1000)
+            activeSeconds++
+        }
+    }
     val displayMessages = remember(visibleMessages, showCount, chatQuery) {
         if (chatQuery.isBlank() && visibleMessages.size > showCount) {
             visibleMessages.takeLast(showCount)
@@ -917,6 +927,12 @@ private fun GroupChatView(
                         )
                     }
                 }
+                // v1.9.149: teks kecil hijau lama aktif (menit:detik) real time.
+                Text(
+                    text = "Aktif %02d:%02d".format(activeSeconds / 60, activeSeconds % 60),
+                    fontSize = 10.sp,
+                    color = Color(0xFF2ECC71)
+                )
             }
             Surface(
                 onClick = { showTaskDialog = true },
