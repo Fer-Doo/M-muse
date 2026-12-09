@@ -2486,6 +2486,26 @@ private fun RoleBadge(text: String) {
     }
 }
 
+// v1.9.162: penanda pesan pemilik (@Paduka) — pil emas mahkota di atas
+// bubble kanan, langsung kelihatan itu dia.
+@Composable
+private fun OwnerMarker() {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color(0xFFF6B531),
+        border = BorderStroke(1.dp, Color(0xFFB97E10)),
+        modifier = Modifier.padding(bottom = 3.dp, end = 2.dp)
+    ) {
+        Text(
+            text = "👑 @Paduka • Pemilik",
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF231600)
+        )
+    }
+}
+
 @Composable
 private fun MessageActionMenu(
     expanded: Boolean,
@@ -2710,6 +2730,7 @@ private fun MessageBubble(
         contentAlignment = Alignment.CenterEnd
     ) {
         Column(horizontalAlignment = Alignment.End) {
+            OwnerMarker()
             if (message.replyToText != null) {
                 QuoteBlock(
                     label = message.replyToLabel ?: "",
@@ -2725,7 +2746,8 @@ private fun MessageBubble(
                         bottomEnd = 4.dp
                     ),
                     color = if (telegram) Color(0xFF2B5278) else MuseColors.Teal,
-                    border = if (telegram) null else BorderStroke(1.5.dp, MuseColors.Teal)
+                    // v1.9.162: border emas membedakan bubble pemilik.
+                    border = BorderStroke(2.dp, Color(0xFFF6B531))
                 ) {
                     if (telegram) {
                         Column(
@@ -2764,7 +2786,6 @@ private fun MessageBubble(
                 modifier = Modifier.padding(top = 2.dp, end = 4.dp)
             ) {
                 if (answered) RoleBadge(text = "✓ Sudah dibalas")
-                RoleBadge(text = "Pemilik")
                 Text(
                     text = "${message.senderLabel} • ${formatTime(message.epochMs)}",
                     fontSize = 10.sp,
