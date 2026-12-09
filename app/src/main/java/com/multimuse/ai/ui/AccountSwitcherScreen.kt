@@ -325,10 +325,10 @@ fun AccountSwitcherScreen(
                             Surface(
                                 onClick = { showAppSettings = true },
                                 shape = CircleShape,
-                                // v1.9.159: tombol melayang gelap ikut
-                                // surface tema, bukan blok aksen terang.
-                                color = MuseColors.SurfaceWhite,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                                // v1.9.160: kembali aksen terang tema
+                                // seperti sebelum v1.9.159.
+                                color = MuseColors.Teal,
+                                border = BorderStroke(2.dp, MuseColors.OnTeal),
                                 shadowElevation = 4.dp,
                                 modifier = Modifier.size(48.dp)
                             ) {
@@ -336,7 +336,7 @@ fun AccountSwitcherScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Settings,
                                         contentDescription = "Pengaturan",
-                                        tint = MuseColors.TealInk,
+                                        tint = MuseColors.OnTeal,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -347,8 +347,8 @@ fun AccountSwitcherScreen(
                             Surface(
                                 onClick = onAddAccountClick,
                                 shape = CircleShape,
-                                color = MuseColors.SurfaceWhite,
-                                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                                color = MuseColors.Teal,
+                                border = BorderStroke(2.dp, MuseColors.OnTeal),
                                 shadowElevation = 4.dp,
                                 modifier = Modifier.size(48.dp)
                             ) {
@@ -356,7 +356,7 @@ fun AccountSwitcherScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
                                         contentDescription = "Tambah Akun",
-                                        tint = MuseColors.TealInk,
+                                        tint = MuseColors.OnTeal,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -721,10 +721,8 @@ private fun MobileFloatingNavDock(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(30.dp),
-        // v1.9.159: bar bawah gelap ikut surface tema; aksen hanya
-        // di pil tab terpilih.
-        color = MuseColors.SurfaceWhite,
-        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+        // v1.9.160: bar bawah kembali aksen terang tema.
+        color = MuseColors.Teal,
         shadowElevation = 6.dp
     ) {
         Row(
@@ -899,10 +897,9 @@ internal fun MonitorHeaderBlock(
 
         Surface(
             shape = RoundedCornerShape(20.dp),
-            // v1.9.159: header gelap ikut surface tema (bukan blok
-            // aksen terang besar), lebih ringkas.
-            color = MuseColors.SurfaceWhite,
-            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+            // v1.9.160: header kembali aksen terang tema,
+            // ukuran ringkas v1.9.159 dipertahankan.
+            color = MuseColors.Teal,
             modifier = Modifier.fillMaxWidth()
         ) {
             // v1.9.22: isi header (logo + judul + refresh) diratakan ke
@@ -921,8 +918,7 @@ internal fun MonitorHeaderBlock(
                 Image(
                     painter = painterResource(R.drawable.header_motif),
                     contentDescription = null,
-                    // v1.9.159: motif diredupkan di header gelap.
-                    modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.35f },
+                    modifier = Modifier.matchParentSize(),
                     contentScale = ContentScale.Crop
                 )
 
@@ -954,8 +950,7 @@ internal fun MonitorHeaderBlock(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.headlineSmall,
-                            // v1.9.159: judul terang di atas header gelap.
-                            color = MuseColors.TextPrimary,
+                            color = MuseColors.CanvasBg,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -966,8 +961,8 @@ internal fun MonitorHeaderBlock(
                             // (OnTeal) + teks terang (TealInk) — latar
                             // warna pil ngga keliatan di atas banner
                             // aksen (Ungu: pil lavender ≈ banner).
-                            telemetry.museOnline == true -> Triple(MuseColors.TealSoft, MuseColors.TealInk, "Online")
-                            telemetry.museOnline == false -> Triple(MuseColors.TealSoft, MuseColors.TealInk, "Offline")
+                            telemetry.museOnline == true -> Triple(MuseColors.OnTeal, MuseColors.TealInk, "Online")
+                            telemetry.museOnline == false -> Triple(MuseColors.OnTeal, MuseColors.TealInk, "Offline")
                             else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
                         }
                         Surface(
@@ -986,9 +981,8 @@ internal fun MonitorHeaderBlock(
                     Surface(
                         onClick = onRefresh,
                         shape = CircleShape,
-                        // v1.9.159: refresh gelap ringkas di header gelap.
-                        color = MuseColors.SurfaceSand,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        color = MuseColors.OnTeal,
+                        border = BorderStroke(2.dp, MuseColors.Teal)
                     ) {
                         Box(
                             modifier = Modifier.size(40.dp),
@@ -997,7 +991,7 @@ internal fun MonitorHeaderBlock(
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Segarkan telemetri",
-                                tint = MuseColors.TealInk,
+                                tint = MuseColors.Teal,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1018,10 +1012,8 @@ private fun DarkPillFilterDock(
 ) {
     Surface(
         shape = CircleShape,
-        // v1.9.159: bar filter gelap ikut surface tema; aksen hanya
-        // di pil terpilih.
-        color = MuseColors.SurfaceWhite,
-        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+        // v1.9.160: bar filter kembali aksen terang tema.
+        color = MuseColors.Teal,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1426,7 +1418,7 @@ private fun CompactAccountProfileCard(
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().aspectRatio(1f)
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
@@ -1499,9 +1491,9 @@ private fun CompactAccountProfileCard(
                 )
             }
             FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 StatusBadge(status = account.status, compact = true)
                 if (account.unreadCount > 0) {
@@ -1545,13 +1537,13 @@ private fun CompactAccountProfileCard(
             account.usageQuota?.let { quota ->
                 AccountUsageQuotaSection(
                     quota = quota,
-                    modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     compact = true
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
@@ -1694,8 +1686,8 @@ private fun AccountUsageQuotaSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = if (compact) 6.dp else 12.dp, vertical = if (compact) 4.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)
+                .padding(horizontal = if (compact) 6.dp else 12.dp, vertical = if (compact) 3.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
