@@ -853,8 +853,9 @@ private fun GroupChatView(
     // mentah di komposisi membuat layar recompose tiap frame animasi
     // keyboard/suggestion bar (tampilan berkedip saat mengetik).
     val imeDensity = androidx.compose.ui.platform.LocalDensity.current
+    val imeInsets = WindowInsets.ime
     val imeVisible by remember {
-        derivedStateOf { WindowInsets.ime.getBottom(imeDensity) > 0 }
+        derivedStateOf { imeInsets.getBottom(imeDensity) > 0 }
     }
 
     // v1.9.153: indeks item terakhir termasuk tombol "Muat pesan lama"
