@@ -521,13 +521,12 @@ private fun AccountsPage(
 
     // v1.9.144: Card style = tata letak kotak halaman utama.
     // Card 1 = 1 kolom lebar, Card 2 = 2 kolom (sekarang),
-    // Card 3 = 3 kolom kecil, Card 4 = daftar 1 kolom pendek.
+    // Card 3 = 3 kolom kecil.
     val cardLayout = CardStyleState.current
     val gridColumns = when (cardLayout) {
         CardStyle.CARD1 -> 1
         CardStyle.CARD2 -> 2
         CardStyle.CARD3 -> 3
-        CardStyle.CARD4 -> 1
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(gridColumns),
@@ -1093,12 +1092,14 @@ private fun AccountProfileCard(
     onReset: () -> Unit,
     onDelete: () -> Unit
 ) {
-    // v1.9.144: Card 3 kotak kecil ringkas; Card 4 daftar pendek
-    // (kartu penuh tanpa chip/kuota). Card 1/2 kartu penuh seperti biasa.
+    // v1.9.144: Card 3 kotak kecil ringkas. v1.9.145: rincian tetap
+    // tampil di Card 3 (@Paduka: "Di 3 rincian ngga muncul"), diringkas.
+    // Card 1/2 kartu penuh seperti biasa.
     if (layout == CardStyle.CARD3) {
         CompactAccountProfileCard(
             account = account,
             isWarmInRam = isWarmInRam,
+            hasSavedCookie = hasSavedCookie,
             onOpen = onOpen,
             onRename = onRename,
             onKasihTitel = onKasihTitel,
@@ -1107,7 +1108,6 @@ private fun AccountProfileCard(
         )
         return
     }
-    val listRow = layout == CardStyle.CARD4
     var menuExpanded by remember { mutableStateOf(false) }
     val usageRatio = (account.openCount.toFloat() / maxOpens.coerceAtLeast(1)).coerceIn(0.06f, 1f)
 
@@ -1206,7 +1206,7 @@ private fun AccountProfileCard(
 
             // v1.9.130: "muse.ai" di bawah "Sebagai: ...", tepat di atas
             // baris chip Sesi Aktif/VM unknown.
-            if (!listRow) Text(
+            Text(
                 text = "muse.ai",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                 color = MuseColors.TextMuted,
@@ -1217,7 +1217,7 @@ private fun AccountProfileCard(
             // v1.9.21: chip status pindah ke lebar penuh kartu — di kolom nama
             // yang sempit (avatar 48dp + menu ⋮), "VM unknown" dan
             // "Cookie Tersimpan" terpotong ("VM unknow" / "Cookie Tersim").
-            if (!listRow) FlowRow(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -1265,7 +1265,7 @@ private fun AccountProfileCard(
                 }
             }
 
-            if (!listRow) account.usageQuota?.let { quota ->
+            account.usageQuota?.let { quota ->
                 AccountUsageQuotaSection(
                     quota = quota,
                     modifier = Modifier
@@ -1278,7 +1278,7 @@ private fun AccountProfileCard(
             // v1.9.21: Spacer mendorong baris Buka + bar pemakaian ke bawah
             // kartu, jadi semua kartu sebaris tingginya sama dan tombolnya
             // sejajar.
-            if (!listRow) Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(1f))
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -1396,12 +1396,15 @@ private fun AccountProfileCard(
 
 
 
-// v1.9.144: Card 3 — kotak kecil 3 kolom. Nama + tombol Buka + menu ⋮
-// tetap ada; chip/kuota/meta disembunyikan supaya muat dan terbaca.
+// v1.9.144: Card 3 — kotak kecil 3 kolom. v1.9.145: rincian tetap
+// tampil (@Paduka: "Di 3 rincian ngga muncul") — chip status/VM/cookie
+// dan Kuota Token versi ringkas kecil, susun vertikal supaya muat.
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactAccountProfileCard(
     account: MuseAccount,
     isWarmInRam: Boolean,
+    hasSavedCookie: Boolean,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onKasihTitel: () -> Unit,
@@ -1478,12 +1481,80 @@ private fun CompactAccountProfileCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp)
             )
+            account.detectedName?.takeIf { it.isNotBlank() }?.let { detected ->
+                Text(
+                    text = "Sebagai: $detected",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.sp),
+                    color = MuseColors.TealInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Text(
+                text = "muse.ai",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.sp),
+                color = MuseColors.TextMuted,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                StatusBadge(status = account.status, compact = true)
+                if (account.unreadCount > 0) {
+                    CompactTagPill(
+                        text = "✉ ${account.unreadCount} pesan",
+                        bg = MuseColors.PinkBg,
+                        fg = MuseColors.PinkDeep,
+                        compact = true
+                    )
+                }
+                if (account.pendingApprovalsCount > 0) {
+                    CompactTagPill(
+                        text = "${account.pendingApprovalsCount} approval",
+                        bg = MuseColors.YellowBg,
+                        fg = MuseColors.YellowInk,
+                        compact = true
+                    )
+                }
+                VmStatePill(
+                    vmState = account.vmState,
+                    sessionExpired = account.sessionExpired,
+                    compact = true
+                )
+                if (hasSavedCookie) {
+                    CompactTagPill(
+                        text = "Cookie Tersimpan",
+                        bg = MuseColors.LavenderBg,
+                        fg = MuseColors.LavenderDeep,
+                        compact = true
+                    )
+                }
+                if (isWarmInRam) {
+                    CompactTagPill(
+                        text = "RAM Aktif",
+                        bg = MuseColors.TealSoft,
+                        fg = MuseColors.TealInk,
+                        compact = true
+                    )
+                }
+            }
+            account.usageQuota?.let { quota ->
+                AccountUsageQuotaSection(
+                    quota = quota,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    compact = true
+                )
+            }
             Text(
                 text = "${account.openCount}x dibuka",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
                 color = MuseColors.TextSecondary,
                 maxLines = 1,
-                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
             )
             Spacer(modifier = Modifier.weight(1f))
             Surface(
@@ -1607,7 +1678,8 @@ private fun AccountCardMenu(
 @Composable
 private fun AccountUsageQuotaSection(
     quota: MuseUsageQuota,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Surface(
         modifier = modifier,
@@ -1618,8 +1690,8 @@ private fun AccountUsageQuotaSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 7.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1632,7 +1704,7 @@ private fun AccountUsageQuotaSection(
                 ) {
                     Text(
                         text = "Kuota Token",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (compact) 10.sp else 12.sp),
                         color = MuseColors.TealInk
                     )
                     // v1.9.130: chip paket sejajar Weekly; di baris Kuota
@@ -1641,16 +1713,18 @@ private fun AccountUsageQuotaSection(
                         CompactTagPill(
                             text = quota.planName,
                             bg = MuseColors.YellowSoft,
-                            fg = MuseColors.YellowInk
+                            fg = MuseColors.YellowInk,
+                            compact = compact
                         )
                     }
                 }
                 if (quota.syncedAtText.isNotEmpty()) {
                     Text(
                         text = "Sync ${quota.syncedAtText}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 8.sp else 10.sp),
                         color = MuseColors.TextMuted,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1671,7 +1745,8 @@ private fun AccountUsageQuotaSection(
                     valueText = rightLabel,
                     percent = weeklyPct,
                     barColor = barColor,
-                    tagText = quota.planName
+                    tagText = quota.planName,
+                    compact = compact
                 )
             }
 
@@ -1686,7 +1761,8 @@ private fun AccountUsageQuotaSection(
                     title = title,
                     valueText = rightLabel,
                     percent = extraPct,
-                    barColor = MuseColors.LavenderDeep
+                    barColor = MuseColors.LavenderDeep,
+                    compact = compact
                 )
             }
         }
@@ -1699,10 +1775,39 @@ private fun QuotaBarRow(
     valueText: String,
     percent: Int,
     barColor: Color,
-    tagText: String = ""
+    tagText: String = "",
+    compact: Boolean = false
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
+        // v1.9.145: di Card 3 judul+tag+nilai ditumpuk vertikal supaya
+        // tidak terpotong di kotak kecil.
+        if (compact) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
+                    color = MuseColors.TealInk,
+                    maxLines = 1
+                )
+                if (tagText.isNotEmpty()) {
+                    CompactTagPill(
+                        text = tagText,
+                        bg = MuseColors.YellowSoft,
+                        fg = MuseColors.YellowInk,
+                        compact = true
+                    )
+                }
+            }
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
+                color = MuseColors.TextSecondary,
+                maxLines = 1
+            )
+        } else Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -1713,7 +1818,7 @@ private fun QuotaBarRow(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 9.sp else 11.sp),
                     // v1.9.75: judul kuota (Weekly/Additional) ikut warna tema.
                     color = MuseColors.TealInk,
                     maxLines = 1
@@ -1722,13 +1827,14 @@ private fun QuotaBarRow(
                     CompactTagPill(
                         text = tagText,
                         bg = MuseColors.YellowSoft,
-                        fg = MuseColors.YellowInk
+                        fg = MuseColors.YellowInk,
+                        compact = compact
                     )
                 }
             }
             Text(
                 text = valueText,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 9.sp else 11.sp),
                 color = MuseColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1737,7 +1843,7 @@ private fun QuotaBarRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(if (compact) 4.dp else 6.dp)
                 .clip(CircleShape)
                 .background(MuseColors.SurfaceWhite)
         ) {
@@ -1753,7 +1859,7 @@ private fun QuotaBarRow(
 }
 
 @Composable
-private fun StatusBadge(status: AccountStatus) {
+private fun StatusBadge(status: AccountStatus, compact: Boolean = false) {
     val (bg, fg, dot) = when (status) {
         AccountStatus.ACTIVE -> Triple(MuseColors.TealBg, MuseColors.TealInk, MuseColors.Teal)
         AccountStatus.NEW -> Triple(MuseColors.YellowBg, MuseColors.YellowInk, MuseColors.Yellow)
@@ -1763,7 +1869,7 @@ private fun StatusBadge(status: AccountStatus) {
         color = bg
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 2.dp else 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -1775,7 +1881,7 @@ private fun StatusBadge(status: AccountStatus) {
             )
             Text(
                 text = status.label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 9.sp else 12.sp),
                 color = fg,
                 maxLines = 1,
                 softWrap = false
@@ -1787,12 +1893,13 @@ private fun StatusBadge(status: AccountStatus) {
 @Composable
 private fun VmStatePill(
     vmState: String?,
-    sessionExpired: Boolean
+    sessionExpired: Boolean,
+    compact: Boolean = false
 ) {
     if (sessionExpired) {
         Surface(shape = CircleShape, color = MuseColors.DangerRed.copy(alpha = 0.14f)) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                modifier = Modifier.padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 2.dp else 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
@@ -1804,7 +1911,7 @@ private fun VmStatePill(
                 )
                 Text(
                     text = "Sesi Kedaluwarsa",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 9.sp else 12.sp),
                     color = MuseColors.DangerInk,
                     maxLines = 1,
                     softWrap = false
@@ -1826,7 +1933,7 @@ private fun VmStatePill(
 
     Surface(shape = CircleShape, color = bg) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 2.dp else 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -1838,7 +1945,7 @@ private fun VmStatePill(
             )
             Text(
                 text = "VM $state",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 9.sp else 12.sp),
                 color = fg,
                 maxLines = 1,
                 softWrap = false
@@ -1851,7 +1958,8 @@ private fun VmStatePill(
 private fun CompactTagPill(
     text: String,
     bg: Color,
-    fg: Color
+    fg: Color,
+    compact: Boolean = false
 ) {
     Surface(
         shape = CircleShape,
@@ -1859,11 +1967,11 @@ private fun CompactTagPill(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 9.sp else 12.sp),
             color = fg,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 2.dp else 3.dp)
         )
     }
 }

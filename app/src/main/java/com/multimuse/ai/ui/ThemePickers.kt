@@ -5,7 +5,10 @@ package com.multimuse.ai.ui
 // v1.9.143: tiga kolom sejajar Tema | Warna pil | Card style, pilihan
 // warna lebih ringkas; Card style diklik keluar pilihan 2x2.
 // v1.9.144: Card 1-4 = tata letak kotak halaman utama (Card 2 = grid
-// 2 kolom yang sekarang); pratinjau mini menggambarkan susunannya.
+// 2 kolom yang sekarang).
+// v1.9.145: Card 4 dihapus; pilihan Card teks saja tanpa simulasi/
+// pratinjau kotak (@Paduka: "di pengaturan jgn di simulasi kan di bikin
+// lebih efisien tidak memakan sepc text ajh juga Ng pp").
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,9 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -74,7 +75,7 @@ private fun PickerLabel(text: String) {
 
 /**
  * Tiga kolom sejajar: Tema (16 dot), Warna pil (pil "Ikut tema" +
- * 8 dot), Card style (pil; klik keluar pilihan Card 1-4 bentuk 2x2).
+ * 8 dot), Card (pil; klik keluar pilihan teks Card 1-3 satu baris).
  * Ketuk dot pil = tema ikut warna itu.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -171,27 +172,18 @@ fun ThemePillRow(
             }
         }
         if (showCardStyles) {
-            Column(
+            // v1.9.145: teks saja, satu baris pil ringkas.
+            Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(
-                    listOf(CardStyle.CARD1, CardStyle.CARD2),
-                    listOf(CardStyle.CARD3, CardStyle.CARD4)
-                ).forEach { rowStyles ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        rowStyles.forEach { style ->
-                            CardStyleOption(
-                                style = style,
-                                selected = CardStyleState.current == style,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onCardStyleSelect(style) }
-                            )
-                        }
-                    }
+                CardStyle.entries.forEach { style ->
+                    CardStyleOption(
+                        style = style,
+                        selected = CardStyleState.current == style,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onCardStyleSelect(style) }
+                    )
                 }
             }
         }
@@ -205,59 +197,24 @@ private fun CardStyleOption(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Column(
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(50))
             .border(
                 width = if (selected) 2.dp else 1.dp,
                 color = if (selected) MuseColors.Teal else MuseColors.BorderSubtle,
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(50)
             )
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center
     ) {
-        // v1.9.144: pratinjau tata letak — kotak-kotak kecil sesuai
-        // susunan kartu di halaman utama.
-        val cols = when (style) {
-            CardStyle.CARD1 -> 1
-            CardStyle.CARD2 -> 2
-            CardStyle.CARD3 -> 3
-            CardStyle.CARD4 -> 1
-        }
-        val rows = if (style == CardStyle.CARD4) 2 else 1
-        Column(
-            modifier = Modifier.fillMaxWidth().height(28.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            repeat(rows) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    repeat(cols) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(MuseColors.SurfaceWhite)
-                                .border(
-                                    width = 1.dp,
-                                    color = MuseColors.Teal,
-                                    shape = RoundedCornerShape(4.dp)
-                                )
-                        )
-                    }
-                }
-            }
-        }
         Text(
             text = if (selected) "${style.label} ✓" else style.label,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = MuseColors.Ink,
-            maxLines = 1,
-            modifier = Modifier.padding(top = 4.dp)
+            maxLines = 1
         )
     }
 }

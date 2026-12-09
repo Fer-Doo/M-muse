@@ -460,10 +460,12 @@ object PillState {
 // v1.9.144: Card style = TATA LETAK kotak kartu halaman utama
 // (@Paduka koreksi v1.9.143: "card seting itu buat mengubah tata letak
 // halaman utama berdasarkan kotak"). Card 1 = 1 kolom lebar penuh,
-// Card 2 = grid 2 kolom yang sekarang, Card 3 = 3 kolom kecil ringkas,
-// Card 4 = daftar 1 kolom pendek. Bukan gaya visual kartu.
+// Card 2 = grid 2 kolom yang sekarang, Card 3 = 3 kolom kecil ringkas.
+// Bukan gaya visual kartu. v1.9.145: Card 4 dihapus (@Paduka: "Yg ke
+// card 4 hapus ajh"); pilihan tersimpan CARD4 gagal valueOf lalu jatuh
+// ke default Card 2 di loadAndApply.
 enum class CardStyle(val label: String) {
-    CARD1("Card 1"), CARD2("Card 2"), CARD3("Card 3"), CARD4("Card 4")
+    CARD1("Card 1"), CARD2("Card 2"), CARD3("Card 3")
 }
 
 object CardStyleState {
