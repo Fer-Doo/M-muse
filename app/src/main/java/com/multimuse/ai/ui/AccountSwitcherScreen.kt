@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.multimuse.ai.BackupManager
+import com.multimuse.ai.GroupChatNavigation
 import com.multimuse.ai.ProxyManager
 import com.multimuse.ai.UpdateChecker
 import android.content.Intent
@@ -181,6 +182,19 @@ fun AccountSwitcherScreen(
     var resettingAccount by remember { mutableStateOf<MuseAccount?>(null) }
     var deletingAccount by remember { mutableStateOf<MuseAccount?>(null) }
 
+    // v1.9.154: ketukan notifikasi grup menutup dialog yang sedang terbuka
+    // supaya ruangan grup langsung kelihatan.
+    val groupOpenTick = GroupChatNavigation.openRequestTick
+    LaunchedEffect(groupOpenTick) {
+        if (groupOpenTick > 0) {
+            renamingAccount = null
+            titleAccount = null
+            showAppSettings = false
+            resettingAccount = null
+            deletingAccount = null
+        }
+    }
+
     MonitorCanvasBackground(modifier = modifier) {
         Box(modifier = Modifier.fillMaxSize()) {
             Crossfade(
@@ -206,7 +220,7 @@ fun AccountSwitcherScreen(
                         onReorderAccounts = onReorderAccounts
                     )
 
-                    HomeTab.GROUPS -> GroupsPage(
+                    HomeTab.GROUPS -> key(groupOpenTick) { GroupsPage(
                         accounts = accounts,
                         groups = groups,
                         messages = groupMessages,
@@ -242,7 +256,7 @@ fun AccountSwitcherScreen(
                         onShareGroupTranscript = onShareGroupTranscript,
                         onDownloadTechLog = onDownloadTechLog,
                         onShareTechLog = onShareTechLog
-                    )
+                    ) }
 
                     HomeTab.MONITOR -> MonitorPage(
                         accounts = accounts,

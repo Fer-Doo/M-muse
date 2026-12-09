@@ -190,7 +190,7 @@ object TeamStore {
         if (key == "broadcasts" && isNew && !item.optBoolean("deleted", false)) {
             MuseNotificationHelper.showBroadcast(
                 context, item.optString("sender").ifBlank { "Broadcast" },
-                item.optString("text"), id
+                item.optString("text"), id, item.optString("groupName")
             )
         }
         // v1.9.132: skill besar isi di Storage; unduh lalu simpan isinya.

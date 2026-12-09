@@ -1866,8 +1866,16 @@ class MainActivity : ComponentActivity() {
         // v1.9.0: ketukan notifikasi obrolan grup -> buka tab Grup + grup itu.
         val targetGroupId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_GROUP_ID)
         if (targetGroupId != null && groups.any { it.id == targetGroupId }) {
+            // v1.9.154: langsung masuk ruangan grup walau app sedang
+            // terbuka — keluar dari layar akun WebView, tutup panel/dialog
+            // yang menutupi, lalu buka tab Grup + grup tujuan.
+            if (activeAccountId != null) returnToHome()
+            showAddSheet = false
+            showPermissionsOnboarding = false
             selectedHomeTab = HomeTab.GROUPS
             GroupChatNavigation.pendingOpenGroupId = targetGroupId
+            GroupChatNavigation.openRequestTick++
+            return
         }
         val targetAccountId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_ACCOUNT_ID) ?: return
         val target = accounts.firstOrNull { it.id == targetAccountId } ?: return

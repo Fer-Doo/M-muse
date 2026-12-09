@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -50,11 +51,32 @@ object MuseNotificationHelper {
     }
 
 
-    fun showBroadcast(context: Context, sender: String, text: String, broadcastId: String) {
+    fun showBroadcast(
+        context: Context,
+        sender: String,
+        text: String,
+        broadcastId: String,
+        groupName: String = ""
+    ) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
+        // v1.9.154: broadcast dari grup tertentu membuka ruangan grup itu.
+        val groupId = if (groupName.isBlank()) null else runCatching {
+            GroupRepository(context).loadGroups()
+                .firstOrNull { it.name.equals(groupName, ignoreCase = true) }?.id
+        }.getOrNull()
         val intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
+            .apply {
+                if (groupId != null) {
+                    data = Uri.parse("musemulti://group/$groupId")
+                    putExtra(EXTRA_GROUP_ID, groupId)
+                }
+            }
         val pending = PendingIntent.getActivity(
             context, ("bc_$broadcastId").hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -173,6 +195,9 @@ object MuseNotificationHelper {
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            // Data unik per grup: PendingIntent tidak tertukar antar grup
+            // (extras tidak ikut membedakan identitas PendingIntent).
+            data = Uri.parse("musemulti://group/$groupId")
             putExtra(EXTRA_GROUP_ID, groupId)
         }
         val openPending = PendingIntent.getActivity(

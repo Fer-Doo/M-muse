@@ -346,11 +346,16 @@ class AutoRelayService : Service() {
     }
 
     private fun buildNotification(groupName: String, turns: Int, maxTurns: Int, mode: String): Notification {
+        val openGroupId = currentRun?.groupId
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (openGroupId != null) {
+                data = Uri.parse("musemulti://group/$openGroupId")
+                putExtra(MuseNotificationHelper.EXTRA_GROUP_ID, openGroupId)
+            }
         }
         val openPending = PendingIntent.getActivity(
-            this, 0, openIntent,
+            this, ("fg_" + (openGroupId ?: groupName)).hashCode(), openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val isRelay = mode == RelayRun.MODE_RELAY

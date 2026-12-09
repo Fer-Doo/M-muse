@@ -1,6 +1,7 @@
 package com.multimuse.ai
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -20,4 +21,12 @@ object GroupChatNavigation {
 
     /** Grup yang harus dibuka saat GroupsPage tampil (dari ketukan notifikasi). */
     var pendingOpenGroupId by mutableStateOf<String?>(null)
+
+    /**
+     * v1.9.154: naik tiap ketukan notifikasi grup. Dipakai sebagai key
+     * GroupsPage (dialog internal grup ikut tertutup) dan pemicu menutup
+     * dialog di AccountSwitcherScreen, supaya ketukan notifikasi selalu
+     * mendarat di ruangan grup walau app sedang terbuka.
+     */
+    var openRequestTick by mutableIntStateOf(0)
 }
