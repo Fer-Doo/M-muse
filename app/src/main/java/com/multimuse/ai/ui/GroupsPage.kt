@@ -2629,10 +2629,16 @@ private fun MemberProfileDialog(
     val count7 = mine.count { it.epochMs >= cutoff }
     val last = mine.maxOfOrNull { it.epochMs } ?: message.epochMs
     val lastText = if (last > 0) SimpleDateFormat("dd-MM-yyyy HH:mm", Locale("id", "ID")).format(Date(last)) else "-"
+    // v1.9.137: pindai juga pesan di memori dialog (belum tentu sudah
+    // tersimpan di repository, mis. grup Bridge) sebelum membaca data.
+    runCatching {
+        allMessages.filter { it.text.contains("skill-count", ignoreCase = true) }
+            .forEach { TeamStore.importEmbeddedSkillCounts(context, it.text) }
+    }
+    val wantedNames = listOfNotNull(message.senderLabel, member?.label, member?.detectedName)
+        .map { TeamStore.normalizeSkillName(it) }.filter { it.isNotBlank() }.toSet()
     val sc = runCatching { TeamStore.skillCounts(context) }.getOrDefault(emptyList()).firstOrNull {
-        it.name.equals(message.senderLabel, ignoreCase = true) ||
-            (member != null && (it.name.equals(member.label, ignoreCase = true) ||
-                it.name.equals(member.detectedName, ignoreCase = true)))
+        TeamStore.normalizeSkillName(it.name) in wantedNames
     }
     val expertise = sc?.expertise?.takeIf { it.isNotBlank() }
         ?: member?.title?.takeIf { it.isNotBlank() }

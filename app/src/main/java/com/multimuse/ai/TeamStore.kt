@@ -86,12 +86,17 @@ object TeamStore {
 
     // v1.9.136: marker skill-count tertanam di tengah pesan (balasan
     // grup lokal/relay/Bridge) ikut diimpor; pesan tetap tampil.
+    // v1.9.137: nama dinormalkan (Fer Do == Fer do, spasi ganda, tanda baca).
+    fun normalizeSkillName(name: String): String =
+        name.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
+
     fun importEmbeddedSkillCounts(context: Context, text: String) {
         runCatching {
+            val markerRegex = Regex("""\[tim:\s*skill-count\s*]""", RegexOption.IGNORE_CASE)
             var from = 0
             while (true) {
-                val at = text.indexOf("[tim:skill-count]", from)
-                if (at < 0) break
+                val found = markerRegex.find(text, from) ?: break
+                val at = found.range.first
                 val brace = text.indexOf('{', at)
                 if (brace < 0) break
                 var depth = 0; var inStr = false; var esc = false; var end = -1
@@ -106,12 +111,16 @@ object TeamStore {
                     }
                 }
                 if (end < 0) break
-                val item = runCatching { JSONObject(text.substring(brace, end + 1)) }.getOrNull()
+                val rawJson = text.substring(brace, end + 1)
+                    .replace('\u201c', '"').replace('\u201d', '"')
+                    .replace('\u2018', '\'').replace('\u2019', '\'')
+                val item = runCatching { JSONObject(rawJson) }.getOrNull()
                 if (item != null) {
                     if (item.optString("basis").isBlank()) {
                         val prose = (text.substring(0, at) + " " + text.substring(end + 1)).lowercase()
                         val basis = when {
                             "stok konten" in prose -> "daftar stok konten/transfer"
+                            "total terpasang" in prose || "terpasang terverifikasi" in prose -> "total skill terpasang terverifikasi"
                             "dokumen" in prose && "terpasang" in prose -> "dokumen skill terpasang"
                             "katalog" in prose && ("cek" in prose || "sistem" in prose || "entri" in prose) -> "katalog skill"
                             "on-hand" in prose || "terlihat di konteks" in prose -> "skill terlihat on-hand di konteks"
@@ -145,10 +154,18 @@ object TeamStore {
         val item = runCatching { JSONObject(match.groupValues[2]) }.getOrNull() ?: return false
         // v1.9.133: skill-count {name,count,updatedAt}, upsert per nama.
         if (key == "skillCounts") {
-            val nm = item.optString("name").trim()
+            val nm = item.optString("name").trim().replace(Regex("\\s+"), " ")
             if (nm.isBlank()) return true
             item.put("name", nm)
-            item.put("id", "skillcount_" + nm.lowercase())
+            // count bisa string "3675"/"3.675" dari balasan grup.
+            val rawCount = item.opt("count")
+            val count = when (rawCount) {
+                is Number -> rawCount.toInt()
+                is String -> rawCount.filter { it.isDigit() }.toIntOrNull() ?: 0
+                else -> item.optInt("count")
+            }
+            item.put("count", count.coerceAtLeast(0))
+            item.put("id", "skillcount_" + normalizeSkillName(nm).replace(" ", "_"))
             if (!item.has("updatedAt")) item.put("updatedAt", System.currentTimeMillis())
         }
         val id = item.optString("id")
