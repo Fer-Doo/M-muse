@@ -1033,17 +1033,30 @@ private fun GroupChatView(
             items(members, key = { it.id }) { member ->
                 Surface(
                     onClick = { onOpenAccount(member) },
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(18.dp),
                     color = MuseColors.SurfaceWhite,
                     border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // v1.9.129: avatar M di chip anggota dihapus (@Paduka), cukup nama + titel.
+                    // v1.9.156: history aktif kecil hijau di bawah nama anggota (@Paduka),
+                    // bukan di depan nama; chip menyesuaikan tinggi.
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
-                        // v1.9.129: avatar M di chip anggota dihapus (@Paduka), cukup nama + titel.
-                        // v1.9.150: history aktif terakhir, teks kecil hijau.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = member.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (member.id == activeMember?.id) FontWeight.Bold else FontWeight.Normal,
+                                color = if (member.id == activeMember?.id) Color(0xFF2ECC71) else MuseColors.TextPrimary
+                            )
+                            if (member.title.isNotBlank()) {
+                                RoleBadge(text = member.title)
+                            }
+                        }
                         lastActiveByMemberId[member.id]?.let { lastMs ->
                             val diffSec = ((nowMs - lastMs) / 1000).coerceAtLeast(0)
                             val ago = when {
@@ -1057,15 +1070,6 @@ private fun GroupChatView(
                                 fontSize = 10.sp,
                                 color = Color(0xFF2ECC71)
                             )
-                        }
-                        Text(
-                            text = member.label,
-                            fontSize = 12.sp,
-                            fontWeight = if (member.id == activeMember?.id) FontWeight.Bold else FontWeight.Normal,
-                            color = if (member.id == activeMember?.id) Color(0xFF2ECC71) else MuseColors.TextPrimary
-                        )
-                        if (member.title.isNotBlank()) {
-                            RoleBadge(text = member.title)
                         }
                     }
                 }
