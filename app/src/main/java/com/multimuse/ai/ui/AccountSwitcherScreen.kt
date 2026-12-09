@@ -54,7 +54,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -331,7 +330,7 @@ fun AccountSwitcherScreen(
                                 color = MuseColors.SurfaceWhite,
                                 border = BorderStroke(1.dp, MuseColors.BorderSubtle),
                                 shadowElevation = 4.dp,
-                                modifier = Modifier.size(54.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -351,7 +350,7 @@ fun AccountSwitcherScreen(
                                 color = MuseColors.SurfaceWhite,
                                 border = BorderStroke(1.dp, MuseColors.BorderSubtle),
                                 shadowElevation = 4.dp,
-                                modifier = Modifier.size(54.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -778,8 +777,8 @@ private fun MobileNavDockItem(
     val contentColor = if (selected) MuseColors.OnPill else MuseColors.TealInk
     Box(
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .height(42.dp)
+            .clip(RoundedCornerShape(21.dp))
             .background(if (selected) MuseColors.Pill else MuseColors.CanvasBg)
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -794,7 +793,7 @@ private fun MobileNavDockItem(
                     imageVector = icon,
                     contentDescription = label,
                     tint = contentColor,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 if (badge != null) {
                     Box(
@@ -1028,7 +1027,7 @@ private fun DarkPillFilterDock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(5.dp),
+                .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             AccountFilter.entries.forEach { filter ->
@@ -1042,7 +1041,7 @@ private fun DarkPillFilterDock(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(38.dp)
+                        .height(32.dp)
                         .clip(CircleShape)
                         // v1.9.57: yang dipilih pil warna tema; yang tidak
                         // dipilih pilnya warna background utama (CanvasBg
@@ -1057,7 +1056,7 @@ private fun DarkPillFilterDock(
                     ) {
                         Text(
                             text = filter.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
                             color = if (selected) MuseColors.OnPill else MuseColors.TealInk,
@@ -1367,22 +1366,15 @@ private fun AccountProfileCard(
                     ) {
                         Row(
                             modifier = Modifier
-                                .height(36.dp)
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                .height(28.dp)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "Buka",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MuseColors.OnTeal,
                                 maxLines = 1
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = "Buka ${account.label}",
-                                tint = MuseColors.OnTeal,
-                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
@@ -1569,30 +1561,24 @@ private fun CompactAccountProfileCard(
                     color = MuseColors.TextSecondary,
                     maxLines = 1
                 )
+                Spacer(modifier = Modifier.weight(1f))
                 Surface(
                     onClick = onOpen,
                     shape = CircleShape,
                     // v1.9.147: tombol Buka semua sama ikut tema.
-                    color = MuseColors.Teal,
-                    modifier = Modifier.weight(1f)
+                    // v1.9.159: dikecilin, tanpa simbol panah.
+                    color = MuseColors.Teal
                 ) {
                     Row(
-                        modifier = Modifier.height(20.dp),
+                        modifier = Modifier.height(18.dp).padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Text(
                             text = "Buka",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, lineHeight = 12.sp),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp, lineHeight = 11.sp),
                             color = MuseColors.OnTeal,
                             maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = "Buka ${account.label}",
-                            tint = MuseColors.OnTeal,
-                            modifier = Modifier.size(11.dp)
                         )
                     }
                 }
