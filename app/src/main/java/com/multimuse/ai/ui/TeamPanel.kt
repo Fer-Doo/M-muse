@@ -49,6 +49,8 @@ fun TeamFeaturesDialog(
     var refresh by remember { mutableIntStateOf(0) }
     fun bump() { refresh++ }
     var openDivision by remember { mutableStateOf<DivisionRoom?>(null) }
+    var mySkillCount by remember { mutableStateOf("") }
+    var myExpertise by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MuseColors.SurfaceWhite, shadowElevation = 8.dp) {
@@ -237,9 +239,9 @@ fun TeamFeaturesDialog(
 
 
                 SectionTitle("Jumlah skill per anggota")
-                val localSkills = TeamStore.skills(context, group.name)
+                val localSkills = runCatching { TeamStore.skills(context, group.name) }.getOrDefault(emptyList())
                 Text("Total skill transfer lokal: ${localSkills.size}", color = MuseColors.TextPrimary, fontSize = 13.sp)
-                val skillCounts = TeamStore.skillCounts(context)
+                val skillCounts = runCatching { TeamStore.skillCounts(context) }.getOrDefault(emptyList())
                 if (skillCounts.isEmpty()) {
                     Text("Belum ada anggota melaporkan jumlah skill.", color = MuseColors.TextSecondary, fontSize = 13.sp)
                 } else {
@@ -247,8 +249,6 @@ fun TeamFeaturesDialog(
                         Text("${sc.name} — ${sc.count} skill" + if (sc.expertise.isNotBlank()) " • ${sc.expertise}" else "", color = MuseColors.TextPrimary, fontSize = 13.sp)
                     }
                 }
-                var mySkillCount by remember { mutableStateOf("") }
-                var myExpertise by remember { mutableStateOf("") }
                 OutlinedTextField(
                     value = myExpertise, onValueChange = { myExpertise = it },
                     label = { Text("Paling ahli di bidang") }, singleLine = true,

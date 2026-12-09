@@ -819,7 +819,7 @@ class MainActivity : ComponentActivity() {
                 // tidak ditampilkan sebagai chat.
                 val visibleMessages = result.messages.filter { message ->
                     !(TeamStore.isTeamMarker(message.text) &&
-                        TeamStore.importMarker(this, message.text))
+                        runCatching { TeamStore.importMarker(this, message.text) }.getOrDefault(true))
                 }
                 visibleMessages.forEach { message ->
                     appendGroupMessage(

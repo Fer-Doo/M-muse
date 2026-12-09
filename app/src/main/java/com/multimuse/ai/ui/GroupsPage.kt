@@ -2629,7 +2629,7 @@ private fun MemberProfileDialog(
     val count7 = mine.count { it.epochMs >= cutoff }
     val last = mine.maxOfOrNull { it.epochMs } ?: message.epochMs
     val lastText = if (last > 0) SimpleDateFormat("dd-MM-yyyy HH:mm", Locale("id", "ID")).format(Date(last)) else "-"
-    val sc = TeamStore.skillCounts(context).firstOrNull {
+    val sc = runCatching { TeamStore.skillCounts(context) }.getOrDefault(emptyList()).firstOrNull {
         it.name.equals(message.senderLabel, ignoreCase = true) ||
             (member != null && (it.name.equals(member.label, ignoreCase = true) ||
                 it.name.equals(member.detectedName, ignoreCase = true)))

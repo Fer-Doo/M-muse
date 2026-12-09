@@ -81,7 +81,10 @@ object TeamStore {
     }
 
     /** Impor marker tim dari Bridge; upsert per id, tanpa duplikat. */
-    fun importMarker(context: Context, text: String): Boolean {
+    fun importMarker(context: Context, text: String): Boolean =
+        runCatching { importMarkerInternal(context, text) }.getOrDefault(true)
+
+    private fun importMarkerInternal(context: Context, text: String): Boolean {
         val trimmed = text.trim()
         val match = Regex("""^\[tim:(divisi-chat|divisi|polling-vote|polling|approval|stok|skill-count|skill|broadcast)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
             .find(trimmed) ?: return false
@@ -111,7 +114,7 @@ object TeamStore {
         // groupName (v1.9.130). Tanpa groupName = item lama, tampil semua.
         if (item.has("groupId")) item.put("groupId", "")
         val arr = loadArray(context, key)
-        val isNew = (0 until arr.length()).none { arr.getJSONObject(it).optString("id") == id }
+        val isNew = (0 until arr.length()).none { arr.optJSONObject(it)?.optString("id") == id }
         val out = JSONArray()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -423,7 +426,7 @@ object TeamStore {
         val arr = loadArray(context, "skillCounts")
         val result = mutableListOf<SkillCountItem>()
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
+            val o = arr.optJSONObject(i) ?: continue
             val nm = o.optString("name").trim()
             if (nm.isBlank()) continue
             result.add(SkillCountItem(nm, o.optInt("count").coerceAtLeast(0), o.optLong("updatedAt"), o.optString("expertise")))
