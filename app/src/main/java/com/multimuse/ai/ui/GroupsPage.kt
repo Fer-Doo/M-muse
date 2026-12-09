@@ -1023,7 +1023,8 @@ private fun GroupChatView(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 8.dp),
             shape = RoundedCornerShape(16.dp),
             color = if (group.relayEnabled) MuseColors.TealBg else MuseColors.SurfaceWhite,
             border = BorderStroke(1.dp, MuseColors.BorderSubtle)
