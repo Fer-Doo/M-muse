@@ -891,8 +891,6 @@ private fun GroupChatView(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .imePadding()
-            .padding(bottom = if (imeVisible) 0.dp else 96.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1689,6 +1687,10 @@ private fun GroupChatView(
 
         // v1.9.165: composer terpisah — state draft di dalamnya,
         // ketikan tidak lagi recompose seluruh layar chat (berkedip).
+        // v1.9.166: imePadding dipindah ke pembungkus composer yang
+        // membaca inset IME langsung; boolean derivedStateOf v1.9.165
+        // membuat composer tidak naik saat keyboard muncul di HP Bos.
+        ComposerImeContainer {
         GroupComposer(
             members = members,
             telegram = telegram,
@@ -1703,6 +1705,7 @@ private fun GroupChatView(
             onPickAudio = onPickAudio,
             onPickFile = onPickFile
         )
+        }
     }
 
     if (showTeamDialog) {
@@ -2889,6 +2892,23 @@ private fun MemberAgoLabel(lastMs: Long) {
  * composer — bukan header, chip anggota, dan daftar pesan.
  */
 @Composable
+@Composable
+private fun ComposerImeContainer(content: @Composable () -> Unit) {
+    // Baca inset IME langsung di komposisi pembungkus kecil ini:
+    // composer naik mengikuti keyboard, recompose hanya di sini.
+    val imeBottom = WindowInsets.ime.getBottom(
+        androidx.compose.ui.platform.LocalDensity.current
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .imePadding()
+            .padding(bottom = if (imeBottom > 0) 0.dp else 96.dp)
+    ) {
+        content()
+    }
+}
+
 private fun GroupComposer(
     members: List<MuseAccount>,
     telegram: Boolean,

@@ -47,7 +47,19 @@ class BridgePollingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIF_ID, buildNotification())
+        // v1.9.166: notifikasi foreground service SELALU tampil di
+        // shade/lock screen HP Bos (bagian Senyap) walau channel
+        // IMPORTANCE_MIN + VISIBILITY_SECRET (v1.9.164/165). Jadi
+        // penuhi kewajiban startForeground lalu LANGSUNG lepas
+        // notifikasinya; service + polling 12 detik tetap jalan
+        // sebagai started service START_STICKY tanpa notifikasi
+        // menunggu. Notifikasi pesan grup asli channel terpisah.
+        runCatching { startForeground(NOTIF_ID, buildNotification()) }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        runCatching {
+            (getSystemService(NOTIFICATION_SERVICE) as? NotificationManager)
+                ?.cancel(NOTIF_ID)
+        }
         if (pollingJob?.isActive != true) {
             pollingJob = serviceScope.launch {
                 while (isActive) {
@@ -177,17 +189,9 @@ class BridgePollingService : Service() {
         // (HIGH/PUBLIC di MuseNotificationHelper), tetap muncul.
         runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         runCatching { manager.deleteNotificationChannel(PREV_CHANNEL_ID) }
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "Chat Bridge",
-                NotificationManager.IMPORTANCE_MIN
-            ).apply {
-                description = "Menjaga chat grup Bridge di latar belakang"
-                setShowBadge(false)
-                lockscreenVisibility = Notification.VISIBILITY_SECRET
-            }
-        )
+        runCatching { manager.deleteNotificationChannel(CHANNEL_ID) }
+        runCatching { manager.cancel(NOTIF_ID) }
+        // Channel polling tidak dibuat lagi; notifikasi dilepas di onStartCommand.
     }
 
     private fun buildNotification(): Notification {
