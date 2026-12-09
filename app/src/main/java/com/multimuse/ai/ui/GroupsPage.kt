@@ -2486,24 +2486,18 @@ private fun RoleBadge(text: String) {
     }
 }
 
-// v1.9.162: penanda pesan pemilik (@Paduka) — pil emas mahkota di atas
-// bubble kanan, langsung kelihatan itu dia.
+// v1.9.163: penanda pesan pemilik disederhanakan (@Paduka: versi
+// pil emas mahkota v1.9.162 "terlalu alay") — cukup teks kecil
+// "@Paduka" warna aksen tema di atas bubble kanan, tanpa emoji/pil.
 @Composable
 private fun OwnerMarker() {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = Color(0xFFF6B531),
-        border = BorderStroke(1.dp, Color(0xFFB97E10)),
-        modifier = Modifier.padding(bottom = 3.dp, end = 2.dp)
-    ) {
-        Text(
-            text = "👑 @Paduka • Pemilik",
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF231600)
-        )
-    }
+    Text(
+        text = "@Paduka",
+        modifier = Modifier.padding(bottom = 2.dp, end = 4.dp),
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        color = MuseColors.Teal
+    )
 }
 
 @Composable
@@ -2746,8 +2740,7 @@ private fun MessageBubble(
                         bottomEnd = 4.dp
                     ),
                     color = if (telegram) Color(0xFF2B5278) else MuseColors.Teal,
-                    // v1.9.162: border emas membedakan bubble pemilik.
-                    border = BorderStroke(2.dp, Color(0xFFF6B531))
+                    border = if (telegram) null else BorderStroke(1.5.dp, MuseColors.Teal)
                 ) {
                     if (telegram) {
                         Column(
