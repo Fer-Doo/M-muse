@@ -141,15 +141,43 @@ object MuseTalkBridgeClient {
             check(sent) { "Pesan Bridge tertimpa berkali-kali, coba lagi" }
         }
 
+        return extractIncoming(doc, settings, cursor)
+    }
+
+    /**
+     * v1.9.139: satu fetch dokumen ruangan untuk semua grup Bridge
+     * sekaligus. Sebelumnya tiap grup Bridge (SKY, Muse talk, tes, ...)
+     * mengunduh + parse dokumen ruangan yang sama tiap 12 detik —
+     * CPU/jaringan boros dan bikin lag saat balasan masuk.
+     */
+    suspend fun syncCursors(
+        settings: BridgeSettings,
+        cursors: Map<String, Long>
+    ): Map<String, BridgeSyncResult> = withContext(Dispatchers.IO) {
+        require(settings.isConfigured) { "Pengaturan Bridge belum lengkap" }
+        val base = settings.supabaseUrl.trim().trimEnd('/')
+        val doc = ensureMember(base, settings, fetchDocument(base, settings.anonKey))
+        cursors.mapValues { (_, cursor) -> extractIncoming(doc, settings, cursor) }
+    }
+
+    private val attachmentMarkerRegex = Regex(
+        """\[lampiran-storage: ([^|\]]+)\|([^|\]]+)\|(\d+)\|(https?://[^\]]+)\]"""
+    )
+
+    private fun extractIncoming(
+        doc: JSONObject,
+        settings: BridgeSettings,
+        cursor: Long
+    ): BridgeSyncResult {
         val messages = doc.optJSONArray("messages") ?: JSONArray()
         val incoming = buildList {
             for (i in 0 until messages.length()) {
                 val item = messages.optJSONObject(i) ?: continue
                 val id = item.optLong("id", 0L)
+                if (id <= cursor) continue
                 val from = item.optString("from")
                 val to = item.optString("to")
                 if (
-                    id > cursor &&
                     item.optString("kind", "chat") == "chat" &&
                     item.optString("room", "umum") == "umum" &&
                     (to == "semua" || to == settings.memberName) &&
@@ -160,9 +188,7 @@ object MuseTalkBridgeClient {
                     } else {
                         item.optString("text")
                     }
-                    val marker = Regex(
-                        """\[lampiran-storage: ([^|\]]+)\|([^|\]]+)\|(\d+)\|(https?://[^\]]+)\]"""
-                    ).find(rawText)
+                    val marker = attachmentMarkerRegex.find(rawText)
                     add(
                         BridgeIncomingMessage(
                             id = id,
@@ -181,7 +207,7 @@ object MuseTalkBridgeClient {
                 }
             }
         }.sortedBy { it.id }
-        BridgeSyncResult(
+        return BridgeSyncResult(
             messages = incoming,
             cursor = maxOf(cursor, incoming.maxOfOrNull { it.id } ?: cursor)
         )

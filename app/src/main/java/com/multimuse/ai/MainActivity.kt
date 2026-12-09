@@ -220,6 +220,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // v1.9.139: muat ulang pesan dari penyimpanan dikoales (broadcast
+    // beruntun = satu parse), di IO, dan instance pesan lama dipakai
+    // ulang per id supaya bubble yang tidak berubah tidak recompose.
+    // Sebelumnya tiap broadcast parse ulang SEMUA pesan dan mengganti
+    // seluruh daftar dengan objek baru.
+    private var reloadMessagesJob: Job? = null
+    private fun scheduleReloadGroupMessages() {
+        reloadMessagesJob?.cancel()
+        reloadMessagesJob = lifecycleScope.launch {
+            delay(120L)
+            val loaded = withContext(Dispatchers.IO) { groupRepository.loadMessages() }
+            val existingById = groupMessages.associateBy { it.id }
+            val loadedIds = loaded.mapTo(HashSet()) { it.id }
+            val merged = loaded.map { existingById[it.id] ?: it }
+            val localOnly = groupMessages.filter { it.id !in loadedIds }
+            groupMessages = if (localOnly.isEmpty()) merged else merged + localOnly
+        }
+    }
+
     /** v1.9.82: cermin status lari dari service — indikator titik, teks
      *  status, akun giliran, dan muat ulang pesan grup (service juga
      *  menulis pesan ke penyimpanan yang sama). */
@@ -249,12 +268,7 @@ class MainActivity : ComponentActivity() {
             }
             // Pesan baru dari service — muat ulang di IO (v1.9.138),
             // gabung per id agar append lokal belum tersimpan tidak hilang.
-            lifecycleScope.launch {
-                val loaded = withContext(Dispatchers.IO) { groupRepository.loadMessages() }
-                val loadedIds = loaded.mapTo(HashSet()) { it.id }
-                val localOnly = groupMessages.filter { it.id !in loadedIds }
-                groupMessages = if (localOnly.isEmpty()) loaded else loaded + localOnly
-            }
+            scheduleReloadGroupMessages()
         }
     }
 
@@ -262,18 +276,7 @@ class MainActivity : ComponentActivity() {
     private val bridgeMessagesReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != BridgePollingService.ACTION_BRIDGE_MESSAGES) return
-            // v1.9.138: parse JSON semua pesan di IO, bukan main thread
-            // (lag tiap balasan grup masuk); gabung per id.
-            lifecycleScope.launch {
-                val (loadedGroups, loadedMessages) = withContext(Dispatchers.IO) {
-                    groupRepository.loadGroups() to groupRepository.loadMessages()
-                }
-                groups = loadedGroups
-                val loadedIds = loadedMessages.mapTo(HashSet()) { it.id }
-                val localOnly = groupMessages.filter { it.id !in loadedIds }
-                groupMessages = if (localOnly.isEmpty()) loadedMessages
-                    else loadedMessages + localOnly
-            }
+            scheduleReloadGroupMessages()
         }
     }
 
@@ -832,10 +835,13 @@ class MainActivity : ComponentActivity() {
                 )
             }.onSuccess { result ->
                 // v1.9.127: marker fitur tim diimpor ke data lokal,
-                // tidak ditampilkan sebagai chat.
-                val visibleMessages = result.messages.filter { message ->
-                    !(TeamStore.isTeamMarker(message.text) &&
-                        runCatching { TeamStore.importMarker(this, message.text) }.getOrDefault(true))
+                // tidak ditampilkan sebagai chat. v1.9.139: impor di
+                // IO, bukan main thread.
+                val visibleMessages = withContext(Dispatchers.IO) {
+                    result.messages.filter { message ->
+                        !(TeamStore.isTeamMarker(message.text) &&
+                            runCatching { TeamStore.importMarker(this@MainActivity, message.text) }.getOrDefault(true))
+                    }
                 }
                 // v1.9.138: satu batch = satu update state + satu simpan,
                 // bukan per pesan (serialize semua pesan + transkrip tiap balasan).
@@ -917,7 +923,9 @@ class MainActivity : ComponentActivity() {
         )
         groupMessages = groupMessages + message
         if (text.contains("skill-count", ignoreCase = true)) {
-            runCatching { TeamStore.importEmbeddedSkillCounts(this, text) }
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { TeamStore.importEmbeddedSkillCounts(this@MainActivity, text) }
+            }
         }
         schedulePersistMessages(group)
     }
@@ -930,9 +938,13 @@ class MainActivity : ComponentActivity() {
             groupMessages = loaded + groupMessages.filter { it.id !in loadedIds }
         }
         groupMessages = groupMessages + incoming
-        incoming.forEach { message ->
-            if (message.text.contains("skill-count", ignoreCase = true)) {
-                runCatching { TeamStore.importEmbeddedSkillCounts(this, message.text) }
+        val skillTexts = incoming.map { it.text }
+            .filter { it.contains("skill-count", ignoreCase = true) }
+        if (skillTexts.isNotEmpty()) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                skillTexts.forEach { text ->
+                    runCatching { TeamStore.importEmbeddedSkillCounts(this@MainActivity, text) }
+                }
             }
         }
         schedulePersistMessages(group)

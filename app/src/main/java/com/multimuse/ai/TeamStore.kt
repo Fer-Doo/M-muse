@@ -87,12 +87,17 @@ object TeamStore {
     // v1.9.136: marker skill-count tertanam di tengah pesan (balasan
     // grup lokal/relay/Bridge) ikut diimpor; pesan tetap tampil.
     // v1.9.137: nama dinormalkan (Fer Do == Fer do, spasi ganda, tanda baca).
+    private val nonAlnumRegex = Regex("[^a-z0-9]+")
+    private val whitespaceRegex = Regex("\\s+")
+    private val skillCountMarkerRegex =
+        Regex("""\[tim:\s*skill-count\s*]""", RegexOption.IGNORE_CASE)
+
     fun normalizeSkillName(name: String): String =
-        name.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
+        name.lowercase().replace(nonAlnumRegex, " ").trim().replace(whitespaceRegex, " ")
 
     fun importEmbeddedSkillCounts(context: Context, text: String) {
         runCatching {
-            val markerRegex = Regex("""\[tim:\s*skill-count\s*]""", RegexOption.IGNORE_CASE)
+            val markerRegex = skillCountMarkerRegex
             var from = 0
             while (true) {
                 val found = markerRegex.find(text, from) ?: break

@@ -32,7 +32,11 @@ import kotlinx.coroutines.sync.withLock
  * itu tidak sedang dibuka.
  */
 class BridgePollingService : Service() {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // v1.9.139: polling di IO, BUKAN main thread. Sebelumnya scope
+    // Main.immediate membuat parse JSON semua pesan, simpan ulang
+    // semua pesan, dan impor marker tim jalan di main thread tiap
+    // balasan grup masuk -> lag terasa di UI.
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollingJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -73,75 +77,90 @@ class BridgePollingService : Service() {
         val bridgeGroups = groupRepository.loadGroups().filter { it.transportMode == "bridge" }
         if (!settings.isConfigured || bridgeGroups.isEmpty()) return false
 
-        val notifiedMessageIds = mutableSetOf<Long>()
-        bridgeGroups.forEach { group ->
-            BridgeSyncLock.mutex.withLock {
-                val cursor = BridgeSettingsStore.cursor(this, group.id)
-                runCatching {
-                    MuseTalkBridgeClient.sync(settings = settings, cursor = cursor)
-                }.onSuccess { result ->
-                    // v1.9.127: marker fitur tim diimpor ke data lokal,
-                    // tidak ditampilkan sebagai chat.
-                    val visibleMessages = result.messages.filter { message ->
-                        !(TeamStore.isTeamMarker(message.text) &&
-                            runCatching { TeamStore.importMarker(this, message.text) }.getOrDefault(true))
-                    }
-                    if (visibleMessages.isNotEmpty()) {
-                        val messages = groupRepository.loadMessages().toMutableList()
-                        visibleMessages.forEach { message ->
-                            messages.add(
-                                LocalGroupMessage(
-                                    id = groupRepository.newMessageId(),
-                                    groupId = group.id,
-                                    senderLabel = message.from,
-                                    text = message.text,
-                                    epochMs = System.currentTimeMillis(),
-                                    senderId = "bridge:${message.from}",
-                                    attachmentUri = message.attachmentUri,
-                                    attachmentName = message.attachmentName,
-                                    attachmentMime = message.attachmentMime,
-                                    attachmentSize = message.attachmentSize
-                                )
-                            )
-                        }
-                        visibleMessages.forEach { runCatching { TeamStore.importEmbeddedSkillCounts(this, it.text) } }
-                        groupRepository.saveMessages(messages)
-                        sendBroadcast(
-                            Intent(ACTION_BRIDGE_MESSAGES).apply {
-                                setPackage(packageName)
-                                putExtra(EXTRA_GROUP_ID, group.id)
-                            }
-                        )
+        // v1.9.139: satu kunci + satu fetch dokumen ruangan untuk
+        // semua grup Bridge, satu load + satu save semua pesan, satu
+        // broadcast. Sebelumnya per grup: fetch+parse dokumen besar,
+        // load+save semua pesan, broadcast (Activity parse ulang
+        // semua pesan) — berlipat sebanyak grup Bridge.
+        BridgeSyncLock.mutex.withLock {
+            val cursors = bridgeGroups.associate { it.id to BridgeSettingsStore.cursor(this, it.id) }
+            val results = runCatching {
+                MuseTalkBridgeClient.syncCursors(settings = settings, cursors = cursors)
+            }.onFailure { error ->
+                RelayLog.add(
+                    "BRIDGE",
+                    "cek latar gagal: ${error.message ?: error.javaClass.simpleName}"
+                )
+            }.getOrNull() ?: return@withLock
 
-                        // Cursor 0 = impor riwayat pertama; jangan banjiri
-                        // notifikasi dengan chat lama. Satu pesan ruangan
-                        // juga hanya dinotifikasikan sekali walau beberapa
-                        // grup lokal memakai mode Bridge.
-                        val fresh = if (cursor == 0L) {
-                            emptyList()
-                        } else {
-                            visibleMessages.filter { notifiedMessageIds.add(it.id) }
-                        }
-                        if (
-                            fresh.isNotEmpty() &&
-                            !(GroupChatNavigation.appInForeground &&
-                                GroupChatNavigation.openGroupId == group.id)
-                        ) {
-                            MuseNotificationHelper.showBridgeMessages(
-                                context = applicationContext,
+            val notifiedMessageIds = mutableSetOf<Long>()
+            var allMessages: MutableList<LocalGroupMessage>? = null
+            var anyVisible = false
+            bridgeGroups.forEach { group ->
+                val result = results[group.id] ?: return@forEach
+                val cursor = cursors[group.id] ?: 0L
+                // v1.9.127: marker fitur tim diimpor ke data lokal,
+                // tidak ditampilkan sebagai chat.
+                val visibleMessages = result.messages.filter { message ->
+                    !(TeamStore.isTeamMarker(message.text) &&
+                        runCatching { TeamStore.importMarker(this, message.text) }.getOrDefault(true))
+                }
+                if (visibleMessages.isNotEmpty()) {
+                    anyVisible = true
+                    val messages = allMessages
+                        ?: groupRepository.loadMessages().toMutableList().also { allMessages = it }
+                    visibleMessages.forEach { message ->
+                        messages.add(
+                            LocalGroupMessage(
+                                id = groupRepository.newMessageId(),
                                 groupId = group.id,
-                                groupName = group.name,
-                                messages = fresh.map { it.from to it.text }
+                                senderLabel = message.from,
+                                text = message.text,
+                                epochMs = System.currentTimeMillis(),
+                                senderId = "bridge:${message.from}",
+                                attachmentUri = message.attachmentUri,
+                                attachmentName = message.attachmentName,
+                                attachmentMime = message.attachmentMime,
+                                attachmentSize = message.attachmentSize
                             )
+                        )
+                        if (message.text.contains("skill-count", ignoreCase = true)) {
+                            runCatching { TeamStore.importEmbeddedSkillCounts(this, message.text) }
                         }
                     }
-                    BridgeSettingsStore.saveCursor(this, group.id, result.cursor)
-                }.onFailure { error ->
-                    RelayLog.add(
-                        "BRIDGE",
-                        "cek latar gagal: ${error.message ?: error.javaClass.simpleName}"
-                    )
+                    // Cursor 0 = impor riwayat pertama; jangan banjiri
+                    // notifikasi dengan chat lama. Satu pesan ruangan
+                    // juga hanya dinotifikasikan sekali walau beberapa
+                    // grup lokal memakai mode Bridge.
+                    val fresh = if (cursor == 0L) {
+                        emptyList()
+                    } else {
+                        visibleMessages.filter { notifiedMessageIds.add(it.id) }
+                    }
+                    if (
+                        fresh.isNotEmpty() &&
+                        !(GroupChatNavigation.appInForeground &&
+                            GroupChatNavigation.openGroupId == group.id)
+                    ) {
+                        MuseNotificationHelper.showBridgeMessages(
+                            context = applicationContext,
+                            groupId = group.id,
+                            groupName = group.name,
+                            messages = fresh.map { it.from to it.text }
+                        )
+                    }
                 }
+                if (result.cursor != cursor) {
+                    BridgeSettingsStore.saveCursor(this, group.id, result.cursor)
+                }
+            }
+            if (anyVisible) {
+                allMessages?.let { groupRepository.saveMessages(it) }
+                sendBroadcast(
+                    Intent(ACTION_BRIDGE_MESSAGES).apply {
+                        setPackage(packageName)
+                    }
+                )
             }
         }
         return true

@@ -827,7 +827,7 @@ private fun GroupChatView(
     }
     // v1.9.138: tampilkan 200 pesan terakhir dulu, sisanya dimuat
     // bertahap — daftar panjang tidak lagi dirender semua sekaligus.
-    var showCount by remember(group.id) { mutableStateOf(200) }
+    var showCount by remember(group.id) { mutableStateOf(120) }
     val displayMessages = remember(visibleMessages, showCount, chatQuery) {
         if (chatQuery.isBlank() && visibleMessages.size > showCount) {
             visibleMessages.takeLast(showCount)
