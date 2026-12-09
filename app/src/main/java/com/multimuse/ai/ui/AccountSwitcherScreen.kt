@@ -1174,8 +1174,8 @@ private fun AccountProfileCard(
                         ),
                         // v1.9.75: nama akun ikut warna tema (TealInk).
                         color = MuseColors.TealInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        // v1.9.147: teks tidak terpotong, boleh wrap.
+                        maxLines = 2
                     )
 
                     account.detectedName?.takeIf { it.isNotBlank() }?.let { detected ->
@@ -1186,9 +1186,8 @@ private fun AccountProfileCard(
                             // v1.9.68: balik 1 baris (Yagi: "1 baris ajh").
                             // Label "Sebagai:" lebih pendek dari
                             // "Terdeteksi:", jadi nama seperti Eosxda
-                            // muat 1 baris; ellipsis hanya kalau mentok.
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            // v1.9.147: boleh wrap 2 baris, tidak terpotong.
+                            maxLines = 2
                         )
                     }
                 }
@@ -1343,16 +1342,15 @@ private fun AccountProfileCard(
                             },
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                             color = MuseColors.TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                     }
 
                     Surface(
                         onClick = onOpen,
                         shape = CircleShape,
-                        color = if (isWarmInRam) MuseColors.Yellow else MuseColors.Teal,
-                        border = if (isWarmInRam) BorderStroke(1.5.dp, MuseColors.Ink) else null
+                        // v1.9.147: tombol Buka semua sama ikut tema.
+                        color = MuseColors.Teal
                     ) {
                         Row(
                             modifier = Modifier
@@ -1364,13 +1362,13 @@ private fun AccountProfileCard(
                             Text(
                                 text = "Buka",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (isWarmInRam) MuseColors.OnYellow else MuseColors.OnTeal,
+                                color = MuseColors.OnTeal,
                                 maxLines = 1
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                                 contentDescription = "Buka ${account.label}",
-                                tint = if (isWarmInRam) MuseColors.OnYellow else MuseColors.OnTeal,
+                                tint = MuseColors.OnTeal,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -1466,21 +1464,21 @@ private fun CompactAccountProfileCard(
                     Text(
                         text = account.label,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 12.sp,
-                            lineHeight = 13.sp,
+                            fontSize = 11.sp,
+                            lineHeight = 12.sp,
                             fontWeight = FontWeight.ExtraBold
                         ),
                         color = MuseColors.TealInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        // v1.9.147: teks tidak terpotong, boleh wrap.
+                        maxLines = 2
                     )
                     val detected = account.detectedName?.takeIf { it.isNotBlank() }
                     Text(
                         text = if (detected != null) "Sebagai: $detected • muse.ai" else "muse.ai",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 7.5.sp, lineHeight = 9.sp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 7.sp, lineHeight = 8.sp),
                         color = MuseColors.TealInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        // v1.9.147: subjudul wrap utuh, tidak terpotong.
+                        maxLines = 2
                     )
                 }
                 AccountCardMenu(
@@ -1561,8 +1559,8 @@ private fun CompactAccountProfileCard(
                 Surface(
                     onClick = onOpen,
                     shape = CircleShape,
-                    color = if (isWarmInRam) MuseColors.Yellow else MuseColors.Teal,
-                    border = if (isWarmInRam) BorderStroke(1.dp, MuseColors.Ink) else null,
+                    // v1.9.147: tombol Buka semua sama ikut tema.
+                    color = MuseColors.Teal,
                     modifier = Modifier.weight(1f)
                 ) {
                     Row(
@@ -1573,14 +1571,14 @@ private fun CompactAccountProfileCard(
                         Text(
                             text = "Buka",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, lineHeight = 12.sp),
-                            color = if (isWarmInRam) MuseColors.OnYellow else MuseColors.OnTeal,
+                            color = MuseColors.OnTeal,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = "Buka ${account.label}",
-                            tint = if (isWarmInRam) MuseColors.OnYellow else MuseColors.OnTeal,
+                            tint = MuseColors.OnTeal,
                             modifier = Modifier.size(11.dp)
                         )
                     }
@@ -1725,15 +1723,25 @@ private fun AccountUsageQuotaSection(
                         )
                     }
                 }
-                if (quota.syncedAtText.isNotEmpty()) {
+                if (quota.syncedAtText.isNotEmpty() && !compact) {
                     Text(
                         text = "Sync ${quota.syncedAtText}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 6.5.sp else 10.sp),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
                         color = MuseColors.TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        // v1.9.147: teks tidak terpotong, boleh wrap.
+                        maxLines = 2
                     )
                 }
+            }
+            // v1.9.147: di Card 3 teks Sync baris sendiri supaya utuh,
+            // tidak terpotong di samping judul Kuota Token.
+            if (compact && quota.syncedAtText.isNotEmpty()) {
+                Text(
+                    text = "Sync ${quota.syncedAtText}",
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 6.5.sp, lineHeight = 7.sp),
+                    color = MuseColors.TextMuted,
+                    maxLines = 1
+                )
             }
 
             quota.weeklyUsedPercent?.let { weeklyPct ->
@@ -1930,7 +1938,9 @@ private fun VmStatePill(
     }
 
     val state = vmState?.trim()?.lowercase().orEmpty()
-    if (state.isEmpty()) return
+    // v1.9.147: @Paduka "VM unknown diisi/disembunyikan" — status
+    // diketahui tampil isinya, unknown chip-nya disembunyikan.
+    if (state.isEmpty() || state == "unknown") return
 
     val (bg, fg, dot) = when (state) {
         "live", "running", "active" -> Triple(MuseColors.TealBg, MuseColors.TealInk, MuseColors.Teal)
