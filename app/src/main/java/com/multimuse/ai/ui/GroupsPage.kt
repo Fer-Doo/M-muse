@@ -727,6 +727,8 @@ private fun GroupChatView(
     val latestMessages by rememberUpdatedState(messages)
     val profileMessages = remember { { latestMessages } }
     var draft by remember { mutableStateOf("") }
+    // v1.9.155: gaya Telegram hanya saat tema Telegram aktif.
+    val telegram = ThemeState.current == MuseTheme.TELEGRAM
     var showAttachMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
@@ -1801,10 +1803,11 @@ private fun GroupChatView(
                 shape = RoundedCornerShape(24.dp),
                 maxLines = 4,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MuseColors.Teal,
-                    unfocusedBorderColor = MuseColors.Teal,
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
+                    // v1.9.155: composer pill gelap Telegram tanpa border.
+                    focusedBorderColor = if (telegram) Color.Transparent else MuseColors.Teal,
+                    unfocusedBorderColor = if (telegram) Color.Transparent else MuseColors.Teal,
+                    focusedContainerColor = if (telegram) Color(0xFF17212B) else Color.Transparent,
+                    unfocusedContainerColor = if (telegram) Color(0xFF17212B) else Color.Transparent,
                     focusedTextColor = MuseColors.TextPrimary,
                     unfocusedTextColor = MuseColors.TextPrimary,
                     cursorColor = MuseColors.Teal
@@ -1824,8 +1827,9 @@ private fun GroupChatView(
                     }
                 },
                 shape = CircleShape,
-                color = Color.Transparent,
-                border = BorderStroke(1.5.dp, MuseColors.Teal),
+                // v1.9.155: tombol kirim lingkaran biru Telegram.
+                color = if (telegram) Color(0xFF2AABEE) else Color.Transparent,
+                border = if (telegram) null else BorderStroke(1.5.dp, MuseColors.Teal),
                 shadowElevation = 0.dp
             ) {
                 Box(
@@ -1835,7 +1839,7 @@ private fun GroupChatView(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Send,
                         contentDescription = "Kirim",
-                        tint = MuseColors.Teal,
+                        tint = if (telegram) Color.White else MuseColors.Teal,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -2533,6 +2537,8 @@ private fun MessageBubble(
 ) {
     var showProfile by remember(message.id) { mutableStateOf(false) }
     var menuExpanded by remember(message.id) { mutableStateOf(false) }
+    // v1.9.155: bubble gaya Telegram hanya saat tema Telegram aktif.
+    val telegram = ThemeState.current == MuseTheme.TELEGRAM
     val messageModifier = Modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(16.dp))
@@ -2591,6 +2597,7 @@ private fun MessageBubble(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
+                if (!telegram) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2607,6 +2614,7 @@ private fun MessageBubble(
                         RoleBadge(text = badgeText)
                     }
                 }
+                }
                 if (message.replyToText != null) {
                     QuoteBlock(
                         label = message.replyToLabel ?: "",
@@ -2615,21 +2623,54 @@ private fun MessageBubble(
                 }
                 if (message.text.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(
+                        shape = if (telegram) RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = 4.dp,
+                            bottomEnd = 18.dp
+                        ) else RoundedCornerShape(
                             topStart = 4.dp,
                             topEnd = 18.dp,
                             bottomStart = 18.dp,
                             bottomEnd = 18.dp
                         ),
-                        color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.5.dp, MuseColors.Teal)
+                        color = if (telegram) Color(0xFF182533) else MuseColors.SurfaceWhite,
+                        border = if (telegram) null else BorderStroke(1.5.dp, MuseColors.Teal)
                     ) {
-                        Text(
-                            text = remember(message.text) { linkedMessageText(message.text, MuseColors.Teal) },
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                            color = MuseColors.TextPrimary,
-                            fontSize = 14.sp
-                        )
+                        if (telegram) {
+                            Column(
+                                modifier = Modifier.padding(
+                                    start = 12.dp, end = 12.dp, top = 7.dp, bottom = 5.dp
+                                )
+                            ) {
+                                Text(
+                                    text = message.senderLabel,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = member?.accentColor ?: Color(0xFF2AABEE)
+                                )
+                                Text(
+                                    text = remember(message.text) {
+                                        linkedMessageText(message.text, Color(0xFF6AB3F3))
+                                    },
+                                    color = Color.White,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = formatTime(message.epochMs),
+                                    fontSize = 10.sp,
+                                    color = Color(0xFF6D7F8F),
+                                    modifier = Modifier.align(Alignment.End)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = remember(message.text) { linkedMessageText(message.text, MuseColors.Teal) },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                color = MuseColors.TextPrimary,
+                                fontSize = 14.sp
+                            )
+                        }
                     }
                 }
                 if (message.attachmentUri != null) {
@@ -2671,21 +2712,41 @@ private fun MessageBubble(
                         bottomStart = 18.dp,
                         bottomEnd = 4.dp
                     ),
-                    color = MuseColors.Teal,
-                    border = BorderStroke(1.5.dp, MuseColors.Teal)
+                    color = if (telegram) Color(0xFF2B5278) else MuseColors.Teal,
+                    border = if (telegram) null else BorderStroke(1.5.dp, MuseColors.Teal)
                 ) {
-                    Text(
-                        text = linkedMessageText(message.text, MuseColors.OnTeal),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        color = MuseColors.OnTeal,
-                        fontSize = 14.sp
-                    )
+                    if (telegram) {
+                        Column(
+                            modifier = Modifier.padding(
+                                start = 12.dp, end = 12.dp, top = 7.dp, bottom = 5.dp
+                            )
+                        ) {
+                            Text(
+                                text = linkedMessageText(message.text, Color(0xFF9CC8E8)),
+                                color = Color.White,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = formatTime(message.epochMs),
+                                fontSize = 10.sp,
+                                color = Color(0xFF8AA6BE),
+                                modifier = Modifier.align(Alignment.End)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = linkedMessageText(message.text, MuseColors.OnTeal),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            color = MuseColors.OnTeal,
+                            fontSize = 14.sp
+                        )
+                    }
                 }
             }
             if (message.attachmentUri != null) {
                 AttachmentView(message = message, onOpenAttachment = onOpenAttachment)
             }
-            Row(
+            if (!telegram) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(top = 2.dp, end = 4.dp)

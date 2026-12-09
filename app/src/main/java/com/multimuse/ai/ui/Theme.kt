@@ -57,7 +57,11 @@ enum class MuseTheme(val label: String) {
     EXCLUSIVE("Exclusive"),
     POPULAR("Popular"),
     VINTAGE("Vintage"),
-    DARK("Dark");
+    DARK("Dark"),
+    // v1.9.155: tema Telegram (@Paduka: "Buat UI Muse Multi gaya
+    // Telegram") — palet Telegram dark; chat grup ikut gaya Telegram
+    // hanya saat tema ini aktif (lihat GroupsPage).
+    TELEGRAM("Telegram");
 
     // v1.9.53: warna aksen tema ini — untuk pil tema di pengaturan,
     // supaya tiap pil menampilkan warnanya sendiri.
@@ -297,6 +301,20 @@ private val ThemePalettes = mapOf(
         onTeal = Color(0xFF281724),
         pill = Color(0xFFF0B4B8),
         onPill = Color(0xFF281724)
+    ),
+    // v1.9.155: palet Telegram dark.
+    MuseTheme.TELEGRAM to ThemePalette(
+        canvasBg = Color(0xFF0E1621),
+        surfaceWhite = Color(0xFF17212B),
+        surfaceSand = Color(0xFF1C2A38),
+        teal = Color(0xFF2AABEE),
+        tealDeep = Color(0xFF5288C1),
+        tealSoft = Color(0xFF182533),
+        tealBg = Color(0xFF182533),
+        tealInk = Color(0xFF7FB8E6),
+        onTeal = Color(0xFFFFFFFF),
+        pill = Color(0xFF2AABEE),
+        onPill = Color(0xFFFFFFFF)
     )
 )
 
