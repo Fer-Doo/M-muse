@@ -1,6 +1,7 @@
 package com.multimuse.ai.ui
 
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -61,6 +62,7 @@ import kotlinx.coroutines.delay
 fun TeamFeaturesDialog(
     group: LocalGroup,
     messages: List<LocalGroupMessage>,
+    memberNames: List<String> = emptyList(),
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -83,6 +85,32 @@ fun TeamFeaturesDialog(
     var broadcastText by remember { mutableStateOf("") }
     // refresh dibaca supaya daftar dimuat ulang setelah aksi
     val refreshTick = refresh
+    // v1.9.142: statistik real time — dihitung di atas dari state
+    // pesan grup yang hidup (bukan snapshot saat dialog dibuka dan
+    // bukan remember di tengah isi scroll sesudah daftar dinamis,
+    // slotnya bisa geser). Kunci ukuran + id pesan terakhir supaya
+    // hanya hitung ulang saat pesan benar-benar berubah, bukan tiap
+    // recompose dialog. Hanya anggota grup ini yang berdata (>0
+    // pesan 7 hari) yang ditampilkan; nama duplikat beda kapital/
+    // tanda baca digabung.
+    val stats = remember(messages.size, messages.lastOrNull()?.id, memberNames) {
+        fun norm(name: String) = name.lowercase().filter { it.isLetterOrDigit() }
+        val memberByNorm = memberNames.associateBy { norm(it) }
+        val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
+        val counts = linkedMapOf<String, Pair<String, Int>>()
+        for (message in messages) {
+            if (message.epochMs < cutoff || message.senderId == "system") continue
+            val key = norm(message.senderLabel)
+            if (key.isEmpty()) continue
+            val canonical = memberByNorm[key]
+            val isOwner = message.senderId == "user" || key == "musemulti" || key == "yagi"
+            if (memberByNorm.isNotEmpty() && canonical == null && !isOwner) continue
+            val label = canonical ?: message.senderLabel
+            val prev = counts[key]
+            counts[key] = label to ((prev?.second ?: 0) + 1)
+        }
+        counts.values.filter { it.second > 0 }.sortedByDescending { it.second }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -358,15 +386,8 @@ fun TeamFeaturesDialog(
                         }
 
                         SectionTitle("Statistik aktivitas tim (7 hari)")
-                        // v1.9.140: diagram batang horizontal, urut terbanyak.
-                        val stats = remember(messages) {
-                            val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
-                            messages
-                                .filter { it.epochMs >= cutoff && it.senderId != "system" }
-                                .groupingBy { it.senderLabel }
-                                .eachCount()
-                                .entries.sortedByDescending { it.value }
-                        }
+                        // v1.9.140 diagram batang; v1.9.142 real time
+                        // (stats dihitung di atas dari pesan hidup).
                         if (stats.isEmpty()) {
                             Text("Belum ada aktivitas 7 hari terakhir.", color = MuseColors.TextSecondary, fontSize = 13.sp)
                         } else {
@@ -384,6 +405,10 @@ fun TeamFeaturesDialog(
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.width(96.dp)
                                         )
+                                        val barFraction by animateFloatAsState(
+                                            targetValue = (count.toFloat() / maxCount).coerceIn(0.04f, 1f),
+                                            label = "stat_bar"
+                                        )
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
@@ -393,7 +418,7 @@ fun TeamFeaturesDialog(
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .fillMaxWidth((count.toFloat() / maxCount).coerceIn(0.04f, 1f))
+                                                    .fillMaxWidth(barFraction)
                                                     .fillMaxHeight()
                                                     .clip(RoundedCornerShape(7.dp))
                                                     .background(MuseColors.Teal)

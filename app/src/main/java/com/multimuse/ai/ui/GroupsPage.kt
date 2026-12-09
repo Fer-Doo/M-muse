@@ -1795,6 +1795,9 @@ private fun GroupChatView(
         TeamFeaturesDialog(
             group = group,
             messages = messages,
+            memberNames = remember(baseMembers) {
+                baseMembers.flatMap { listOfNotNull(it.label, it.detectedName) }
+            },
             onDismiss = { showTeamDialog = false }
         )
     }
