@@ -2486,13 +2486,13 @@ private fun RoleBadge(text: String) {
     }
 }
 
-// v1.9.163: penanda pesan pemilik disederhanakan (@Paduka: versi
+// v1.9.163: penanda pesan pemilik disederhanakan (Bos: versi
 // pil emas mahkota v1.9.162 "terlalu alay") — cukup teks kecil
-// "@Paduka" warna aksen tema di atas bubble kanan, tanpa emoji/pil.
+// "Bos" warna aksen tema di atas bubble kanan, tanpa emoji/pil.
 @Composable
 private fun OwnerMarker() {
     Text(
-        text = "@Paduka",
+        text = "Bos",
         modifier = Modifier.padding(bottom = 2.dp, end = 4.dp),
         fontSize = 10.sp,
         fontWeight = FontWeight.Bold,
