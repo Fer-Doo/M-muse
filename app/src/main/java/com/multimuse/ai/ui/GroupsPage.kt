@@ -865,21 +865,32 @@ private fun GroupChatView(
         androidx.compose.ui.platform.LocalDensity.current
     )
 
-    LaunchedEffect(imeBottom) {
-        if (imeBottom > 0 && messages.isNotEmpty()) {
-            listState.scrollToItem(displayMessages.size - 1)
+    // v1.9.153: indeks item terakhir termasuk tombol "Muat pesan lama"
+    // di atas dan bubble mengetik di bawah.
+    fun lastListIndex(): Int {
+        val typingVisible = (relayRunning || autoRunning) && relayStageAccount != null
+        val loadOlder = if (displayMessages.size < visibleMessages.size) 1 else 0
+        return loadOlder + displayMessages.size - 1 + if (typingVisible) 1 else 0
+    }
+
+    // Keyboard muncul: daftar langsung geser ke pesan terakhir,
+    // composer pas di atas keyboard (imePadding), tanpa geser manual.
+    LaunchedEffect(imeBottom > 0) {
+        if (imeBottom > 0 && displayMessages.isNotEmpty()) {
+            delay(80)
+            listState.scrollToItem(lastListIndex(), Int.MAX_VALUE)
         }
     }
 
-    LaunchedEffect(displayMessages.size, relayStageAccount?.id, relayRunning, autoRunning) {
-        val typingVisible = (relayRunning || autoRunning) && relayStageAccount != null
-        val lastIndex = displayMessages.size - 1 + if (typingVisible) 1 else 0
-        if (lastIndex >= 0 && (displayMessages.isNotEmpty() || typingVisible)) {
-            // Jauh dari bawah (batch balasan masuk): lompat langsung,
-            // animasi panjang bikin lag.
+    // Pesan baru (termasuk yang baru dikirim/enter) langsung kelihatan:
+    // kunci id pesan terakhir, bukan ukuran daftar — daftar dibatasi
+    // showCount jadi ukurannya tetap saat pesan baru masuk.
+    LaunchedEffect(displayMessages.lastOrNull()?.id, relayStageAccount?.id, relayRunning, autoRunning) {
+        val lastIndex = lastListIndex()
+        if (lastIndex >= 0 && displayMessages.isNotEmpty()) {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            if (lastIndex - lastVisible > 30) listState.scrollToItem(lastIndex)
-            else listState.animateScrollToItem(lastIndex)
+            if (lastIndex - lastVisible > 30) listState.scrollToItem(lastIndex, Int.MAX_VALUE)
+            else listState.animateScrollToItem(lastIndex, Int.MAX_VALUE)
         }
     }
 
