@@ -236,7 +236,10 @@ class MainActivity : ComponentActivity() {
             val loadedIds = loaded.mapTo(HashSet()) { it.id }
             val merged = loaded.map { existingById[it.id] ?: it }
             val localOnly = groupMessages.filter { it.id !in loadedIds }
-            groupMessages = if (localOnly.isEmpty()) merged else merged + localOnly
+            val next = if (localOnly.isEmpty()) merged else merged + localOnly
+            // v1.9.165: isi sama (instance sama per id) jangan ganti
+            // daftar — penggantian memicu recompose chat (berkedip).
+            if (next != groupMessages) groupMessages = next
         }
     }
 

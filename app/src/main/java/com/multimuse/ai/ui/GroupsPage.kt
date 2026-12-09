@@ -88,6 +88,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -726,10 +727,8 @@ private fun GroupChatView(
     }
     val latestMessages by rememberUpdatedState(messages)
     val profileMessages = remember { { latestMessages } }
-    var draft by remember { mutableStateOf("") }
     // v1.9.155: gaya Telegram hanya saat tema Telegram aktif.
     val telegram = ThemeState.current == MuseTheme.TELEGRAM
-    var showAttachMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -791,7 +790,6 @@ private fun GroupChatView(
     var taskLabel by remember { mutableStateOf("") }
     var taskMember by remember { mutableStateOf("") }
     var lastProgressAt by remember { mutableStateOf(0L) }
-    var taskNow by remember { mutableStateOf(System.currentTimeMillis()) }
     val progressKey = "${relayStageAccount?.id}|$relayStatusText|${messages.size}"
     LaunchedEffect(taskRunning) {
         if (taskRunning) {
@@ -810,14 +808,6 @@ private fun GroupChatView(
             lastProgressAt = System.currentTimeMillis()
             taskLabel = currentTaskLabel
             relayStageAccount?.label?.let { taskMember = it }
-        }
-    }
-    // v1.9.138: tick 1 detik hanya saat tugas jalan; sebelumnya
-    // recompose seluruh layar grup tiap detik walau diam.
-    LaunchedEffect(taskRunning) {
-        while (taskRunning) {
-            taskNow = System.currentTimeMillis()
-            delay(1000L)
         }
     }
     val visibleMessages = remember(messages, chatQuery) {
@@ -850,22 +840,22 @@ private fun GroupChatView(
         }
         result
     }
-    var nowMs by remember(group.id) { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(group.id) {
-        while (true) {
-            delay(1000)
-            nowMs = System.currentTimeMillis()
-        }
-    }
+    // v1.9.165: tick 1 detik history aktif TIDAK lagi di level layar
+    // (dulu recompose seluruh chat grup tiap detik = berkedip);
+    // sekarang tiap label anggota tick sendiri (MemberAgoLabel).
     val displayMessages = remember(visibleMessages, showCount, chatQuery) {
         if (chatQuery.isBlank() && visibleMessages.size > showCount) {
             visibleMessages.takeLast(showCount)
         } else visibleMessages
     }
     val listState = rememberLazyListState()
-    val imeBottom = WindowInsets.ime.getBottom(
-        androidx.compose.ui.platform.LocalDensity.current
-    )
+    // v1.9.165: cukup boolean keyboard tampil; membaca nilai inset
+    // mentah di komposisi membuat layar recompose tiap frame animasi
+    // keyboard/suggestion bar (tampilan berkedip saat mengetik).
+    val imeDensity = androidx.compose.ui.platform.LocalDensity.current
+    val imeVisible by remember {
+        derivedStateOf { WindowInsets.ime.getBottom(imeDensity) > 0 }
+    }
 
     // v1.9.153: indeks item terakhir termasuk tombol "Muat pesan lama"
     // di atas dan bubble mengetik di bawah.
@@ -877,8 +867,8 @@ private fun GroupChatView(
 
     // Keyboard muncul: daftar langsung geser ke pesan terakhir,
     // composer pas di atas keyboard (imePadding), tanpa geser manual.
-    LaunchedEffect(imeBottom > 0) {
-        if (imeBottom > 0 && displayMessages.isNotEmpty()) {
+    LaunchedEffect(imeVisible) {
+        if (imeVisible && displayMessages.isNotEmpty()) {
             delay(80)
             listState.scrollToItem(lastListIndex(), Int.MAX_VALUE)
         }
@@ -890,9 +880,9 @@ private fun GroupChatView(
     LaunchedEffect(displayMessages.lastOrNull()?.id, relayStageAccount?.id, relayRunning, autoRunning) {
         val lastIndex = lastListIndex()
         if (lastIndex >= 0 && displayMessages.isNotEmpty()) {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            if (lastIndex - lastVisible > 30) listState.scrollToItem(lastIndex, Int.MAX_VALUE)
-            else listState.animateScrollToItem(lastIndex, Int.MAX_VALUE)
+            // v1.9.165: langsung ke pesan terakhir tanpa animasi;
+            // animateScrollToItem membuat daftar terlihat melompat.
+            listState.scrollToItem(lastIndex, Int.MAX_VALUE)
         }
     }
 
@@ -901,7 +891,7 @@ private fun GroupChatView(
             .fillMaxSize()
             .statusBarsPadding()
             .imePadding()
-            .padding(bottom = if (imeBottom > 0) 0.dp else 96.dp)
+            .padding(bottom = if (imeVisible) 0.dp else 96.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1053,19 +1043,7 @@ private fun GroupChatView(
                             maxLines = 1
                         )
                         lastActiveByMemberId[member.id]?.let { lastMs ->
-                            val diffSec = ((nowMs - lastMs) / 1000).coerceAtLeast(0)
-                            val ago = when {
-                                diffSec < 60 -> "$diffSec d"
-                                diffSec < 3600 -> "${diffSec / 60} m"
-                                diffSec < 86400 -> "${diffSec / 3600} j"
-                                else -> "${diffSec / 86400} h"
-                            }
-                            Text(
-                                text = ago,
-                                fontSize = 10.sp,
-                                color = Color(0xFF2ECC71),
-                                maxLines = 1
-                            )
+                            MemberAgoLabel(lastMs = lastMs)
                         }
                         if (member.title.isNotBlank()) {
                             RoleBadge(text = member.title)
@@ -1708,147 +1686,22 @@ private fun GroupChatView(
             }
         }
 
-        val mentionToken = draft.substringAfterLast(' ').substringAfterLast('\n')
-        val mentionQuery = if (mentionToken.startsWith("@")) {
-            mentionToken.drop(1)
-        } else {
-            null
-        }
-        val mentionCandidates = if (mentionQuery == null) {
-            emptyList()
-        } else {
-            members.filter {
-                mentionQuery.isEmpty() || it.label.contains(mentionQuery, ignoreCase = true)
-            }.take(6)
-        }
-        if (mentionCandidates.isNotEmpty()) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(mentionCandidates, key = { it.id }) { member ->
-                    Surface(
-                        onClick = {
-                            val prefix = draft.dropLast(mentionToken.length)
-                            draft = prefix + "@" + member.label + " "
-                        },
-                        shape = RoundedCornerShape(50),
-                        color = MuseColors.TealBg,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Text(
-                            text = "@${member.label}",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MuseColors.TealInk
-                        )
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box {
-                IconButton(
-                    onClick = { showAttachMenu = true }
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Lampirkan",
-                        tint = MuseColors.Teal,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = showAttachMenu,
-                    onDismissRequest = { showAttachMenu = false },
-                    // v1.9.39: sama seperti menu grup — samakan dengan
-                    // background utama, bukan warna default Material.
-                    containerColor = MuseColors.CanvasBg
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Kamera") },
-                        onClick = { showAttachMenu = false; onTakePhoto() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Foto") },
-                        onClick = { showAttachMenu = false; onPickPhoto() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Video") },
-                        onClick = { showAttachMenu = false; onPickVideo() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Audio") },
-                        onClick = { showAttachMenu = false; onPickAudio() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("File") },
-                        onClick = { showAttachMenu = false; onPickFile() }
-                    )
-                }
-            }
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = {
-                    Text("Tulis pesan grup...")
-                },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(24.dp),
-                maxLines = 4,
-                colors = OutlinedTextFieldDefaults.colors(
-                    // v1.9.155: composer pill gelap Telegram tanpa border.
-                    focusedBorderColor = if (telegram) Color.Transparent else MuseColors.Teal,
-                    unfocusedBorderColor = if (telegram) Color.Transparent else MuseColors.Teal,
-                    focusedContainerColor = if (telegram) Color(0xFF17212B) else Color.Transparent,
-                    unfocusedContainerColor = if (telegram) Color(0xFF17212B) else Color.Transparent,
-                    focusedTextColor = MuseColors.TextPrimary,
-                    unfocusedTextColor = MuseColors.TextPrimary,
-                    cursorColor = MuseColors.Teal
-                )
-            )
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-            Surface(
-                onClick = {
-                    val text = draft.trim()
-                    if (text.isNotEmpty() || pendingAttachment != null) {
-                        onSend(text, pendingAttachment, replyTarget)
-                        draft = ""
-                        replyTarget = null
-                    }
-                },
-                shape = CircleShape,
-                // v1.9.155: tombol kirim lingkaran biru Telegram.
-                color = if (telegram) Color(0xFF2AABEE) else Color.Transparent,
-                border = if (telegram) null else BorderStroke(1.5.dp, MuseColors.Teal),
-                shadowElevation = 0.dp
-            ) {
-                Box(
-                    modifier = Modifier.size(48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = "Kirim",
-                        tint = if (telegram) Color.White else MuseColors.Teal,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            }
-        }
+        // v1.9.165: composer terpisah — state draft di dalamnya,
+        // ketikan tidak lagi recompose seluruh layar chat (berkedip).
+        GroupComposer(
+            members = members,
+            telegram = telegram,
+            hasPendingAttachment = pendingAttachment != null,
+            onSendText = { text ->
+                onSend(text, pendingAttachment, replyTarget)
+                replyTarget = null
+            },
+            onTakePhoto = onTakePhoto,
+            onPickPhoto = onPickPhoto,
+            onPickVideo = onPickVideo,
+            onPickAudio = onPickAudio,
+            onPickFile = onPickFile
+        )
     }
 
     if (showTeamDialog) {
@@ -3002,4 +2855,192 @@ private fun CreateGroupDialog(
 private fun formatTime(epochMs: Long): String {
     if (epochMs <= 0L) return ""
     return SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(epochMs))
+}
+
+/** v1.9.165: label history aktif anggota; tick 1 detik hanya di sini. */
+@Composable
+private fun MemberAgoLabel(lastMs: Long) {
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val diffSec = ((nowMs - lastMs) / 1000).coerceAtLeast(0)
+    val ago = when {
+        diffSec < 60 -> "$diffSec d"
+        diffSec < 3600 -> "${diffSec / 60} m"
+        diffSec < 86400 -> "${diffSec / 3600} j"
+        else -> "${diffSec / 86400} h"
+    }
+    Text(
+        text = ago,
+        fontSize = 10.sp,
+        color = Color(0xFF2ECC71),
+        maxLines = 1
+    )
+}
+
+/**
+ * v1.9.165: composer chat grup terpisah dari layar. State draft dan
+ * menu lampiran tinggal di sini, jadi tiap ketikan hanya recompose
+ * composer — bukan header, chip anggota, dan daftar pesan.
+ */
+@Composable
+private fun GroupComposer(
+    members: List<MuseAccount>,
+    telegram: Boolean,
+    hasPendingAttachment: Boolean,
+    onSendText: (String) -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickPhoto: () -> Unit,
+    onPickVideo: () -> Unit,
+    onPickAudio: () -> Unit,
+    onPickFile: () -> Unit
+) {
+    var draft by remember { mutableStateOf("") }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    Column {
+        val mentionToken = draft.substringAfterLast(' ').substringAfterLast('\n')
+        val mentionQuery = if (mentionToken.startsWith("@")) {
+            mentionToken.drop(1)
+        } else {
+            null
+        }
+        val mentionCandidates = if (mentionQuery == null) {
+            emptyList()
+        } else {
+            members.filter {
+                mentionQuery.isEmpty() || it.label.contains(mentionQuery, ignoreCase = true)
+            }.take(6)
+        }
+        if (mentionCandidates.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(mentionCandidates, key = { it.id }) { member ->
+                    Surface(
+                        onClick = {
+                            val prefix = draft.dropLast(mentionToken.length)
+                            draft = prefix + "@" + member.label + " "
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.TealBg,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "@${member.label}",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.TealInk
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box {
+                IconButton(
+                    onClick = { showAttachMenu = true }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Lampirkan",
+                        tint = MuseColors.Teal,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = showAttachMenu,
+                    onDismissRequest = { showAttachMenu = false },
+                    // v1.9.39: sama seperti menu grup — samakan dengan
+                    // background utama, bukan warna default Material.
+                    containerColor = MuseColors.CanvasBg
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Kamera") },
+                        onClick = { showAttachMenu = false; onTakePhoto() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Foto") },
+                        onClick = { showAttachMenu = false; onPickPhoto() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Video") },
+                        onClick = { showAttachMenu = false; onPickVideo() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Audio") },
+                        onClick = { showAttachMenu = false; onPickAudio() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("File") },
+                        onClick = { showAttachMenu = false; onPickFile() }
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = {
+                    Text("Tulis pesan grup...")
+                },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(24.dp),
+                maxLines = 4,
+                colors = OutlinedTextFieldDefaults.colors(
+                    // v1.9.155: composer pill gelap Telegram tanpa border.
+                    focusedBorderColor = if (telegram) Color.Transparent else MuseColors.Teal,
+                    unfocusedBorderColor = if (telegram) Color.Transparent else MuseColors.Teal,
+                    focusedContainerColor = if (telegram) Color(0xFF17212B) else Color.Transparent,
+                    unfocusedContainerColor = if (telegram) Color(0xFF17212B) else Color.Transparent,
+                    focusedTextColor = MuseColors.TextPrimary,
+                    unfocusedTextColor = MuseColors.TextPrimary,
+                    cursorColor = MuseColors.Teal
+                )
+            )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+            Surface(
+                onClick = {
+                    val text = draft.trim()
+                    if (text.isNotEmpty() || hasPendingAttachment) {
+                        onSendText(text)
+                        draft = ""
+                    }
+                },
+                shape = CircleShape,
+                // v1.9.155: tombol kirim lingkaran biru Telegram.
+                color = if (telegram) Color(0xFF2AABEE) else Color.Transparent,
+                border = if (telegram) null else BorderStroke(1.5.dp, MuseColors.Teal),
+                shadowElevation = 0.dp
+            ) {
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Kirim",
+                        tint = if (telegram) Color.White else MuseColors.Teal,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            }
+        }
+    }
 }
