@@ -141,7 +141,7 @@ object MuseTalkBridgeClient {
             check(sent) { "Pesan Bridge tertimpa berkali-kali, coba lagi" }
         }
 
-        return extractIncoming(doc, settings, cursor)
+        extractIncoming(doc, settings, cursor)
     }
 
     /**
