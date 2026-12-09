@@ -138,7 +138,11 @@ fun WebViewWorkspaceScreen(
     ) {
         key(activeAccount.id, renderEpoch) {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                // Safe-area atas: beri ruang untuk pill profil melayang agar
+                // bubble chat teratas tidak tertutup/kepotong overlay.
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 56.dp),
                 factory = { ctx ->
                     webViewFactory(ctx, activeAccount) { newProgress ->
                         loadProgress = newProgress
