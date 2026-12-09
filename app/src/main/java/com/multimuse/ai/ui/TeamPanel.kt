@@ -244,10 +244,16 @@ fun TeamFeaturesDialog(
                     Text("Belum ada anggota melaporkan jumlah skill.", color = MuseColors.TextSecondary, fontSize = 13.sp)
                 } else {
                     skillCounts.forEach { sc ->
-                        Text("${sc.name} — ${sc.count} skill", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                        Text("${sc.name} — ${sc.count} skill" + if (sc.expertise.isNotBlank()) " • ${sc.expertise}" else "", color = MuseColors.TextPrimary, fontSize = 13.sp)
                     }
                 }
                 var mySkillCount by remember { mutableStateOf("") }
+                var myExpertise by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = myExpertise, onValueChange = { myExpertise = it },
+                    label = { Text("Paling ahli di bidang") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = mySkillCount, onValueChange = { mySkillCount = it.filter { c -> c.isDigit() } },
@@ -256,8 +262,8 @@ fun TeamFeaturesDialog(
                     )
                     TextButton(onClick = {
                         mySkillCount.toIntOrNull()?.let { n ->
-                            TeamStore.sendMarker(context, TeamStore.reportSkillCount(context, n))
-                            mySkillCount = ""; bump()
+                            TeamStore.sendMarker(context, TeamStore.reportSkillCount(context, n, myExpertise))
+                            mySkillCount = ""; myExpertise = ""; bump()
                         }
                     }) { Text("Laporkan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
                 }

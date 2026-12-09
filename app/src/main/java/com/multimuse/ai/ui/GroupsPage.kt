@@ -119,6 +119,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multimuse.ai.R
 import com.multimuse.ai.GroupChatNavigation
+import com.multimuse.ai.TeamStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1515,7 +1516,8 @@ private fun GroupChatView(
                     onEdit = {
                         editTarget = it
                         editText = it.text
-                    }
+                    },
+                    allMessages = messages
                 )
             }
             if ((relayRunning || autoRunning) && relayStageAccount != null) {
@@ -2428,8 +2430,10 @@ private fun MessageBubble(
     onCopy: (LocalGroupMessage) -> Unit,
     onSelect: (LocalGroupMessage) -> Unit,
     onToggleSelect: (LocalGroupMessage) -> Unit,
-    onEdit: (LocalGroupMessage) -> Unit
+    onEdit: (LocalGroupMessage) -> Unit,
+    allMessages: List<LocalGroupMessage> = emptyList()
 ) {
+    var showProfile by remember(message.id) { mutableStateOf(false) }
     var menuExpanded by remember(message.id) { mutableStateOf(false) }
     val messageModifier = Modifier
         .fillMaxWidth()
@@ -2477,7 +2481,8 @@ private fun MessageBubble(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .border(2.dp, member?.accentColor ?: MuseColors.Teal, CircleShape),
+                    .border(2.dp, member?.accentColor ?: MuseColors.Teal, CircleShape)
+                    .clickable { showProfile = true },
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -2543,6 +2548,9 @@ private fun MessageBubble(
             onSelect = { onSelect(message) }
         )
         }
+        if (showProfile) {
+            MemberProfileDialog(message = message, member = member, allMessages = allMessages) { showProfile = false }
+        }
         return
     }
 
@@ -2603,6 +2611,53 @@ private fun MessageBubble(
             onEdit = { onEdit(message) }
         )
     }
+}
+
+@Composable
+private fun MemberProfileDialog(
+    message: LocalGroupMessage,
+    member: MuseAccount?,
+    allMessages: List<LocalGroupMessage>,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val mine = allMessages.filter {
+        it.senderId == message.senderId ||
+            it.senderLabel.equals(message.senderLabel, ignoreCase = true)
+    }
+    val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
+    val count7 = mine.count { it.epochMs >= cutoff }
+    val last = mine.maxOfOrNull { it.epochMs } ?: message.epochMs
+    val lastText = if (last > 0) SimpleDateFormat("dd-MM-yyyy HH:mm", Locale("id", "ID")).format(Date(last)) else "-"
+    val sc = TeamStore.skillCounts(context).firstOrNull {
+        it.name.equals(message.senderLabel, ignoreCase = true) ||
+            (member != null && (it.name.equals(member.label, ignoreCase = true) ||
+                it.name.equals(member.detectedName, ignoreCase = true)))
+    }
+    val expertise = sc?.expertise?.takeIf { it.isNotBlank() }
+        ?: member?.title?.takeIf { it.isNotBlank() }
+        ?: if (count7 > 0) "Aktif di grup ini ($count7 pesan 7 hari)" else "Belum dilaporkan"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(message.senderLabel) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                member?.title?.takeIf { it.isNotBlank() }?.let {
+                    Text("Titel: $it", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                }
+                Text("Pesan 7 hari: $count7", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                Text("Terakhir aktif: $lastText", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                Text(
+                    "Jumlah skills: " + (sc?.count?.toString() ?: "belum dilaporkan"),
+                    color = MuseColors.TextPrimary, fontSize = 13.sp
+                )
+                Text("Paling ahli: $expertise", color = MuseColors.TextPrimary, fontSize = 13.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Tutup", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+        }
+    )
 }
 
 @Composable

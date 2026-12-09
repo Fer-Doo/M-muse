@@ -27,7 +27,7 @@ data class TeamPoll(val id: String, val groupId: String, val question: String, v
 data class ApprovalItem(val id: String, val groupId: String, val text: String, val status: String)
 data class ContentItem(val id: String, val title: String, val status: String)
 data class SkillItem(val id: String, val name: String, val content: String)
-data class SkillCountItem(val name: String, val count: Int, val updatedAt: Long)
+data class SkillCountItem(val name: String, val count: Int, val updatedAt: Long, val expertise: String = "")
 data class BroadcastItem(val id: String, val groupName: String, val sender: String, val text: String, val epochMs: Long)
 data class DivisionChatMessage(
     val id: String, val divisionId: String, val divisionName: String,
@@ -426,16 +426,16 @@ object TeamStore {
             val o = arr.getJSONObject(i)
             val nm = o.optString("name").trim()
             if (nm.isBlank()) continue
-            result.add(SkillCountItem(nm, o.optInt("count").coerceAtLeast(0), o.optLong("updatedAt")))
+            result.add(SkillCountItem(nm, o.optInt("count").coerceAtLeast(0), o.optLong("updatedAt"), o.optString("expertise")))
         }
         return result.sortedWith(compareByDescending<SkillCountItem> { it.count }.thenBy { it.name.lowercase() })
     }
 
-    fun reportSkillCount(context: Context, count: Int): String? {
+    fun reportSkillCount(context: Context, count: Int, expertise: String = ""): String? {
         if (count < 0) return null
         val name = BridgeSettingsStore.load(context).memberName.ifBlank { "MuseMulti" }
         val item = JSONObject().put("id", "skillcount_" + name.lowercase())
-            .put("name", name).put("count", count)
+            .put("name", name).put("count", count).put("expertise", expertise.trim())
             .put("updatedAt", System.currentTimeMillis())
         val arr = loadArray(context, "skillCounts")
         val out = JSONArray()
@@ -446,7 +446,7 @@ object TeamStore {
         out.put(item)
         saveArray(context, "skillCounts", out)
         // Marker sesuai format: {name,count,updatedAt} tanpa id lokal.
-        val payload = JSONObject().put("name", name).put("count", count)
+        val payload = JSONObject().put("name", name).put("count", count).put("expertise", expertise.trim())
             .put("updatedAt", item.optLong("updatedAt"))
         return marker("skill-count", payload)
     }
