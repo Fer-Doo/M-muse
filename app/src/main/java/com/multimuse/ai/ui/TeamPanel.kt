@@ -111,6 +111,8 @@ fun TeamFeaturesDialog(
         }
         counts.values.filter { it.second > 0 }.sortedByDescending { it.second }
     }
+    // v1.9.151: statistik tampil 5 teratas, sisanya lewat "liat semua".
+    var showAllStats by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -392,7 +394,7 @@ fun TeamFeaturesDialog(
                             Text("Belum ada aktivitas 7 hari terakhir.", color = MuseColors.TextSecondary, fontSize = 13.sp)
                         } else {
                             val maxCount = stats.first().second.coerceAtLeast(1)
-                            stats.forEach { (name, count) ->
+                            (if (showAllStats) stats else stats.take(5)).forEach { (name, count) ->
                                 key(name) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -431,6 +433,15 @@ fun TeamFeaturesDialog(
                                             modifier = Modifier.width(72.dp)
                                         )
                                     }
+                                }
+                            }
+                            if (stats.size > 5) {
+                                TextButton(onClick = { showAllStats = !showAllStats }) {
+                                    Text(
+                                        if (showAllStats) "liat 5 teratas" else "liat semua",
+                                        color = MuseColors.Teal, fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
