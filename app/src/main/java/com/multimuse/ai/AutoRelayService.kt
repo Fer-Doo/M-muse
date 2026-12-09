@@ -250,6 +250,7 @@ class AutoRelayService : Service() {
                 attachmentSize = attachment?.size ?: 0L
             )
         )
+        runCatching { TeamStore.importEmbeddedSkillCounts(this, text) }
         groupRepository.saveMessages(messages)
         GroupTranscript.saveTranscriptFile(
             this, group, messages, accountRepository.loadAccounts()

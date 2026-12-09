@@ -246,7 +246,7 @@ fun TeamFeaturesDialog(
                     Text("Belum ada anggota melaporkan jumlah skill.", color = MuseColors.TextSecondary, fontSize = 13.sp)
                 } else {
                     skillCounts.forEach { sc ->
-                        Text("${sc.name} — ${sc.count} skill" + if (sc.expertise.isNotBlank()) " • ${sc.expertise}" else "", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                        Text("${sc.name} — ${sc.count} skill" + " (basis: " + sc.basis.ifBlank { "tidak disebut" } + ")" + if (sc.expertise.isNotBlank()) " • ${sc.expertise}" else "", color = MuseColors.TextPrimary, fontSize = 13.sp)
                     }
                 }
                 OutlinedTextField(

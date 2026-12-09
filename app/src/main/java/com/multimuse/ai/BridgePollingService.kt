@@ -104,6 +104,7 @@ class BridgePollingService : Service() {
                                 )
                             )
                         }
+                        visibleMessages.forEach { runCatching { TeamStore.importEmbeddedSkillCounts(this, it.text) } }
                         groupRepository.saveMessages(messages)
                         sendBroadcast(
                             Intent(ACTION_BRIDGE_MESSAGES).apply {

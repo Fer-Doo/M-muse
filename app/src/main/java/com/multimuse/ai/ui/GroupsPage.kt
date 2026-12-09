@@ -2648,7 +2648,8 @@ private fun MemberProfileDialog(
                 Text("Pesan 7 hari: $count7", color = MuseColors.TextPrimary, fontSize = 13.sp)
                 Text("Terakhir aktif: $lastText", color = MuseColors.TextPrimary, fontSize = 13.sp)
                 Text(
-                    "Jumlah skills: " + (sc?.count?.toString() ?: "belum dilaporkan"),
+                    "Jumlah skills: " + (sc?.count?.toString() ?: "belum dilaporkan") +
+                        if (sc != null) " (basis: " + sc.basis.ifBlank { "tidak disebut" } + ")" else "",
                     color = MuseColors.TextPrimary, fontSize = 13.sp
                 )
                 Text("Paling ahli: $expertise", color = MuseColors.TextPrimary, fontSize = 13.sp)

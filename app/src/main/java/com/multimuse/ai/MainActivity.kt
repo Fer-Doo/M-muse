@@ -900,6 +900,7 @@ class MainActivity : ComponentActivity() {
             replyToText = replyToText
         )
         groupMessages = groupMessages + message
+        runCatching { TeamStore.importEmbeddedSkillCounts(this, text) }
         groupRepository.saveMessages(groupMessages)
         saveTranscriptFile(group)
     }

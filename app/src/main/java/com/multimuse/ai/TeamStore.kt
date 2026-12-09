@@ -27,7 +27,7 @@ data class TeamPoll(val id: String, val groupId: String, val question: String, v
 data class ApprovalItem(val id: String, val groupId: String, val text: String, val status: String)
 data class ContentItem(val id: String, val title: String, val status: String)
 data class SkillItem(val id: String, val name: String, val content: String)
-data class SkillCountItem(val name: String, val count: Int, val updatedAt: Long, val expertise: String = "")
+data class SkillCountItem(val name: String, val count: Int, val updatedAt: Long, val expertise: String = "", val basis: String = "")
 data class BroadcastItem(val id: String, val groupName: String, val sender: String, val text: String, val epochMs: Long)
 data class DivisionChatMessage(
     val id: String, val divisionId: String, val divisionName: String,
@@ -83,6 +83,49 @@ object TeamStore {
     /** Impor marker tim dari Bridge; upsert per id, tanpa duplikat. */
     fun importMarker(context: Context, text: String): Boolean =
         runCatching { importMarkerInternal(context, text) }.getOrDefault(true)
+
+    // v1.9.136: marker skill-count tertanam di tengah pesan (balasan
+    // grup lokal/relay/Bridge) ikut diimpor; pesan tetap tampil.
+    fun importEmbeddedSkillCounts(context: Context, text: String) {
+        runCatching {
+            var from = 0
+            while (true) {
+                val at = text.indexOf("[tim:skill-count]", from)
+                if (at < 0) break
+                val brace = text.indexOf('{', at)
+                if (brace < 0) break
+                var depth = 0; var inStr = false; var esc = false; var end = -1
+                for (i in brace until text.length) {
+                    val c = text[i]
+                    if (inStr) {
+                        if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false
+                    } else when (c) {
+                        '"' -> inStr = true
+                        '{' -> depth++
+                        '}' -> { depth--; if (depth == 0) { end = i; break } }
+                    }
+                }
+                if (end < 0) break
+                val item = runCatching { JSONObject(text.substring(brace, end + 1)) }.getOrNull()
+                if (item != null) {
+                    if (item.optString("basis").isBlank()) {
+                        val prose = (text.substring(0, at) + " " + text.substring(end + 1)).lowercase()
+                        val basis = when {
+                            "stok konten" in prose -> "daftar stok konten/transfer"
+                            "dokumen" in prose && "terpasang" in prose -> "dokumen skill terpasang"
+                            "katalog" in prose && ("cek" in prose || "sistem" in prose || "entri" in prose) -> "katalog skill"
+                            "on-hand" in prose || "terlihat di konteks" in prose -> "skill terlihat on-hand di konteks"
+                            "katalog" in prose -> "katalog skill"
+                            else -> ""
+                        }
+                        if (basis.isNotBlank()) item.put("basis", basis)
+                    }
+                    importMarkerInternal(context, "[tim:skill-count] " + item.toString())
+                }
+                from = end + 1
+            }
+        }
+    }
 
     private fun importMarkerInternal(context: Context, text: String): Boolean {
         val trimmed = text.trim()
@@ -423,13 +466,19 @@ object TeamStore {
 
     // ---- Jumlah skill per anggota (v1.9.133) ----
     fun skillCounts(context: Context): List<SkillCountItem> {
+        // v1.9.136: pindai pesan grup tersimpan (mis. balasan SKY lama).
+        runCatching {
+            GroupRepository(context).loadMessages()
+                .filter { it.text.contains("[tim:skill-count]") }
+                .forEach { importEmbeddedSkillCounts(context, it.text) }
+        }
         val arr = loadArray(context, "skillCounts")
         val result = mutableListOf<SkillCountItem>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val nm = o.optString("name").trim()
             if (nm.isBlank()) continue
-            result.add(SkillCountItem(nm, o.optInt("count").coerceAtLeast(0), o.optLong("updatedAt"), o.optString("expertise")))
+            result.add(SkillCountItem(nm, o.optInt("count").coerceAtLeast(0), o.optLong("updatedAt"), o.optString("expertise"), o.optString("basis")))
         }
         return result.sortedWith(compareByDescending<SkillCountItem> { it.count }.thenBy { it.name.lowercase() })
     }
