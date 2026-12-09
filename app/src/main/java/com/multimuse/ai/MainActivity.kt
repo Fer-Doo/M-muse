@@ -682,7 +682,13 @@ class MainActivity : ComponentActivity() {
                 isAppearanceLightNavigationBars = true
             }
         } else {
-            WindowCompat.setDecorFitsSystemWindows(window, true)
+            // v1.9.141: layar akun juga edge-to-edge seperti home.
+            // Sebelumnya decorFitsSystemWindows=true di sini sementara
+            // WebViewWorkspaceScreen ikut memakai statusBarsPadding +
+            // padding atas 56dp, jadi inset atas bertumpuk dan header
+            // muse.ai terdorong turun dengan celah hitam besar di
+            // atasnya. Sekarang inset ditangani sekali di Compose.
+            WindowCompat.setDecorFitsSystemWindows(window, false)
             val obsidian = 0xFF060A07.toInt()
             window.statusBarColor = obsidian
             window.navigationBarColor = obsidian

@@ -130,19 +130,23 @@ fun WebViewWorkspaceScreen(
         }
     }
 
+    // v1.9.141: satu-satunya inset sistem di layar akun ada di sini.
+    // Window selalu edge-to-edge (lihat configureSystemBars), jadi
+    // statusBarsPadding/navigationBarsPadding ini yang menahan WebView
+    // tepat di bawah status bar dan di atas navigation bar — tanpa
+    // padding tambahan, header muse.ai tampil utuh rapat di atas dan
+    // tidak ada celah hitam berlebihan (sebelumnya inset bertumpuk:
+    // decorFitsSystemWindows + statusBarsPadding + padding 56dp).
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MuseColors.ObsidianBg)
             .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         key(activeAccount.id, renderEpoch) {
             AndroidView(
-                // Safe-area atas: beri ruang untuk pill profil melayang agar
-                // bubble chat teratas tidak tertutup/kepotong overlay.
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 56.dp),
+                modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     webViewFactory(ctx, activeAccount) { newProgress ->
                         loadProgress = newProgress
@@ -180,7 +184,6 @@ fun WebViewWorkspaceScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding()
                 .imePadding()
                 .padding(12.dp)
         ) {
