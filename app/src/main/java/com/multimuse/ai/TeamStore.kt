@@ -27,6 +27,7 @@ data class TeamPoll(val id: String, val groupId: String, val question: String, v
 data class ApprovalItem(val id: String, val groupId: String, val text: String, val status: String)
 data class ContentItem(val id: String, val title: String, val status: String)
 data class SkillItem(val id: String, val name: String, val content: String)
+data class SkillCountItem(val name: String, val count: Int, val updatedAt: Long)
 data class BroadcastItem(val id: String, val groupName: String, val sender: String, val text: String, val epochMs: Long)
 data class DivisionChatMessage(
     val id: String, val divisionId: String, val divisionName: String,
@@ -82,7 +83,7 @@ object TeamStore {
     /** Impor marker tim dari Bridge; upsert per id, tanpa duplikat. */
     fun importMarker(context: Context, text: String): Boolean {
         val trimmed = text.trim()
-        val match = Regex("""^\[tim:(divisi-chat|divisi|polling-vote|polling|approval|stok|skill|broadcast)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
+        val match = Regex("""^\[tim:(divisi-chat|divisi|polling-vote|polling|approval|stok|skill-count|skill|broadcast)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
             .find(trimmed) ?: return false
         val key = when (match.groupValues[1]) {
             "divisi-chat" -> "divisionChats"
@@ -92,9 +93,18 @@ object TeamStore {
             "approval" -> "approvals"
             "stok" -> "contents"
             "broadcast" -> "broadcasts"
+            "skill-count" -> "skillCounts"
             else -> "skills"
         }
         val item = runCatching { JSONObject(match.groupValues[2]) }.getOrNull() ?: return false
+        // v1.9.133: skill-count {name,count,updatedAt}, upsert per nama.
+        if (key == "skillCounts") {
+            val nm = item.optString("name").trim()
+            if (nm.isBlank()) return true
+            item.put("name", nm)
+            item.put("id", "skillcount_" + nm.lowercase())
+            if (!item.has("updatedAt")) item.put("updatedAt", System.currentTimeMillis())
+        }
         val id = item.optString("id")
         if (id.isBlank()) return false
         // groupId lokal tiap HP beda; kosongkan, kunci per grup memakai
@@ -408,6 +418,39 @@ object TeamStore {
         return marker("skill", JSONObject().put("id", id).put("groupName", groupName).put("deleted", true))
     }
 
+    // ---- Jumlah skill per anggota (v1.9.133) ----
+    fun skillCounts(context: Context): List<SkillCountItem> {
+        val arr = loadArray(context, "skillCounts")
+        val result = mutableListOf<SkillCountItem>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val nm = o.optString("name").trim()
+            if (nm.isBlank()) continue
+            result.add(SkillCountItem(nm, o.optInt("count").coerceAtLeast(0), o.optLong("updatedAt")))
+        }
+        return result.sortedWith(compareByDescending<SkillCountItem> { it.count }.thenBy { it.name.lowercase() })
+    }
+
+    fun reportSkillCount(context: Context, count: Int): String? {
+        if (count < 0) return null
+        val name = BridgeSettingsStore.load(context).memberName.ifBlank { "MuseMulti" }
+        val item = JSONObject().put("id", "skillcount_" + name.lowercase())
+            .put("name", name).put("count", count)
+            .put("updatedAt", System.currentTimeMillis())
+        val arr = loadArray(context, "skillCounts")
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("id") != item.optString("id")) out.put(o)
+        }
+        out.put(item)
+        saveArray(context, "skillCounts", out)
+        // Marker sesuai format: {name,count,updatedAt} tanpa id lokal.
+        val payload = JSONObject().put("name", name).put("count", count)
+            .put("updatedAt", item.optLong("updatedAt"))
+        return marker("skill-count", payload)
+    }
+
     // ---- Broadcast pengumuman (v1.9.132) ----
     fun broadcasts(context: Context, groupName: String): List<BroadcastItem> {
         val arr = loadArray(context, "broadcasts")
@@ -503,7 +546,8 @@ object TeamStore {
         val kinds = listOf(
             "divisions" to "divisi", "divisionChats" to "divisi-chat",
             "polls" to "polling", "pollVotes" to "polling-vote", "approvals" to "approval",
-            "contents" to "stok", "skills" to "skill", "broadcasts" to "broadcast"
+            "contents" to "stok", "skills" to "skill", "broadcasts" to "broadcast",
+            "skillCounts" to "skill-count"
         )
         val markers = mutableListOf<String>()
         val largeSkills = mutableListOf<JSONObject>()

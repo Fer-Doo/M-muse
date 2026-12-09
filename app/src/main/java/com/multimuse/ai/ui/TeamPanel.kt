@@ -236,6 +236,32 @@ fun TeamFeaturesDialog(
                 }
 
 
+                SectionTitle("Jumlah skill per anggota")
+                val localSkills = TeamStore.skills(context, group.name)
+                Text("Total skill transfer lokal: ${localSkills.size}", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                val skillCounts = TeamStore.skillCounts(context)
+                if (skillCounts.isEmpty()) {
+                    Text("Belum ada anggota melaporkan jumlah skill.", color = MuseColors.TextSecondary, fontSize = 13.sp)
+                } else {
+                    skillCounts.forEach { sc ->
+                        Text("${sc.name} — ${sc.count} skill", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                    }
+                }
+                var mySkillCount by remember { mutableStateOf("") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = mySkillCount, onValueChange = { mySkillCount = it.filter { c -> c.isDigit() } },
+                        label = { Text("Jumlah skill saya") }, singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        mySkillCount.toIntOrNull()?.let { n ->
+                            TeamStore.sendMarker(context, TeamStore.reportSkillCount(context, n))
+                            mySkillCount = ""; bump()
+                        }
+                    }) { Text("Laporkan", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                }
+
                 SectionTitle("Broadcast pengumuman")
                 var broadcastText by remember { mutableStateOf("") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
