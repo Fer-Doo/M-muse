@@ -1038,25 +1038,20 @@ private fun GroupChatView(
                     border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                 ) {
                     // v1.9.129: avatar M di chip anggota dihapus (@Paduka), cukup nama + titel.
-                    // v1.9.156: history aktif kecil hijau di bawah nama anggota (@Paduka),
-                    // bukan di depan nama; chip menyesuaikan tinggi.
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    // v1.9.159: history aktif di belakang nama, satu baris
+                    // ringkas (mis. "NFD 27 d") — bukan di bawah nama.
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = member.label,
-                                fontSize = 12.sp,
-                                fontWeight = if (member.id == activeMember?.id) FontWeight.Bold else FontWeight.Normal,
-                                color = if (member.id == activeMember?.id) Color(0xFF2ECC71) else MuseColors.TextPrimary
-                            )
-                            if (member.title.isNotBlank()) {
-                                RoleBadge(text = member.title)
-                            }
-                        }
+                        Text(
+                            text = member.label,
+                            fontSize = 12.sp,
+                            fontWeight = if (member.id == activeMember?.id) FontWeight.Bold else FontWeight.Normal,
+                            color = if (member.id == activeMember?.id) Color(0xFF2ECC71) else MuseColors.TextPrimary,
+                            maxLines = 1
+                        )
                         lastActiveByMemberId[member.id]?.let { lastMs ->
                             val diffSec = ((nowMs - lastMs) / 1000).coerceAtLeast(0)
                             val ago = when {
@@ -1068,8 +1063,12 @@ private fun GroupChatView(
                             Text(
                                 text = ago,
                                 fontSize = 10.sp,
-                                color = Color(0xFF2ECC71)
+                                color = Color(0xFF2ECC71),
+                                maxLines = 1
                             )
+                        }
+                        if (member.title.isNotBlank()) {
+                            RoleBadge(text = member.title)
                         }
                     }
                 }
@@ -2607,10 +2606,19 @@ private fun MessageBubble(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(bottom = 2.dp, start = 2.dp)
                 ) {
+                    // v1.9.159: nama pengirim ikut warna ring profil akun.
                     Text(
-                        text = "${message.senderLabel} • ${formatTime(message.epochMs)}",
+                        text = message.senderLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = member?.accentColor ?: MuseColors.TealInk,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "• ${formatTime(message.epochMs)}",
                         fontSize = 10.sp,
-                        color = MuseColors.TextMuted
+                        color = MuseColors.TextMuted,
+                        maxLines = 1
                     )
                     val badgeText = member?.title?.takeIf { it.isNotBlank() }
                         ?: null
