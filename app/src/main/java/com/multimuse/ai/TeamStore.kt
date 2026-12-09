@@ -27,6 +27,7 @@ data class TeamPoll(val id: String, val groupId: String, val question: String, v
 data class ApprovalItem(val id: String, val groupId: String, val text: String, val status: String)
 data class ContentItem(val id: String, val title: String, val status: String)
 data class SkillItem(val id: String, val name: String, val content: String)
+data class BroadcastItem(val id: String, val groupName: String, val sender: String, val text: String, val epochMs: Long)
 data class DivisionChatMessage(
     val id: String, val divisionId: String, val divisionName: String,
     val groupName: String, val sender: String, val text: String, val epochMs: Long
@@ -81,7 +82,7 @@ object TeamStore {
     /** Impor marker tim dari Bridge; upsert per id, tanpa duplikat. */
     fun importMarker(context: Context, text: String): Boolean {
         val trimmed = text.trim()
-        val match = Regex("""^\[tim:(divisi-chat|divisi|polling-vote|polling|approval|stok|skill)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
+        val match = Regex("""^\[tim:(divisi-chat|divisi|polling-vote|polling|approval|stok|skill|broadcast)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
             .find(trimmed) ?: return false
         val key = when (match.groupValues[1]) {
             "divisi-chat" -> "divisionChats"
@@ -90,6 +91,7 @@ object TeamStore {
             "polling-vote" -> "pollVotes"
             "approval" -> "approvals"
             "stok" -> "contents"
+            "broadcast" -> "broadcasts"
             else -> "skills"
         }
         val item = runCatching { JSONObject(match.groupValues[2]) }.getOrNull() ?: return false
@@ -99,6 +101,7 @@ object TeamStore {
         // groupName (v1.9.130). Tanpa groupName = item lama, tampil semua.
         if (item.has("groupId")) item.put("groupId", "")
         val arr = loadArray(context, key)
+        val isNew = (0 until arr.length()).none { arr.getJSONObject(it).optString("id") == id }
         val out = JSONArray()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -106,6 +109,12 @@ object TeamStore {
         }
         if (!item.optBoolean("deleted", false)) out.put(item)
         saveArray(context, key, out)
+        if (key == "broadcasts" && isNew && !item.optBoolean("deleted", false)) {
+            MuseNotificationHelper.showBroadcast(
+                context, item.optString("sender").ifBlank { "Broadcast" },
+                item.optString("text"), id
+            )
+        }
         // v1.9.132: skill besar isi di Storage; unduh lalu simpan isinya.
         if (key == "skills" && !item.optBoolean("deleted", false) &&
             item.optString("content").isBlank() && item.optString("contentUrl").isNotBlank()
@@ -398,6 +407,44 @@ object TeamStore {
         saveArray(context, "skills", out)
         return marker("skill", JSONObject().put("id", id).put("groupName", groupName).put("deleted", true))
     }
+
+    // ---- Broadcast pengumuman (v1.9.132) ----
+    fun broadcasts(context: Context, groupName: String): List<BroadcastItem> {
+        val arr = loadArray(context, "broadcasts")
+        val result = mutableListOf<BroadcastItem>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val gn = o.optString("groupName")
+            if (gn.isNotBlank() && gn != groupName) continue
+            result.add(BroadcastItem(o.optString("id"), gn, o.optString("sender"),
+                o.optString("text"), o.optLong("epochMs")))
+        }
+        return result.sortedByDescending { it.epochMs }
+    }
+
+    fun addBroadcast(context: Context, groupName: String, text: String): String? {
+        if (text.isBlank()) return null
+        val sender = BridgeSettingsStore.load(context).memberName.ifBlank { "Saya" }
+        val arr = loadArray(context, "broadcasts")
+        val item = JSONObject().put("id", newId("bc")).put("groupName", groupName)
+            .put("sender", sender).put("text", text.trim())
+            .put("epochMs", System.currentTimeMillis())
+        arr.put(item)
+        saveArray(context, "broadcasts", arr)
+        return marker("broadcast", item)
+    }
+
+    fun deleteBroadcast(context: Context, id: String, groupName: String = ""): String? {
+        val arr = loadArray(context, "broadcasts")
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("id") != id) out.put(o)
+        }
+        saveArray(context, "broadcasts", out)
+        return marker("broadcast", JSONObject().put("id", id).put("groupName", groupName).put("deleted", true))
+    }
+
     // v1.9.132: unggah isi skill besar ke bucket bridge-files.
     private fun uploadSkillContent(settings: BridgeSettings, skillId: String, content: String): String {
         val base = settings.supabaseUrl.trim().trimEnd('/')
@@ -456,7 +503,7 @@ object TeamStore {
         val kinds = listOf(
             "divisions" to "divisi", "divisionChats" to "divisi-chat",
             "polls" to "polling", "pollVotes" to "polling-vote", "approvals" to "approval",
-            "contents" to "stok", "skills" to "skill"
+            "contents" to "stok", "skills" to "skill", "broadcasts" to "broadcast"
         )
         val markers = mutableListOf<String>()
         val largeSkills = mutableListOf<JSONObject>()

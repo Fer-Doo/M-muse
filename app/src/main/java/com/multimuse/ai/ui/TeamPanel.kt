@@ -235,6 +235,32 @@ fun TeamFeaturesDialog(
                     }
                 }
 
+
+                SectionTitle("Broadcast pengumuman")
+                var broadcastText by remember { mutableStateOf("") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = broadcastText, onValueChange = { broadcastText = it },
+                        label = { Text("Tulis pengumuman…") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        TeamStore.sendMarker(context, TeamStore.addBroadcast(context, group.name, broadcastText))
+                        broadcastText = ""; bump()
+                    }) { Text("Kirim", color = MuseColors.Teal, fontWeight = FontWeight.Bold) }
+                }
+                TeamStore.broadcasts(context, group.name).forEach { bc ->
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f).padding(top = 8.dp)) {
+                            Text(bc.sender, color = MuseColors.Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(bc.text, color = MuseColors.TextPrimary, fontSize = 13.sp)
+                        }
+                        TextButton(onClick = { TeamStore.sendMarker(context, TeamStore.deleteBroadcast(context, bc.id, group.name)); bump() }) {
+                            Text("Hapus", color = MuseColors.Teal, fontSize = 12.sp)
+                        }
+                    }
+                }
+
                 SectionTitle("Statistik aktivitas tim (7 hari)")
                 val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
                 val stats = messages

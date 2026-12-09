@@ -49,6 +49,31 @@ object MuseNotificationHelper {
         manager.createNotificationChannel(approvalChannel)
     }
 
+
+    fun showBroadcast(context: Context, sender: String, text: String, broadcastId: String) {
+        if (!canPostNotifications(context)) return
+        ensureChannels(context)
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pending = PendingIntent.getActivity(
+            context, ("bc_$broadcastId").hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Broadcast • $sender")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(("bc_$broadcastId").hashCode(), notification)
+        }
+    }
+
     fun showIncomingMessage(
         context: Context,
         accountId: String,
