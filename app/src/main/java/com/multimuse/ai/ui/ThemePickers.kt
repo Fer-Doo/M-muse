@@ -3,8 +3,9 @@ package com.multimuse.ai.ui
 // v1.9.128: tema + warna pil sejajar dua kolom berdampingan, dot kecil
 // (@Paduka koreksi: "Tema dan Warna pil sejajar").
 // v1.9.143: tiga kolom sejajar Tema | Warna pil | Card style, pilihan
-// warna lebih ringkas; Card style diklik keluar pilihan 2x2
-// (Card 2 = tampilan kartu yang sekarang).
+// warna lebih ringkas; Card style diklik keluar pilihan 2x2.
+// v1.9.144: Card 1-4 = tata letak kotak halaman utama (Card 2 = grid
+// 2 kolom yang sekarang); pratinjau mini menggambarkan susunannya.
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -203,17 +205,6 @@ private fun CardStyleOption(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val radius = when (style) {
-        CardStyle.CARD1 -> 6.dp
-        CardStyle.CARD2 -> 12.dp
-        CardStyle.CARD3 -> 18.dp
-        CardStyle.CARD4 -> 9.dp
-    }
-    val previewColor = when (style) {
-        CardStyle.CARD1 -> MuseColors.SurfaceSand
-        CardStyle.CARD3 -> MuseColors.TealBg
-        else -> MuseColors.SurfaceWhite
-    }
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -225,18 +216,41 @@ private fun CardStyleOption(
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(18.dp)
-                .clip(RoundedCornerShape(radius))
-                .background(previewColor)
-                .border(
-                    width = 1.dp,
-                    color = MuseColors.Teal,
-                    shape = RoundedCornerShape(radius)
-                )
-        )
+        // v1.9.144: pratinjau tata letak — kotak-kotak kecil sesuai
+        // susunan kartu di halaman utama.
+        val cols = when (style) {
+            CardStyle.CARD1 -> 1
+            CardStyle.CARD2 -> 2
+            CardStyle.CARD3 -> 3
+            CardStyle.CARD4 -> 1
+        }
+        val rows = if (style == CardStyle.CARD4) 2 else 1
+        Column(
+            modifier = Modifier.fillMaxWidth().height(28.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            repeat(rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    repeat(cols) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MuseColors.SurfaceWhite)
+                                .border(
+                                    width = 1.dp,
+                                    color = MuseColors.Teal,
+                                    shape = RoundedCornerShape(4.dp)
+                                )
+                        )
+                    }
+                }
+            }
+        }
         Text(
             text = if (selected) "${style.label} ✓" else style.label,
             fontSize = 11.sp,

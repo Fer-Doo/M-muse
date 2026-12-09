@@ -519,8 +519,18 @@ private fun AccountsPage(
         return if (target >= 0 && target != currentIndex) target else null
     }
 
+    // v1.9.144: Card style = tata letak kotak halaman utama.
+    // Card 1 = 1 kolom lebar, Card 2 = 2 kolom (sekarang),
+    // Card 3 = 3 kolom kecil, Card 4 = daftar 1 kolom pendek.
+    val cardLayout = CardStyleState.current
+    val gridColumns = when (cardLayout) {
+        CardStyle.CARD1 -> 1
+        CardStyle.CARD2 -> 2
+        CardStyle.CARD3 -> 3
+        CardStyle.CARD4 -> 1
+    }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Fixed(gridColumns),
         state = gridState,
         modifier = Modifier
             .fillMaxSize()
@@ -531,10 +541,10 @@ private fun AccountsPage(
             top = 12.dp,
             bottom = 112.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(if (cardLayout == CardStyle.CARD3) 8.dp else 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (cardLayout == CardStyle.CARD3) 8.dp else 12.dp)
     ) {
-        item(key = "accounts_header", span = { GridItemSpan(2) }, contentType = "header") {
+        item(key = "accounts_header", span = { GridItemSpan(gridColumns) }, contentType = "header") {
             MonitorHeaderBlock(
                 eyebrow = "CONSOLE",
                 title = "MUSE MULTI",
@@ -543,7 +553,7 @@ private fun AccountsPage(
             )
         }
 
-        item(key = "filter_section", span = { GridItemSpan(2) }, contentType = "filter_section") {
+        item(key = "filter_section", span = { GridItemSpan(gridColumns) }, contentType = "filter_section") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -605,7 +615,7 @@ private fun AccountsPage(
         }
 
         if (filteredAccounts.isEmpty()) {
-            item(key = "empty_state", span = { GridItemSpan(2) }, contentType = "empty_state") {
+            item(key = "empty_state", span = { GridItemSpan(gridColumns) }, contentType = "empty_state") {
                 EmptyAccountsCard(
                     isFiltered = selectedFilter != AccountFilter.ALL,
                     onAddClick = onAddAccountClick
@@ -662,6 +672,7 @@ private fun AccountsPage(
                         }
                 ) {
                     AccountProfileCard(
+                        layout = cardLayout,
                         account = account,
                         isWarmInRam = account.id in warmAccountIds,
                         hasSavedCookie = account.id in cookieAccountIds,
@@ -1071,6 +1082,7 @@ private fun DarkPillFilterDock(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountProfileCard(
+    layout: CardStyle = CardStyle.CARD2,
     account: MuseAccount,
     isWarmInRam: Boolean,
     hasSavedCookie: Boolean,
@@ -1081,6 +1093,21 @@ private fun AccountProfileCard(
     onReset: () -> Unit,
     onDelete: () -> Unit
 ) {
+    // v1.9.144: Card 3 kotak kecil ringkas; Card 4 daftar pendek
+    // (kartu penuh tanpa chip/kuota). Card 1/2 kartu penuh seperti biasa.
+    if (layout == CardStyle.CARD3) {
+        CompactAccountProfileCard(
+            account = account,
+            isWarmInRam = isWarmInRam,
+            onOpen = onOpen,
+            onRename = onRename,
+            onKasihTitel = onKasihTitel,
+            onReset = onReset,
+            onDelete = onDelete
+        )
+        return
+    }
+    val listRow = layout == CardStyle.CARD4
     var menuExpanded by remember { mutableStateOf(false) }
     val usageRatio = (account.openCount.toFloat() / maxOpens.coerceAtLeast(1)).coerceIn(0.06f, 1f)
 
@@ -1165,85 +1192,21 @@ private fun AccountProfileCard(
                     }
                 }
 
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "Opsi akun ${account.label}",
-                            tint = MuseColors.TealInk
-                        )
-                    }
-
-                    // v1.9.130: menu ⋮ ikut tema + kotak opsi radius.
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = MuseColors.SurfaceWhite
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Ubah Nama", color = MuseColors.TealInk) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = null,
-                                    tint = MuseColors.TealInk
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onRename()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Kasih titel", color = MuseColors.TealInk) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreHoriz,
-                                    contentDescription = null,
-                                    tint = MuseColors.TealInk
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onKasihTitel()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Reset Sesi", color = MuseColors.TealInk) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = null,
-                                    tint = MuseColors.TealInk
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onReset()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Hapus Akun", color = MuseColors.TealInk) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = null,
-                                    tint = MuseColors.TealInk
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            }
-                        )
-                    }
-                }
+                AccountCardMenu(
+                    account = account,
+                    expanded = menuExpanded,
+                    onExpand = { menuExpanded = true },
+                    onDismiss = { menuExpanded = false },
+                    onRename = onRename,
+                    onKasihTitel = onKasihTitel,
+                    onReset = onReset,
+                    onDelete = onDelete
+                )
             }
 
             // v1.9.130: "muse.ai" di bawah "Sebagai: ...", tepat di atas
             // baris chip Sesi Aktif/VM unknown.
-            Text(
+            if (!listRow) Text(
                 text = "muse.ai",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                 color = MuseColors.TextMuted,
@@ -1254,7 +1217,7 @@ private fun AccountProfileCard(
             // v1.9.21: chip status pindah ke lebar penuh kartu — di kolom nama
             // yang sempit (avatar 48dp + menu ⋮), "VM unknown" dan
             // "Cookie Tersimpan" terpotong ("VM unknow" / "Cookie Tersim").
-            FlowRow(
+            if (!listRow) FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -1302,7 +1265,7 @@ private fun AccountProfileCard(
                 }
             }
 
-            account.usageQuota?.let { quota ->
+            if (!listRow) account.usageQuota?.let { quota ->
                 AccountUsageQuotaSection(
                     quota = quota,
                     modifier = Modifier
@@ -1315,7 +1278,7 @@ private fun AccountProfileCard(
             // v1.9.21: Spacer mendorong baris Buka + bar pemakaian ke bawah
             // kartu, jadi semua kartu sebaris tingginya sama dan tombolnya
             // sejajar.
-            Spacer(modifier = Modifier.weight(1f))
+            if (!listRow) Spacer(modifier = Modifier.weight(1f))
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -1427,6 +1390,216 @@ private fun AccountProfileCard(
                         .background(account.accentColor)
                 )
             }
+        }
+    }
+}
+
+
+
+// v1.9.144: Card 3 — kotak kecil 3 kolom. Nama + tombol Buka + menu ⋮
+// tetap ada; chip/kuota/meta disembunyikan supaya muat dan terbaca.
+@Composable
+private fun CompactAccountProfileCard(
+    account: MuseAccount,
+    isWarmInRam: Boolean,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+    onKasihTitel: () -> Unit,
+    onReset: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    BentoCard(
+        onClick = onOpen,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MuseColors.SurfaceWhite,
+        borderColor = if (isWarmInRam) account.accentColor else MuseColors.BorderSubtle,
+        borderWidth = if (isWarmInRam) 1.5.dp else 1.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth().fillMaxHeight()
+    ) {
+        Column(modifier = Modifier.fillMaxHeight().padding(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(contentAlignment = Alignment.TopEnd) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(account.accentColor.copy(alpha = 0.16f))
+                            .border(
+                                width = 1.5.dp,
+                                color = account.accentColor.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(14.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_muse_logo),
+                            contentDescription = account.label,
+                            modifier = Modifier.fillMaxSize().padding(4.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                    if (isWarmInRam) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(MuseColors.SurfaceWhite)
+                                .padding(2.dp)
+                                .clip(CircleShape)
+                                .background(MuseColors.Teal)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                AccountCardMenu(
+                    account = account,
+                    expanded = menuExpanded,
+                    onExpand = { menuExpanded = true },
+                    onDismiss = { menuExpanded = false },
+                    onRename = onRename,
+                    onKasihTitel = onKasihTitel,
+                    onReset = onReset,
+                    onDelete = onDelete
+                )
+            }
+            Text(
+                text = account.label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                color = MuseColors.TealInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Text(
+                text = "${account.openCount}x dibuka",
+                style = MaterialTheme.typography.labelMedium,
+                color = MuseColors.TextSecondary,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Surface(
+                onClick = onOpen,
+                shape = CircleShape,
+                color = if (isWarmInRam) MuseColors.Yellow else MuseColors.Teal,
+                border = if (isWarmInRam) BorderStroke(1.5.dp, MuseColors.Ink) else null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.height(36.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Buka",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isWarmInRam) MuseColors.OnYellow else MuseColors.OnTeal,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = "Buka ${account.label}",
+                        tint = if (isWarmInRam) MuseColors.OnYellow else MuseColors.OnTeal,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountCardMenu(
+    account: MuseAccount,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onKasihTitel: () -> Unit,
+    onReset: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Box {
+        IconButton(onClick = { onExpand() }) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = "Opsi akun ${account.label}",
+                tint = MuseColors.TealInk
+            )
+        }
+
+        // v1.9.130: menu ⋮ ikut tema + kotak opsi radius.
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = MuseColors.SurfaceWhite
+        ) {
+            DropdownMenuItem(
+                text = { Text("Ubah Nama", color = MuseColors.TealInk) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = MuseColors.TealInk
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onRename()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Kasih titel", color = MuseColors.TealInk) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = null,
+                        tint = MuseColors.TealInk
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onKasihTitel()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Reset Sesi", color = MuseColors.TealInk) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = MuseColors.TealInk
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onReset()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Hapus Akun", color = MuseColors.TealInk) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        tint = MuseColors.TealInk
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onDelete()
+                }
+            )
         }
     }
 }

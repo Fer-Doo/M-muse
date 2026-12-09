@@ -457,8 +457,11 @@ object PillState {
     }
 }
 
-// v1.9.143: gaya kartu utama (@Paduka: Pengaturan tambah "Card style"
-// sejajar Tema/Warna pil, klik keluar Card 1-4; Card 2 = yang sekarang).
+// v1.9.144: Card style = TATA LETAK kotak kartu halaman utama
+// (@Paduka koreksi v1.9.143: "card seting itu buat mengubah tata letak
+// halaman utama berdasarkan kotak"). Card 1 = 1 kolom lebar penuh,
+// Card 2 = grid 2 kolom yang sekarang, Card 3 = 3 kolom kecil ringkas,
+// Card 4 = daftar 1 kolom pendek. Bukan gaya visual kartu.
 enum class CardStyle(val label: String) {
     CARD1("Card 1"), CARD2("Card 2"), CARD3("Card 3"), CARD4("Card 4")
 }
@@ -676,55 +679,23 @@ fun BentoCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    // v1.9.143: Card style mengubah gaya kartu utama. Card 2 persis
-    // seperti sebelumnya; border profil per akun tidak disentuh.
-    val effShape: Shape
-    val effColor: Color
-    val effBorderWidth: Dp
-    val effShadow: Dp
-    when (CardStyleState.current) {
-        CardStyle.CARD1 -> { // rata, sudut kecil, permukaan lebih terang
-            effShape = RoundedCornerShape(12.dp)
-            effColor = MuseColors.SurfaceSand
-            effBorderWidth = 1.dp
-            effShadow = 0.dp
-        }
-        CardStyle.CARD2 -> { // yang sekarang
-            effShape = shape
-            effColor = containerColor
-            effBorderWidth = borderWidth
-            effShadow = shadowElevation
-        }
-        CardStyle.CARD3 -> { // sangat membulat, latar tint tema
-            effShape = RoundedCornerShape(32.dp)
-            effColor = MuseColors.TealBg
-            effBorderWidth = 1.5.dp
-            effShadow = 0.dp
-        }
-        CardStyle.CARD4 -> { // terangkat, bayangan + border tegas
-            effShape = RoundedCornerShape(18.dp)
-            effColor = containerColor
-            effBorderWidth = 2.dp
-            effShadow = 8.dp
-        }
-    }
     if (onClick != null) {
         Surface(
             onClick = onClick,
             modifier = modifier,
-            shape = effShape,
-            color = effColor,
-            border = BorderStroke(effBorderWidth, borderColor),
-            shadowElevation = effShadow,
+            shape = shape,
+            color = containerColor,
+            border = BorderStroke(borderWidth, borderColor),
+            shadowElevation = shadowElevation,
             content = content
         )
     } else {
         Surface(
             modifier = modifier,
-            shape = effShape,
-            color = effColor,
-            border = BorderStroke(effBorderWidth, borderColor),
-            shadowElevation = effShadow,
+            shape = shape,
+            color = containerColor,
+            border = BorderStroke(borderWidth, borderColor),
+            shadowElevation = shadowElevation,
             content = content
         )
     }
