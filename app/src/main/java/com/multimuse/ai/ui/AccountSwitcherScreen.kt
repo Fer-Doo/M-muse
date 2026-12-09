@@ -1712,16 +1712,6 @@ private fun AccountUsageQuotaSection(
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = if (compact) 8.5.sp else 12.sp),
                         color = MuseColors.TealInk
                     )
-                    // v1.9.130: chip paket sejajar Weekly; di baris Kuota
-                    // Token hanya bila Weekly tidak ada.
-                    if (quota.planName.isNotEmpty() && quota.weeklyUsedPercent == null) {
-                        CompactTagPill(
-                            text = quota.planName,
-                            bg = MuseColors.YellowSoft,
-                            fg = MuseColors.YellowInk,
-                            compact = compact
-                        )
-                    }
                 }
                 if (quota.syncedAtText.isNotEmpty() && !compact) {
                     Text(
@@ -1760,7 +1750,6 @@ private fun AccountUsageQuotaSection(
                     valueText = rightLabel,
                     percent = weeklyPct,
                     barColor = barColor,
-                    tagText = quota.planName,
                     compact = compact
                 )
             }
@@ -1790,11 +1779,10 @@ private fun QuotaBarRow(
     valueText: String,
     percent: Int,
     barColor: Color,
-    tagText: String = "",
     compact: Boolean = false
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 4.dp)) {
-        // v1.9.146: di Card 3 kubus judul+tag+nilai satu baris rapat.
+        // v1.9.146: di Card 3 kubus judul+nilai satu baris rapat.
         if (compact) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1807,14 +1795,6 @@ private fun QuotaBarRow(
                     color = MuseColors.TealInk,
                     maxLines = 1
                 )
-                if (tagText.isNotEmpty()) {
-                    CompactTagPill(
-                        text = tagText,
-                        bg = MuseColors.YellowSoft,
-                        fg = MuseColors.YellowInk,
-                        compact = true
-                    )
-                }
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = valueText,
@@ -1839,14 +1819,6 @@ private fun QuotaBarRow(
                     color = MuseColors.TealInk,
                     maxLines = 1
                 )
-                if (tagText.isNotEmpty()) {
-                    CompactTagPill(
-                        text = tagText,
-                        bg = MuseColors.YellowSoft,
-                        fg = MuseColors.YellowInk,
-                        compact = compact
-                    )
-                }
             }
             Text(
                 text = valueText,
