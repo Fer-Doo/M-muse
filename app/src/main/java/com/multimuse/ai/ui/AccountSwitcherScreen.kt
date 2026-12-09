@@ -326,8 +326,10 @@ fun AccountSwitcherScreen(
                             Surface(
                                 onClick = { showAppSettings = true },
                                 shape = CircleShape,
-                                color = MuseColors.Teal,
-                                border = BorderStroke(2.dp, MuseColors.OnTeal),
+                                // v1.9.159: tombol melayang gelap ikut
+                                // surface tema, bukan blok aksen terang.
+                                color = MuseColors.SurfaceWhite,
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
                                 shadowElevation = 4.dp,
                                 modifier = Modifier.size(54.dp)
                             ) {
@@ -335,7 +337,7 @@ fun AccountSwitcherScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Settings,
                                         contentDescription = "Pengaturan",
-                                        tint = MuseColors.OnTeal,
+                                        tint = MuseColors.TealInk,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -346,8 +348,8 @@ fun AccountSwitcherScreen(
                             Surface(
                                 onClick = onAddAccountClick,
                                 shape = CircleShape,
-                                color = MuseColors.Teal,
-                                border = BorderStroke(2.dp, MuseColors.OnTeal),
+                                color = MuseColors.SurfaceWhite,
+                                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
                                 shadowElevation = 4.dp,
                                 modifier = Modifier.size(54.dp)
                             ) {
@@ -355,7 +357,7 @@ fun AccountSwitcherScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
                                         contentDescription = "Tambah Akun",
-                                        tint = MuseColors.OnTeal,
+                                        tint = MuseColors.TealInk,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -720,7 +722,10 @@ private fun MobileFloatingNavDock(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(30.dp),
-        color = MuseColors.Teal,
+        // v1.9.159: bar bawah gelap ikut surface tema; aksen hanya
+        // di pil tab terpilih.
+        color = MuseColors.SurfaceWhite,
+        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
         shadowElevation = 6.dp
     ) {
         Row(
@@ -894,8 +899,11 @@ internal fun MonitorHeaderBlock(
         }
 
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MuseColors.Teal,
+            shape = RoundedCornerShape(20.dp),
+            // v1.9.159: header gelap ikut surface tema (bukan blok
+            // aksen terang besar), lebih ringkas.
+            color = MuseColors.SurfaceWhite,
+            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             // v1.9.22: isi header (logo + judul + refresh) diratakan ke
@@ -906,7 +914,7 @@ internal fun MonitorHeaderBlock(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)),
+                    .clip(RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 // v1.9.78: motif header (gambar Yagi, putih transparan)
@@ -914,25 +922,15 @@ internal fun MonitorHeaderBlock(
                 Image(
                     painter = painterResource(R.drawable.header_motif),
                     contentDescription = null,
-                    modifier = Modifier.matchParentSize(),
+                    // v1.9.159: motif diredupkan di header gelap.
+                    modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.35f },
                     contentScale = ContentScale.Crop
-                )
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 28.dp, y = (-36).dp)
-                        .size(96.dp)
-                        .clip(CircleShape)
-                        // v1.9.69: cakram kuning ikut warna tema — jadi
-                        // menyatu dengan banner (aksen), bukan kuning.
-                        .background(MuseColors.Teal)
                 )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -945,7 +943,7 @@ internal fun MonitorHeaderBlock(
                     Image(
                         painter = painterResource(R.drawable.ic_muse_logo),
                         contentDescription = null,
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(40.dp),
                         contentScale = ContentScale.Fit
                     )
 
@@ -957,10 +955,8 @@ internal fun MonitorHeaderBlock(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.headlineSmall,
-                            // v1.9.28: warna teks judul ngikut warna
-                            // background utama (CanvasBg navy gelap) —
-                            // teks gelap di atas kartu tosca.
-                            color = MuseColors.CanvasBg,
+                            // v1.9.159: judul terang di atas header gelap.
+                            color = MuseColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -971,8 +967,8 @@ internal fun MonitorHeaderBlock(
                             // (OnTeal) + teks terang (TealInk) — latar
                             // warna pil ngga keliatan di atas banner
                             // aksen (Ungu: pil lavender ≈ banner).
-                            telemetry.museOnline == true -> Triple(MuseColors.OnTeal, MuseColors.TealInk, "Online")
-                            telemetry.museOnline == false -> Triple(MuseColors.OnTeal, MuseColors.TealInk, "Offline")
+                            telemetry.museOnline == true -> Triple(MuseColors.TealSoft, MuseColors.TealInk, "Online")
+                            telemetry.museOnline == false -> Triple(MuseColors.TealSoft, MuseColors.TealInk, "Offline")
                             else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
                         }
                         Surface(
@@ -991,21 +987,19 @@ internal fun MonitorHeaderBlock(
                     Surface(
                         onClick = onRefresh,
                         shape = CircleShape,
-                        // v1.9.69: tombol refresh ikut warna tema — latar
-                        // warna lawan aksen (OnTeal) supaya tetap
-                        // keliatan di atas banner aksen, ikon aksen.
-                        color = MuseColors.OnTeal,
-                        border = BorderStroke(2.dp, MuseColors.Teal)
+                        // v1.9.159: refresh gelap ringkas di header gelap.
+                        color = MuseColors.SurfaceSand,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                     ) {
                         Box(
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(40.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Segarkan telemetri",
-                                tint = MuseColors.Teal,
-                                modifier = Modifier.size(24.dp)
+                                tint = MuseColors.TealInk,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -1025,7 +1019,10 @@ private fun DarkPillFilterDock(
 ) {
     Surface(
         shape = CircleShape,
-        color = MuseColors.Teal,
+        // v1.9.159: bar filter gelap ikut surface tema; aksen hanya
+        // di pil terpilih.
+        color = MuseColors.SurfaceWhite,
+        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
