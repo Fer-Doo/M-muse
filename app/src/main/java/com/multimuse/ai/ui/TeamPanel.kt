@@ -391,7 +391,7 @@ fun TeamFeaturesDialog(
                         if (stats.isEmpty()) {
                             Text("Belum ada aktivitas 7 hari terakhir.", color = MuseColors.TextSecondary, fontSize = 13.sp)
                         } else {
-                            val maxCount = stats.first().value.coerceAtLeast(1)
+                            val maxCount = stats.first().second.coerceAtLeast(1)
                             stats.forEach { (name, count) ->
                                 key(name) {
                                     Row(
