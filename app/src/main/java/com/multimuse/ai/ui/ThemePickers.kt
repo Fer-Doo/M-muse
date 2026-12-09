@@ -147,7 +147,7 @@ fun ThemePillRow(
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                PickerLabel("Card style")
+                PickerLabel("Card")
                 Box(
                     modifier = Modifier
                         .padding(top = 6.dp)
