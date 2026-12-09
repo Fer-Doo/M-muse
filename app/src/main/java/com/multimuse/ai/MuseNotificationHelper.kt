@@ -7,12 +7,21 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
+import com.multimuse.ai.ui.MuseColors
 
 object MuseNotificationHelper {
     const val EXTRA_ACCOUNT_ID = "extra_account_id"
@@ -25,6 +34,61 @@ object MuseNotificationHelper {
 
     /** Riwayat giliran per grup (di memori) untuk gaya percakapan notifikasi. */
     private val relayHistories = mutableMapOf<String, MutableList<RelayTurn>>()
+
+    /** Cache avatar notifikasi per warna ring (maks. preset aksen + default). */
+    private val avatarCache = mutableMapOf<Int, Bitmap>()
+
+    /**
+     * Avatar pengirim seperti di chat (v1.9.161): logo M Muse dengan ring
+     * warna aksen/border akun, bukan lingkaran putih inisial bawaan sistem.
+     * Pengirim tak dikenal memakai ring warna default tema.
+     */
+    private fun senderPerson(context: Context, sender: String): Person {
+        val account = runCatching {
+            AccountRepository(context).loadAccounts().firstOrNull {
+                it.label.equals(sender, ignoreCase = true) ||
+                    it.detectedName?.equals(sender, ignoreCase = true) == true
+            }
+        }.getOrNull()
+        val ringArgb = account?.accentColor?.toArgb() ?: MuseColors.Teal.toArgb()
+        return Person.Builder()
+            .setName(sender)
+            .setIcon(IconCompat.createWithBitmap(avatarBitmap(context, ringArgb)))
+            .build()
+    }
+
+    private fun avatarBitmap(context: Context, ringArgb: Int): Bitmap =
+        avatarCache.getOrPut(ringArgb) {
+            val size = 192
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            // Logo M memenuhi lingkaran (padding 2dp dari 30dp seperti chat).
+            val inset = size * 2f / 30f
+            val clip = Path().apply {
+                addCircle(size / 2f, size / 2f, size / 2f - inset, Path.Direction.CW)
+            }
+            canvas.save()
+            canvas.clipPath(clip)
+            BitmapFactory.decodeResource(context.resources, R.drawable.ic_muse_logo)?.let { logo ->
+                canvas.drawBitmap(
+                    logo, null,
+                    RectF(inset, inset, size - inset, size - inset),
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                )
+            }
+            canvas.restore()
+            // Ring border 2dp dari 30dp seperti avatar chat.
+            val stroke = size * 2f / 30f
+            canvas.drawCircle(
+                size / 2f, size / 2f, size / 2f - stroke / 2f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                    color = ringArgb
+                }
+            )
+            bitmap
+        }
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -188,7 +252,7 @@ object MuseNotificationHelper {
                 NotificationCompat.MessagingStyle.Message(
                     turn.text,
                     turn.timeMs,
-                    Person.Builder().setName(turn.sender).build()
+                    senderPerson(context, turn.sender)
                 )
             )
         }
@@ -210,8 +274,25 @@ object MuseNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val lastSender = history.lastOrNull()?.sender
         val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.mipmap.ic_launcher)
+            .apply {
+                if (lastSender != null) {
+                    val account = runCatching {
+                        AccountRepository(context).loadAccounts().firstOrNull {
+                            it.label.equals(lastSender, ignoreCase = true) ||
+                                it.detectedName?.equals(lastSender, ignoreCase = true) == true
+                        }
+                    }.getOrNull()
+                    setLargeIcon(
+                        avatarBitmap(
+                            context,
+                            account?.accentColor?.toArgb() ?: MuseColors.Teal.toArgb()
+                        )
+                    )
+                }
+            }
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
