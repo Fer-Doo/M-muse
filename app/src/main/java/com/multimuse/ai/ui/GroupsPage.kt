@@ -828,14 +828,31 @@ private fun GroupChatView(
     // v1.9.138: tampilkan 200 pesan terakhir dulu, sisanya dimuat
     // bertahap — daftar panjang tidak lagi dirender semua sekaligus.
     var showCount by remember(group.id) { mutableStateOf(120) }
-    // v1.9.149: lama aktif di grup ini, berjalan real time tiap detik
-    // selama layar grup terbuka; reset saat masuk grup lain.
-    var activeSeconds by remember(group.id) { mutableStateOf(0) }
+    // v1.9.150: history aktif tiap anggota dari pesan terakhirnya di
+    // grup ini; label "(5 m lalu)" di chip diperbarui real time tiap detik.
+    val lastActiveByMemberId = remember(messages, members) {
+        fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val byKey = buildMap {
+            members.forEach { m ->
+                put(norm(m.id), m.id)
+                put(norm(m.label), m.id)
+                m.detectedName?.takeIf { it.isNotBlank() }?.let { put(norm(it), m.id) }
+            }
+        }
+        val result = mutableMapOf<String, Long>()
+        messages.forEach { msg ->
+            if (msg.epochMs <= 0L || msg.senderId == "user" || msg.senderId == "system") return@forEach
+            val memberId = byKey[norm(msg.senderId.removePrefix("bridge:"))]
+                ?: byKey[norm(msg.senderLabel)] ?: return@forEach
+            if (msg.epochMs > (result[memberId] ?: 0L)) result[memberId] = msg.epochMs
+        }
+        result
+    }
+    var nowMs by remember(group.id) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(group.id) {
-        activeSeconds = 0
         while (true) {
             delay(1000)
-            activeSeconds++
+            nowMs = System.currentTimeMillis()
         }
     }
     val displayMessages = remember(visibleMessages, showCount, chatQuery) {
@@ -927,12 +944,6 @@ private fun GroupChatView(
                         )
                     }
                 }
-                // v1.9.149: teks kecil hijau lama aktif (menit:detik) real time.
-                Text(
-                    text = "Aktif %02d:%02d".format(activeSeconds / 60, activeSeconds % 60),
-                    fontSize = 10.sp,
-                    color = Color(0xFF2ECC71)
-                )
             }
             Surface(
                 onClick = { showTaskDialog = true },
@@ -1019,6 +1030,21 @@ private fun GroupChatView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         // v1.9.129: avatar M di chip anggota dihapus (@Paduka), cukup nama + titel.
+                        // v1.9.150: history aktif terakhir, teks kecil hijau.
+                        lastActiveByMemberId[member.id]?.let { lastMs ->
+                            val diffSec = ((nowMs - lastMs) / 1000).coerceAtLeast(0)
+                            val ago = when {
+                                diffSec < 60 -> "($diffSec d lalu)"
+                                diffSec < 3600 -> "(${diffSec / 60} m lalu)"
+                                diffSec < 86400 -> "(${diffSec / 3600} j lalu)"
+                                else -> "(${diffSec / 86400} h lalu)"
+                            }
+                            Text(
+                                text = ago,
+                                fontSize = 10.sp,
+                                color = Color(0xFF2ECC71)
+                            )
+                        }
                         Text(
                             text = member.label,
                             fontSize = 12.sp,
