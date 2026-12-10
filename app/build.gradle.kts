@@ -21,8 +21,8 @@ android {
         applicationId = "com.multimuse.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 238
-        versionName = "1.9.199"
+        versionCode = 239
+        versionName = "1.9.200"
     }
 
     signingConfigs {
@@ -68,6 +68,11 @@ android {
             dimension = "app"
             applicationId = "com.multimuse.ai"
             resValue("string", "app_name", "Muse Multi")
+        }
+        create("mus") {
+            dimension = "app"
+            applicationId = "com.mus.multi"
+            resValue("string", "app_name", "M US")
         }
         create("pandora") {
             dimension = "app"
