@@ -1090,7 +1090,7 @@ private fun GroupChatView(
                             Text(
                                 text = member.title,
                                 fontSize = 11.sp,
-                                color = MuseColors.TextSecondary,
+                                color = Color(0xFFF6B531),
                                 maxLines = 1
                             )
                         }
