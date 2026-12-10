@@ -650,7 +650,7 @@ private fun AccountsPage(
             top = 12.dp,
             bottom = 112.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(if (cardLayout == CardStyle.CARD3) 8.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (selectedFilter == AccountFilter.PRIVATE_CHAT) 6.dp else if (cardLayout == CardStyle.CARD3) 8.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(if (cardLayout == CardStyle.CARD3) 8.dp else 12.dp)
     ) {
         item(key = "accounts_header", span = { GridItemSpan(gridColumns) }, contentType = "header") {
@@ -952,8 +952,8 @@ private fun AccountsPage(
                 }
                 val selected = key in selectedPrivateKeys
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MuseColors.SurfaceWhite,
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Transparent,
                     border = BorderStroke(
                         if (selected) 2.dp else 1.dp,
                         if (selected) MuseColors.Teal else MuseColors.BorderSubtle
@@ -980,39 +980,39 @@ private fun AccountsPage(
                             }
                         )
                 ) {
-                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         AccountAvatar(
-                            account = account, label = name, size = 48.dp,
+                            account = account, label = name, size = 40.dp,
                             ringColor = account?.accentColor ?: MuseColors.Teal,
                             uriOverride = com.multimuse.ai.ProfilePhotoStore.get(pinContext, name)
                                 ?: account?.detectedName?.let { detected ->
                                     com.multimuse.ai.ProfilePhotoStore.get(pinContext, detected)
                                 }
                         )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (key in pinnedPrivateKeys) {
                                     Icon(
                                         imageVector = Icons.Rounded.PushPin,
                                         contentDescription = "Disematkan",
                                         tint = MuseColors.Teal,
-                                        modifier = Modifier.size(13.dp)
+                                        modifier = Modifier.size(12.dp)
                                     )
                                 }
-                                Text(name, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(name, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Text(
                                 last?.text?.ifBlank { account?.lastMessagePreview ?: "Chat pribadi via Bridge" }
                                     ?: account?.lastMessagePreview?.ifBlank { "Ketuk untuk membuka chat pribadi" }
                                     ?: "Chat pribadi via Bridge",
-                                color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                color = MuseColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text((last?.epochMs ?: account?.lastOpenedEpochMs ?: 0L).takeIf { it > 0 }?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", color = MuseColors.TextSecondary, fontSize = 12.sp)
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text((last?.epochMs ?: account?.lastOpenedEpochMs ?: 0L).takeIf { it > 0 }?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", color = MuseColors.TextSecondary, fontSize = 11.sp)
                             if ((account?.unreadCount ?: 0) > 0) {
                                 Surface(shape = CircleShape, color = MuseColors.Teal) {
-                                    Text("${account!!.unreadCount}", color = MuseColors.OnTeal, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                                    Text("${account!!.unreadCount}", color = MuseColors.OnTeal, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
                                 }
                             }
                         }
