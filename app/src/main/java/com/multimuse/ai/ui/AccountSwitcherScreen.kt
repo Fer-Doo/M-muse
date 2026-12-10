@@ -136,6 +136,7 @@ fun AccountSwitcherScreen(
     onFilterSelected: (AccountFilter) -> Unit,
     onRefreshTelemetry: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
+    onOpenPrivateChat: (MuseAccount) -> Unit,
     onAddAccountClick: () -> Unit,
     onRenameAccount: (MuseAccount, String) -> Unit,
     onSetAccountTitle: (MuseAccount, String) -> Unit,
@@ -213,6 +214,9 @@ fun AccountSwitcherScreen(
                         onFilterSelected = onFilterSelected,
                         onRefreshTelemetry = onRefreshTelemetry,
                         onOpenAccount = onOpenAccount,
+                        onOpenPrivateChat = onOpenPrivateChat,
+                        groups = groups,
+                        groupMessages = groupMessages,
                         onAddAccountClick = onAddAccountClick,
                         onRename = { renamingAccount = it },
                         onKasihTitel = { titleAccount = it; titleInput = it.title.orEmpty() },
@@ -220,7 +224,7 @@ fun AccountSwitcherScreen(
                         onDelete = { deletingAccount = it },
                         onReorderAccounts = onReorderAccounts,
                         onCreateGroup = onCreateGroup,
-                        projectCount = groups.size
+                        projectCount = groups.count { it.privateAccountId == null }
                     )
 
                     HomeTab.GROUPS -> key(groupOpenTick) { GroupsPage(
@@ -307,7 +311,7 @@ fun AccountSwitcherScreen(
                     MobileFloatingNavDock(
                         selectedTab = selectedHomeTab,
                         accountsCount = accounts.size,
-                        groupsCount = groups.size,
+                        groupsCount = groups.count { it.privateAccountId == null },
                         warmCount = warmAccountIds.size,
                         museOnline = telemetry.museOnline,
                         onTabSelected = onHomeTabSelected,
@@ -450,6 +454,9 @@ private fun AccountsPage(
     onFilterSelected: (AccountFilter) -> Unit,
     onRefreshTelemetry: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
+    onOpenPrivateChat: (MuseAccount) -> Unit,
+    groups: List<LocalGroup>,
+    groupMessages: List<LocalGroupMessage>,
     onAddAccountClick: () -> Unit,
     onRename: (MuseAccount) -> Unit,
     onKasihTitel: (MuseAccount) -> Unit,
@@ -668,17 +675,17 @@ private fun AccountsPage(
             }
         } else if (selectedFilter == AccountFilter.PRIVATE_CHAT) {
             items(items = displayAccounts, key = { it.id }, span = { GridItemSpan(gridColumns) }, contentType = { "private_chat_row" }) { account ->
-                Surface(onClick = { onOpenAccount(account) }, shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
+                Surface(onClick = { onOpenPrivateChat(account) }, shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(modifier = Modifier.size(48.dp).clip(CircleShape).border(2.dp, account.accentColor, CircleShape), contentAlignment = Alignment.Center) {
                             Image(painter = painterResource(R.drawable.ic_muse_logo), contentDescription = account.label, modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(account.label, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(account.lastMessagePreview.ifBlank { "Ketuk untuk membuka chat pribadi" }, color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(groupMessages.lastOrNull { it.groupId == "private_${account.id}" }?.text?.ifBlank { account.lastMessagePreview } ?: account.lastMessagePreview.ifBlank { "Ketuk untuk membuka chat pribadi" }, color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (account.lastOpenedEpochMs > 0) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(account.lastOpenedEpochMs)) else "", color = MuseColors.TextSecondary, fontSize = 12.sp)
+                            Text((groupMessages.lastOrNull { it.groupId == "private_${account.id}" }?.epochMs ?: account.lastOpenedEpochMs).takeIf { it > 0 }?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", color = MuseColors.TextSecondary, fontSize = 12.sp)
                             if (account.unreadCount > 0) {
                                 Surface(shape = CircleShape, color = MuseColors.Teal) {
                                     Text("${account.unreadCount}", color = MuseColors.OnTeal, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))

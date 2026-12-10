@@ -97,7 +97,7 @@ class RelayEngine(
         val group = groupLoader(initialRun.groupId)
             ?: return RelayOutcome.Failed("grup tidak ditemukan.")
         val members = group.memberIds.mapNotNull { id -> accountsProvider().firstOrNull { it.id == id } }
-        if (members.size < 2) return RelayOutcome.Failed("butuh minimal 2 akun anggota di grup ini.")
+        if (members.isEmpty() || (group.privateAccountId == null && members.size < 2)) return RelayOutcome.Failed("butuh minimal 2 akun anggota di grup ini.")
         val qaMode = initialRun.qaMode
         val rounds = if (qaMode) 1 else initialRun.rounds.coerceIn(1, 100)
         val transcript = initialRun.transcript.toMutableList()
@@ -113,7 +113,7 @@ class RelayEngine(
         )
         persist()
         try {
-            if (!initialRun.startMessageSent && !initialRun.isAuto) {
+            if (!initialRun.startMessageSent && !initialRun.isAuto && group.privateAccountId == null) {
                 callbacks.onMessage(
                     group, "Sistem",
                     "Rotasi dimulai • $rounds putaran • ${members.size} akun" +
@@ -149,9 +149,14 @@ class RelayEngine(
                     callbacks.onStageAccount(member.id)
                     callbacks.onStatus(
                         statusTextFor?.invoke(member, round, rounds)
-                            ?: "Giliran ${member.label} • putaran $round/$rounds…"
+                            ?: if (group.privateAccountId != null) "Menunggu balasan ${member.label}…"
+                            else "Giliran ${member.label} • putaran $round/$rounds…"
                     )
-                    val prompt = if (qaMode) {
+                    // v1.9.173: chat pribadi = pesan langsung apa adanya,
+                    // tanpa bingkai grup/batas kata.
+                    val prompt = if (group.privateAccountId != null) {
+                        initialRun.triggerText
+                    } else if (qaMode) {
                         GroupRelay.buildQaPrompt(member.label, group.name, initialRun.triggerText)
                     } else {
                         GroupRelay.buildPrompt(

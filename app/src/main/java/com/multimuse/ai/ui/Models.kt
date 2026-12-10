@@ -135,7 +135,10 @@ data class LocalGroup(
     /** Grup disematkan di atas daftar. */
     val pinned: Boolean = false,
     /** Jalur grup: "webview" (rotasi akun) atau "bridge" (Muse Talk Bridge). */
-    val transportMode: String = "webview"
+    val transportMode: String = "webview",
+    /** v1.9.173: chat pribadi satu akun (id akun tujuan), null = grup biasa.
+     *  Ditampilkan seperti chat grup, disembunyikan dari daftar grup. */
+    val privateAccountId: String? = null
 )
 
 @Immutable

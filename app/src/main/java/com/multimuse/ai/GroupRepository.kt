@@ -35,7 +35,8 @@ class GroupRepository(context: Context) {
                             autoMaxTurns = obj.optInt("autoMaxTurns", 50).coerceIn(1, 100),
                             autoDelaySec = obj.optInt("autoDelaySec", 15).coerceIn(0, 120),
                             pinned = obj.optBoolean("pinned", false),
-                            transportMode = obj.optString("transportMode", "webview")
+                            transportMode = obj.optString("transportMode", "webview"),
+                            privateAccountId = obj.optString("privateAccountId").takeIf { it.isNotEmpty() }
                         )
                     )
                 }
@@ -63,6 +64,7 @@ class GroupRepository(context: Context) {
                     .put("autoDelaySec", group.autoDelaySec)
                     .put("pinned", group.pinned)
                     .put("transportMode", group.transportMode)
+                    .put("privateAccountId", group.privateAccountId)
             )
         }
         prefs.edit().putString(KEY_GROUPS, array.toString()).apply()

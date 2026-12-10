@@ -405,6 +405,7 @@ class MainActivity : ComponentActivity() {
                         onFilterSelected = { selectedFilter = it },
                         onRefreshTelemetry = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
                         onOpenAccount = { target -> openAccount(target) },
+                        onOpenPrivateChat = { target -> openPrivateChat(target) },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
                         onSetAccountTitle = { target, title -> setAccountTitle(target, title) },
@@ -704,6 +705,42 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** v1.9.173: chat pribadi memakai tampilan chat grup, TIDAK membuka
+     *  WebView. Satu ruang per akun (anggota tunggal), riwayat tersimpan
+     *  lokal seperti pesan grup; kirim lewat relay satu anggota. */
+    private fun openPrivateChat(account: MuseAccount) {
+        val privateId = "private_${account.id}"
+        val existing = groups.firstOrNull { it.id == privateId }
+        if (existing == null) {
+            val group = LocalGroup(
+                id = privateId,
+                name = account.label,
+                memberIds = listOf(account.id),
+                createdAtEpochMs = System.currentTimeMillis(),
+                relayEnabled = true,
+                relayRounds = 1,
+                qaMode = true,
+                transportMode = "webview",
+                privateAccountId = account.id
+            )
+            groups = groups + group
+            groupRepository.saveGroups(groups)
+        } else if (existing.name != account.label || existing.privateAccountId != account.id) {
+            groups = groups.map {
+                if (it.id == privateId) it.copy(
+                    name = account.label,
+                    memberIds = listOf(account.id),
+                    relayEnabled = true,
+                    qaMode = true,
+                    privateAccountId = account.id
+                ) else it
+            }
+            groupRepository.saveGroups(groups)
+        }
+        GroupChatNavigation.pendingOpenGroupId = privateId
+        selectedHomeTab = HomeTab.GROUPS
+    }
+
     private fun createGroup(name: String, memberIds: List<String>) {
         val group = LocalGroup(
             id = groupRepository.newGroupId(),
@@ -769,7 +806,7 @@ class MainActivity : ComponentActivity() {
             sendBridgeMessage(group, bridgeText, attachment)
             return
         }
-        if (group.relayEnabled && relayRunningGroupId != group.id) {
+        if ((group.relayEnabled || group.privateAccountId != null) && relayRunningGroupId != group.id) {
             val quotePrefix = replyTo?.let {
                 "[membalas ${it.senderLabel}: ${BridgeQuote.displayText(it.text).take(200)}] "
             } ?: ""
@@ -1244,7 +1281,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startRelay(group: LocalGroup, triggerText: String, triggerAttachmentUri: Uri? = null) {
         val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
-        if (members.size < 2) {
+        if (members.isEmpty() || (group.privateAccountId == null && members.size < 2)) {
             appendGroupMessage(group, "Sistem", "Rotasi butuh minimal 2 akun anggota di grup ini.")
             return
         }

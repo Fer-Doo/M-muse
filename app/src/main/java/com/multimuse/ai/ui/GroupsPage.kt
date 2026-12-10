@@ -167,7 +167,7 @@ fun GroupsPage(
     onShareTechLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var openGroupId by remember { mutableStateOf(groups.firstOrNull { it.pinned }?.id) }
+    var openGroupId by remember { mutableStateOf(groups.firstOrNull { it.pinned && it.privateAccountId == null }?.id) }
     var showCreate by remember { mutableStateOf(false) }
     val openGroup = groups.firstOrNull { it.id == openGroupId }
 
@@ -191,7 +191,12 @@ fun GroupsPage(
             group = openGroup,
             accounts = accounts,
             messages = remember(messages, openGroup.id) { messages.filter { it.groupId == openGroup.id } },
-            onBack = onBackToMain,
+            onBack = {
+                // v1.9.173: kembali dari chat pribadi ke daftar Chat pribadi,
+                // jangan sampai tab Grup nanti membuka chat pribadi lagi.
+                if (openGroup.privateAccountId != null) openGroupId = null
+                onBackToMain()
+            },
             onDelete = {
                 onDeleteGroup(openGroup)
                 openGroupId = null
@@ -267,7 +272,7 @@ private fun GroupListView(
     var editGroup by remember { mutableStateOf<LocalGroup?>(null) }
     var groupQuery by remember { mutableStateOf("") }
     var showGroupSearch by remember { mutableStateOf(false) }
-    val visibleGroups = groups.filter { group ->
+    val visibleGroups = groups.filter { it.privateAccountId == null }.filter { group ->
         val query = groupQuery.trim()
         query.isEmpty() || group.name.contains(query, ignoreCase = true) ||
             accounts.any { it.id in group.memberIds && it.label.contains(query, ignoreCase = true) } ||
