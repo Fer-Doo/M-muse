@@ -26,8 +26,10 @@ import com.multimuse.ai.ui.MuseColors
 object MuseNotificationHelper {
     const val EXTRA_ACCOUNT_ID = "extra_account_id"
     const val EXTRA_GROUP_ID = "extra_group_id"
+    const val EXTRA_MESSAGE_ID = "extra_message_id"
     private const val CHANNEL_MESSAGES = "muse_incoming_messages"
     private const val CHANNEL_APPROVALS = "muse_approvals"
+    private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
 
     private data class RelayTurn(val sender: String, val text: String, val timeMs: Long)
@@ -110,8 +112,16 @@ object MuseNotificationHelper {
             description = "Notifikasi permintaan persetujuan (Approvals) yang menunggu tindakan"
         }
 
+        val mentionChannel = NotificationChannel(
+            CHANNEL_MENTIONS,
+            "Mention Bos",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Notifikasi saat anggota men-tag @bos atau @all"
+        }
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
+        manager.createNotificationChannel(mentionChannel)
     }
 
 
@@ -307,6 +317,51 @@ object MuseNotificationHelper {
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
+        }
+    }
+
+    /** v1.9.166: @bos/@all (case-insensitive) di teks pesan. */
+    fun mentionsBos(text: String): Boolean =
+        Regex("(?i)(?<![A-Za-z0-9_.-])@(bos|all)(?![A-Za-z0-9_.-])")
+            .containsMatchIn(text)
+
+    /** Notifikasi mention khusus; ketuk membuka grup + pesan mention. */
+    fun showMention(
+        context: Context,
+        groupId: String,
+        groupName: String,
+        sender: String,
+        text: String,
+        localMessageId: String
+    ) {
+        if (!canPostNotifications(context)) return
+        ensureChannels(context)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            data = Uri.parse("musemulti://group/$groupId/mention/$localMessageId")
+            putExtra(EXTRA_GROUP_ID, groupId)
+            putExtra(EXTRA_MESSAGE_ID, localMessageId)
+        }
+        val pending = PendingIntent.getActivity(
+            context, ("mention_$localMessageId").hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_MENTIONS)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("$sender men-tag kamu • $groupName")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(("mention_$localMessageId").hashCode(), notification)
         }
     }
 

@@ -857,7 +857,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // v1.9.138: satu batch = satu update state + satu simpan,
                 // bukan per pesan (serialize semua pesan + transkrip tiap balasan).
-                appendBridgeMessages(group, visibleMessages.map { message ->
+                val localBridgeMessages = visibleMessages.map { message ->
                     LocalGroupMessage(
                         id = groupRepository.newMessageId(),
                         groupId = group.id,
@@ -870,7 +870,22 @@ class MainActivity : ComponentActivity() {
                         attachmentMime = message.attachmentMime,
                         attachmentSize = message.attachmentSize
                     )
-                })
+                }
+                appendBridgeMessages(group, localBridgeMessages)
+                if (cursorBefore != 0L) {
+                    localBridgeMessages.filter {
+                        MuseNotificationHelper.mentionsBos(it.text)
+                    }.forEach { local ->
+                        MuseNotificationHelper.showMention(
+                            context = applicationContext,
+                            groupId = group.id,
+                            groupName = group.name,
+                            sender = local.senderLabel,
+                            text = local.text,
+                            localMessageId = local.id
+                        )
+                    }
+                }
                 if (
                     cursorBefore != 0L && visibleMessages.isNotEmpty() &&
                     !(GroupChatNavigation.appInForeground &&
@@ -1877,6 +1892,8 @@ class MainActivity : ComponentActivity() {
             showPermissionsOnboarding = false
             selectedHomeTab = HomeTab.GROUPS
             GroupChatNavigation.pendingOpenGroupId = targetGroupId
+            GroupChatNavigation.pendingMentionMessageId =
+                intent.getStringExtra(MuseNotificationHelper.EXTRA_MESSAGE_ID)
             GroupChatNavigation.openRequestTick++
             return
         }

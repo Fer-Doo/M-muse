@@ -121,9 +121,9 @@ class BridgePollingService : Service() {
                     anyVisible = true
                     val messages = allMessages
                         ?: groupRepository.loadMessages().toMutableList().also { allMessages = it }
+                    val localCreated = mutableListOf<LocalGroupMessage>()
                     visibleMessages.forEach { message ->
-                        messages.add(
-                            LocalGroupMessage(
+                        val local = LocalGroupMessage(
                                 id = groupRepository.newMessageId(),
                                 groupId = group.id,
                                 senderLabel = message.from,
@@ -135,7 +135,8 @@ class BridgePollingService : Service() {
                                 attachmentMime = message.attachmentMime,
                                 attachmentSize = message.attachmentSize
                             )
-                        )
+                        localCreated.add(local)
+                        messages.add(local)
                         if (message.text.contains("skill-count", ignoreCase = true)) {
                             runCatching { TeamStore.importEmbeddedSkillCounts(this, message.text) }
                         }
@@ -148,6 +149,20 @@ class BridgePollingService : Service() {
                         emptyList()
                     } else {
                         visibleMessages.filter { notifiedMessageIds.add(it.id) }
+                    }
+                    if (cursor != 0L) {
+                        localCreated.filter {
+                            MuseNotificationHelper.mentionsBos(it.text)
+                        }.forEach { local ->
+                            MuseNotificationHelper.showMention(
+                                context = applicationContext,
+                                groupId = group.id,
+                                groupName = group.name,
+                                sender = local.senderLabel,
+                                text = local.text,
+                                localMessageId = local.id
+                            )
+                        }
                     }
                     if (
                         fresh.isNotEmpty() &&

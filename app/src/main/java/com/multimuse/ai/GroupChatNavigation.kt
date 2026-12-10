@@ -29,4 +29,7 @@ object GroupChatNavigation {
      * mendarat di ruangan grup walau app sedang terbuka.
      */
     var openRequestTick by mutableIntStateOf(0)
+
+    /** v1.9.166: pesan mention (@bos/@all) tujuan ketukan notifikasi. */
+    var pendingMentionMessageId by mutableStateOf<String?>(null)
 }

@@ -875,6 +875,26 @@ private fun GroupChatView(
         }
     }
 
+    // v1.9.166: ketukan notifikasi mention -> scroll + highlight pesan.
+    var highlightedMessageId by remember(group.id) { mutableStateOf<String?>(null) }
+    val pendingMentionId = GroupChatNavigation.pendingMentionMessageId
+    LaunchedEffect(pendingMentionId, visibleMessages.size) {
+        val targetId = pendingMentionId ?: return@LaunchedEffect
+        val visibleIndex = visibleMessages.indexOfFirst { it.id == targetId }
+        if (visibleIndex < 0) return@LaunchedEffect
+        val needed = visibleMessages.size - visibleIndex
+        if (needed > showCount) showCount = needed + 20
+        highlightedMessageId = targetId
+        delay(350)
+        val shown = visibleMessages.takeLast(showCount)
+        val displayIndex = shown.indexOfFirst { it.id == targetId }
+        if (displayIndex >= 0) {
+            val loadOlder = if (shown.size < visibleMessages.size) 1 else 0
+            listState.scrollToItem(loadOlder + displayIndex)
+        }
+        GroupChatNavigation.pendingMentionMessageId = null
+    }
+
     // Pesan baru (termasuk yang baru dikirim/enter) langsung kelihatan:
     // kunci id pesan terakhir, bukan ukuran daftar — daftar dibatasi
     // showCount jadi ukurannya tetap saat pesan baru masuk.
@@ -1588,7 +1608,8 @@ private fun GroupChatView(
                         (messageIndexById[message.id] ?: -1) in 0 until lastReplyIndex,
                     onOpenAttachment = bubbleOnOpenAttachment,
                     onReply = bubbleOnReply,
-                    selected = message.id in selectedMessageIds,
+                    selected = message.id in selectedMessageIds ||
+                        message.id == highlightedMessageId,
                     selectionMode = selectedMessageIds.isNotEmpty(),
                     onCopy = bubbleOnCopy,
                     onSelect = bubbleOnSelect,
@@ -2936,12 +2957,33 @@ private fun GroupComposer(
                 mentionQuery.isEmpty() || it.label.contains(mentionQuery, ignoreCase = true)
             }.take(6)
         }
-        if (mentionCandidates.isNotEmpty()) {
+        if (mentionQuery != null && (mentionCandidates.isNotEmpty() || "all".startsWith(mentionQuery, ignoreCase = true))) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if ("all".startsWith(mentionQuery.orEmpty(), ignoreCase = true)) {
+                    item(key = "mention_all") {
+                        Surface(
+                            onClick = {
+                                val prefix = draft.dropLast(mentionToken.length)
+                                draft = prefix + "@all "
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MuseColors.Teal,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Text(
+                                text = "@all",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MuseColors.OnTeal
+                            )
+                        }
+                    }
+                }
                 items(mentionCandidates, key = { it.id }) { member ->
                     Surface(
                         onClick = {
