@@ -424,6 +424,9 @@ class MainActivity : ComponentActivity() {
                         onChangeAccountPhoto = { target, uriString ->
                             setAccountPhoto(target, uriString)
                         },
+                        onChangeSenderPhoto = { senderName, uriString ->
+                            setSenderPhoto(senderName, uriString)
+                        },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
                         onSetAccountTitle = { target, title -> setAccountTitle(target, title) },
@@ -795,6 +798,24 @@ class MainActivity : ComponentActivity() {
         accountRepository.saveAccounts(accounts)
     }
 
+    /** v1.9.173: Bos mengganti foto profil anggota Bridge dari app. */
+    private fun setSenderPhoto(senderName: String, uriString: String) {
+        val savedUri = runCatching {
+            val dir = java.io.File(filesDir, "avatars").apply { mkdirs() }
+            val out = java.io.File(
+                dir,
+                "bridge_${PrivateBridge.normalize(senderName)}_${System.currentTimeMillis()}.img"
+            )
+            contentResolver.openInputStream(android.net.Uri.parse(uriString))?.use { input ->
+                out.outputStream().use { input.copyTo(it) }
+            } ?: return
+            android.net.Uri.fromFile(out).toString()
+        }.getOrNull() ?: return
+        ProfilePhotoStore.set(this, senderName, savedUri)
+        // Paksa recompose daftar/bubble supaya foto baru tampil.
+        groupMessages = groupMessages.toList()
+    }
+
     private fun createGroup(name: String, memberIds: List<String>) {
         val group = LocalGroup(
             id = groupRepository.newGroupId(),
@@ -993,11 +1014,21 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                 }
+                withContext(Dispatchers.IO) {
+                    nonTeamMessages.forEach { message ->
+                        if (ProfilePhotoStore.parseMarkerUrl(message.text) != null) {
+                            ProfilePhotoStore.applyMarker(
+                                this@MainActivity, message.from, message.text
+                            )
+                        }
+                    }
+                }
                 val visibleMessages = if (group.privateAccountId != null) {
                     emptyList()
                 } else {
                     nonTeamMessages.filter {
-                        PrivateBridge.parseToBos(it.text) == null
+                        PrivateBridge.parseToBos(it.text) == null &&
+                            ProfilePhotoStore.parseMarkerUrl(it.text) == null
                     }
                 }
                 // v1.9.138: satu batch = satu update state + satu simpan,

@@ -171,6 +171,7 @@ fun GroupsPage(
     onShareTechLog: () -> Unit,
     onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
     onChangeAccountPhoto: (MuseAccount, String) -> Unit = { _, _ -> },
+    onChangeSenderPhoto: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var openGroupId by remember { mutableStateOf(groups.firstOrNull { it.pinned && it.privateAccountId == null }?.id) }
@@ -239,6 +240,7 @@ fun GroupsPage(
             allGroups = groups,
             onOpenPrivateSender = onOpenPrivateSender,
             onChangeAccountPhoto = onChangeAccountPhoto,
+            onChangeSenderPhoto = onChangeSenderPhoto,
             modifier = modifier
         )
     } else {
@@ -711,6 +713,7 @@ private fun GroupChatView(
     allGroups: List<LocalGroup> = emptyList(),
     onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
     onChangeAccountPhoto: (MuseAccount, String) -> Unit = { _, _ -> },
+    onChangeSenderPhoto: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     // v1.9.138: memo — jangan hitung ulang tiap recompose (lag balasan grup).
@@ -1753,7 +1756,8 @@ private fun GroupChatView(
                             )
                     },
                     onOpenPrivateSender = onOpenPrivateSender,
-                    onChangeAccountPhoto = onChangeAccountPhoto
+                    onChangeAccountPhoto = onChangeAccountPhoto,
+                    onChangeSenderPhoto = onChangeSenderPhoto
                 )
             }
             items(groupPolls.distinctBy { it.id }, key = { "poll_" + it.id }) { poll ->
@@ -2574,7 +2578,8 @@ private fun MessageBubble(
     profileMessages: () -> List<LocalGroupMessage> = { emptyList() },
     sharedGroups: List<LocalGroup> = emptyList(),
     onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
-    onChangeAccountPhoto: (MuseAccount, String) -> Unit = { _, _ -> }
+    onChangeAccountPhoto: (MuseAccount, String) -> Unit = { _, _ -> },
+    onChangeSenderPhoto: (String, String) -> Unit = { _, _ -> }
 ) {
     var showProfile by remember(message.id) { mutableStateOf(false) }
     var menuExpanded by remember(message.id) { mutableStateOf(false) }
@@ -2634,7 +2639,10 @@ private fun MessageBubble(
                 label = message.senderLabel,
                 size = 30.dp,
                 ringColor = member?.accentColor ?: MuseColors.Teal,
-                onClick = { showProfile = true }
+                onClick = { showProfile = true },
+                uriOverride = com.multimuse.ai.ProfilePhotoStore.get(
+                    LocalContext.current, message.senderLabel
+                )
             )
             Column(modifier = Modifier.weight(1f)) {
                 if (!telegram) {
@@ -2748,7 +2756,8 @@ private fun MessageBubble(
                     onOpenPrivateSender(message.senderLabel, member)
                 },
                 onChangePhoto = { uriString ->
-                    member?.let { onChangeAccountPhoto(it, uriString) }
+                    if (member != null) onChangeAccountPhoto(member, uriString)
+                    else onChangeSenderPhoto(message.senderLabel, uriString)
                 }
             ) { showProfile = false }
         }
@@ -2898,23 +2907,22 @@ private fun MemberProfileDialog(
                     label = message.senderLabel,
                     size = 64.dp,
                     ringColor = member?.accentColor ?: MuseColors.Teal,
-                    onClick = if (member != null) {
-                        {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageOnly
-                                )
+                    onClick = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
                             )
-                        }
-                    } else null
-                )
-                if (member != null) {
-                    Text(
-                        "Ketuk foto untuk ganti foto profil",
-                        color = MuseColors.TealInk,
-                        fontSize = 11.sp
+                        )
+                    },
+                    uriOverride = com.multimuse.ai.ProfilePhotoStore.get(
+                        LocalContext.current, message.senderLabel
                     )
-                }
+                )
+                Text(
+                    "Ketuk foto untuk ganti foto profil",
+                    color = MuseColors.TealInk,
+                    fontSize = 11.sp
+                )
                 Text(
                     message.senderLabel,
                     color = MuseColors.TextPrimary,

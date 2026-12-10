@@ -141,6 +141,7 @@ fun AccountSwitcherScreen(
     onOpenPrivateGroup: (LocalGroup) -> Unit,
     onOpenPrivateSender: (String, MuseAccount?) -> Unit,
     onChangeAccountPhoto: (MuseAccount, String) -> Unit,
+    onChangeSenderPhoto: (String, String) -> Unit,
     onAddAccountClick: () -> Unit,
     onRenameAccount: (MuseAccount, String) -> Unit,
     onSetAccountTitle: (MuseAccount, String) -> Unit,
@@ -270,7 +271,8 @@ fun AccountSwitcherScreen(
                         onDownloadTechLog = onDownloadTechLog,
                         onShareTechLog = onShareTechLog,
                         onOpenPrivateSender = onOpenPrivateSender,
-                        onChangeAccountPhoto = onChangeAccountPhoto
+                        onChangeAccountPhoto = onChangeAccountPhoto,
+                        onChangeSenderPhoto = onChangeSenderPhoto
                     ) }
 
                     HomeTab.MONITOR -> MonitorPage(
@@ -726,9 +728,14 @@ private fun AccountsPage(
                 val last = groupMessages.lastOrNull { it.groupId == privateGroup.id }
                 Surface(onClick = { onOpenPrivateGroup(privateGroup) }, shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(modifier = Modifier.size(48.dp).clip(CircleShape).border(2.dp, MuseColors.Teal, CircleShape), contentAlignment = Alignment.Center) {
-                            Image(painter = painterResource(R.drawable.ic_muse_logo), contentDescription = privateGroup.name, modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
-                        }
+                        AccountAvatar(
+                            account = null, label = privateGroup.name,
+                            size = 48.dp, ringColor = MuseColors.Teal,
+                            uriOverride = com.multimuse.ai.ProfilePhotoStore.get(
+                                androidx.compose.ui.platform.LocalContext.current,
+                                privateGroup.name
+                            )
+                        )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(privateGroup.name, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(last?.text?.ifBlank { "Chat pribadi via Bridge" } ?: "Chat pribadi via Bridge", color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

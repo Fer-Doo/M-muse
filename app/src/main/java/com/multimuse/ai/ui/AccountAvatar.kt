@@ -32,11 +32,12 @@ fun AccountAvatar(
     size: Dp,
     ringColor: Color,
     modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    uriOverride: String? = null
 ) {
     val context = LocalContext.current
-    val bitmap = remember(account?.avatarUri) {
-        val uriString = account?.avatarUri ?: return@remember null
+    val bitmap = remember(account?.avatarUri, uriOverride) {
+        val uriString = uriOverride ?: account?.avatarUri ?: return@remember null
         runCatching {
             context.contentResolver.openInputStream(Uri.parse(uriString))?.use {
                 BitmapFactory.decodeStream(it)

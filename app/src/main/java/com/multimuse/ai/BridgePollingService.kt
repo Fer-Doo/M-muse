@@ -161,11 +161,19 @@ class BridgePollingService : Service() {
                         }
                     }
                 }
+                // v1.9.173: marker [foto-profil: URL] dari anggota.
+                nonTeamMessages.forEach { message ->
+                    if (ProfilePhotoStore.parseMarkerUrl(message.text) != null) {
+                        ProfilePhotoStore.applyMarker(this, message.from, message.text)
+                        anyVisible = true
+                    }
+                }
                 val visibleMessages = if (group.id == "__private__") {
                     emptyList()
                 } else {
                     nonTeamMessages.filter {
-                        PrivateBridge.parseToBos(it.text) == null
+                        PrivateBridge.parseToBos(it.text) == null &&
+                            ProfilePhotoStore.parseMarkerUrl(it.text) == null
                     }
                 }
                 if (visibleMessages.isNotEmpty()) {
