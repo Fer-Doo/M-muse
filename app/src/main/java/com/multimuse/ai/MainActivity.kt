@@ -438,6 +438,13 @@ class MainActivity : ComponentActivity() {
             previousHandler?.uncaughtException(thread, error)
         }
         groups = runCatching { groupRepository.loadGroups() }.getOrDefault(emptyList())
+        // v1.9.184: app dibuka (cold start) langsung ke grup yang
+        // di-pin — GroupsPage membuka grup pin itu sendiri. Tanpa
+        // grup pin perilaku lama (tab Akun). Ketukan notifikasi di
+        // handleNotificationIntent tetap menimpa pilihan ini.
+        if (groups.any { it.pinned && it.privateAccountId == null }) {
+            selectedHomeTab = HomeTab.GROUPS
+        }
         groupMessages = runCatching { groupRepository.loadMessages() }.getOrDefault(emptyList())
         // v1.9.36: hapus gelembung info "Grup dibuat/diubah" yang
         // sudah tersimpan (Yagi: "Ini APUS") — gelembung sistem lain
