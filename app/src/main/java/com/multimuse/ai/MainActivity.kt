@@ -1158,7 +1158,7 @@ class MainActivity : ComponentActivity() {
         if (!settings.isConfigured) {
             appendGroupMessage(
                 group, "Sistem",
-                "Realtime belum diatur. Isi Supabase URL, kunci anon, nama anggota, dan token di Pengaturan global."
+                "SKY belum diatur. Isi Supabase URL, kunci anon, nama anggota, dan token di Pengaturan global."
             )
             return
         }
@@ -1198,7 +1198,7 @@ class MainActivity : ComponentActivity() {
                 )
                 appendGroupMessage(
                     group, "Sistem",
-                    "Realtime gagal: ${error.message ?: "tidak diketahui"}"
+                    "SKY gagal: ${error.message ?: "tidak diketahui"}"
                 )
             }
         }

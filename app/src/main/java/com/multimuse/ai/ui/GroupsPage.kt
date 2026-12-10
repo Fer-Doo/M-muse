@@ -547,7 +547,7 @@ internal fun GroupCard(
                 RoleBadge(
                     text = when {
                         group.transportMode == "bridge" -> "Bridge aktif"
-                        group.transportMode == "realtime" -> "Realtime aktif"
+                        group.transportMode == "realtime" -> "SKY aktif"
                         group.qaMode -> "Tanya Jawab"
                         group.relayEnabled -> "Rotasi siap"
                         else -> "Grup lokal"
@@ -983,7 +983,7 @@ private fun GroupChatView(
                     Text(
                         text = if (group.privateAccountId != null) "chat pribadi"
                             else "${members.size} anggota • " +
-                            (if (group.transportMode == "bridge") "bridge" else if (group.transportMode == "realtime") "realtime" else if (group.relayEnabled) "rotasi" else "grup lokal"),
+                            (if (group.transportMode == "bridge") "bridge" else if (group.transportMode == "realtime") "SKY" else if (group.relayEnabled) "rotasi" else "grup lokal"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TealInk
                     )
@@ -1245,7 +1245,7 @@ private fun GroupChatView(
                     listOf(
                         "webview" to "WebView",
                         "bridge" to "Bridge",
-                        "realtime" to "Realtime"
+                        "realtime" to "SKY"
                     ).forEach { (mode, label) ->
                         val selected = group.transportMode == mode
                         Surface(
@@ -1273,7 +1273,7 @@ private fun GroupChatView(
                 }
                 if (group.transportMode == "realtime") {
                     Text(
-                        text = "Pesan dikirim ke backend realtime Supabase Bos. Isi Supabase di Pengaturan global.",
+                        text = "Pesan dikirim ke SKY. Isi Supabase di Pengaturan global.",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary
                     )
