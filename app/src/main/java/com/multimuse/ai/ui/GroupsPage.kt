@@ -1008,7 +1008,7 @@ private fun GroupChatView(
                     size = 42.dp,
                     ringColor = MuseColors.Teal,
                     showRing = false,
-                    onLongClick = {
+                    onClick = {
                         groupPhotoPicker.launch(
                             PickVisualMediaRequest(
                                 ActivityResultContracts.PickVisualMedia.ImageOnly
