@@ -993,14 +993,13 @@ private fun GroupChatView(
                     tint = MuseColors.Teal
                 )
             }
-            // v1.9.188: format tengah — foto + nama + info grup di tengah header.
+            // v1.9.189: format tengah vertikal — foto, nama, rincian.
             Box(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
             if (group.privateAccountId == null) {
                 AccountAvatar(
@@ -1017,7 +1016,7 @@ private fun GroupChatView(
                         )
                     }
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
