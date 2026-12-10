@@ -58,6 +58,7 @@ class AccountRepository(context: Context) {
                             vmName = obj.optString("vmName", "").takeIf { it.isNotBlank() },
                             sessionExpired = obj.optBoolean("sessionExpired", false),
                             unreadCount = obj.optInt("unreadCount", 0),
+                            lastMessagePreview = obj.optString("lastMessagePreview", ""),
                             pendingApprovalsCount = obj.optInt("pendingApprovalsCount", 0),
                             scheduledTasks = obj.optJSONArray("scheduledTasks")?.let { arr ->
                                 buildList(arr.length()) {
@@ -122,6 +123,7 @@ class AccountRepository(context: Context) {
                     }
                     put("sessionExpired", account.sessionExpired)
                     put("unreadCount", account.unreadCount)
+                    if (account.lastMessagePreview.isNotBlank()) put("lastMessagePreview", account.lastMessagePreview)
                     put("pendingApprovalsCount", account.pendingApprovalsCount)
                     if (account.scheduledTasks.isNotEmpty()) {
                         put("scheduledTasks", JSONArray(account.scheduledTasks))

@@ -218,7 +218,9 @@ fun AccountSwitcherScreen(
                         onKasihTitel = { titleAccount = it; titleInput = it.title.orEmpty() },
                         onReset = { resettingAccount = it },
                         onDelete = { deletingAccount = it },
-                        onReorderAccounts = onReorderAccounts
+                        onReorderAccounts = onReorderAccounts,
+                        onCreateGroup = onCreateGroup,
+                        projectCount = groups.size
                     )
 
                     HomeTab.GROUPS -> key(groupOpenTick) { GroupsPage(
@@ -437,7 +439,7 @@ fun AccountSwitcherScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AccountsPage(
     accounts: List<MuseAccount>,
@@ -453,17 +455,21 @@ private fun AccountsPage(
     onKasihTitel: (MuseAccount) -> Unit,
     onReset: (MuseAccount) -> Unit,
     onDelete: (MuseAccount) -> Unit,
-    onReorderAccounts: (List<MuseAccount>) -> Unit
+    onReorderAccounts: (List<MuseAccount>) -> Unit,
+    onCreateGroup: (String, List<String>) -> Unit,
+    projectCount: Int
 ) {
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
-    val newCount = remember(accounts) { accounts.count { it.status == AccountStatus.NEW } }
+    
+    var projectName by remember { mutableStateOf("") }
+    var projectSelectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val maxOpens = remember(accounts) { accounts.maxOfOrNull { it.openCount }?.coerceAtLeast(1) ?: 1 }
 
     val filteredAccounts = remember(accounts, selectedFilter) {
         when (selectedFilter) {
             AccountFilter.ALL -> accounts
             AccountFilter.PRIVATE_CHAT -> accounts.filter { it.status == AccountStatus.ACTIVE }
-            AccountFilter.NEW -> accounts.filter { it.status == AccountStatus.NEW }
+            AccountFilter.PROJECT -> emptyList()
         }
     }
 
@@ -617,7 +623,7 @@ private fun AccountsPage(
                     selectedFilter = selectedFilter,
                     allCount = accounts.size,
                     activeCount = activeCount,
-                    newCount = newCount,
+                    projectCount = projectCount,
                     onFilterSelected = onFilterSelected
                 )
 
@@ -631,12 +637,56 @@ private fun AccountsPage(
             }
         }
 
-        if (filteredAccounts.isEmpty()) {
+        if (selectedFilter == AccountFilter.PROJECT) {
+            item(key = "project_panel", span = { GridItemSpan(gridColumns) }, contentType = "project_panel") {
+                Surface(shape = RoundedCornerShape(20.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Buat grup Project", style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = projectName, onValueChange = { projectName = it }, label = { Text("Nama grup project") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Text("Pilih anggota tertentu:", color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            accounts.filter { it.status == AccountStatus.ACTIVE }.forEach { account ->
+                                val selected = account.id in projectSelectedIds
+                                Surface(onClick = { projectSelectedIds = if (selected) projectSelectedIds - account.id else projectSelectedIds + account.id }, shape = CircleShape, color = if (selected) MuseColors.Teal else MuseColors.CanvasBg, border = BorderStroke(1.dp, MuseColors.BorderSubtle)) {
+                                    Text(account.label, color = if (selected) MuseColors.OnTeal else MuseColors.TealInk, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Text("${projectSelectedIds.size} anggota dipilih", color = MuseColors.TextSecondary, fontSize = 12.sp)
+                        Surface(onClick = { if (projectName.isNotBlank() && projectSelectedIds.isNotEmpty()) { onCreateGroup(projectName.trim(), projectSelectedIds.toList()); projectName = ""; projectSelectedIds = emptySet() } }, shape = CircleShape, color = MuseColors.Teal) {
+                            Text("Buat Grup", color = MuseColors.OnTeal, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
+                        }
+                    }
+                }
+            }
+        } else if (filteredAccounts.isEmpty()) {
             item(key = "empty_state", span = { GridItemSpan(gridColumns) }, contentType = "empty_state") {
                 EmptyAccountsCard(
                     isFiltered = selectedFilter != AccountFilter.ALL,
                     onAddClick = onAddAccountClick
                 )
+            }
+        } else if (selectedFilter == AccountFilter.PRIVATE_CHAT) {
+            items(items = displayAccounts, key = { it.id }, span = { GridItemSpan(gridColumns) }, contentType = { "private_chat_row" }) { account ->
+                Surface(onClick = { onOpenAccount(account) }, shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(modifier = Modifier.size(48.dp).clip(CircleShape).border(2.dp, account.accentColor, CircleShape), contentAlignment = Alignment.Center) {
+                            Image(painter = painterResource(R.drawable.ic_muse_logo), contentDescription = account.label, modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(account.label, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(account.lastMessagePreview.ifBlank { "Ketuk untuk membuka chat pribadi" }, color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(if (account.lastOpenedEpochMs > 0) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(account.lastOpenedEpochMs)) else "", color = MuseColors.TextSecondary, fontSize = 12.sp)
+                            if (account.unreadCount > 0) {
+                                Surface(shape = CircleShape, color = MuseColors.Teal) {
+                                    Text("${account.unreadCount}", color = MuseColors.OnTeal, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         } else {
             items(
@@ -1007,7 +1057,7 @@ private fun DarkPillFilterDock(
     selectedFilter: AccountFilter,
     allCount: Int,
     activeCount: Int,
-    newCount: Int,
+    projectCount: Int,
     onFilterSelected: (AccountFilter) -> Unit
 ) {
     Surface(
@@ -1027,7 +1077,7 @@ private fun DarkPillFilterDock(
                 val count = when (filter) {
                     AccountFilter.ALL -> allCount
                     AccountFilter.PRIVATE_CHAT -> activeCount
-                    AccountFilter.NEW -> newCount
+                    AccountFilter.PROJECT -> projectCount
                 }
 
                 Box(

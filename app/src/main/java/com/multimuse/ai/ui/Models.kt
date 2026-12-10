@@ -12,7 +12,7 @@ enum class AccountStatus(val label: String) {
 enum class AccountFilter(val label: String) {
     ALL("Semua"),
     PRIVATE_CHAT("Chat pribadi"),
-    NEW("Baru")
+    PROJECT("Project")
 }
 
 enum class HomeTab(val label: String) {
@@ -70,6 +70,7 @@ data class MuseAccount(
     val vmName: String? = null,
     val sessionExpired: Boolean = false,
     val unreadCount: Int = 0,
+    val lastMessagePreview: String = "",
     val pendingApprovalsCount: Int = 0,
     val scheduledTasks: List<String> = emptyList()
 ) {

@@ -1181,8 +1181,10 @@ class MainActivity : ComponentActivity() {
             },
             onIncomingMessage = { preview ->
                 val isForegroundAccount = activeAccountId == account.id
-                if (!isForegroundAccount) {
-                    updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
+                if (isForegroundAccount) {
+                    updateAccountField(account.id) { it.copy(lastMessagePreview = preview.trim()) }
+                } else {
+                    updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1, lastMessagePreview = preview.trim()) }
                     val label = accounts.firstOrNull { it.id == account.id }?.label ?: account.label
                     MuseNotificationHelper.showIncomingMessage(this@MainActivity, account.id, label, preview)
                 }
