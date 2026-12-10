@@ -232,6 +232,14 @@ class MainActivity : ComponentActivity() {
         reloadMessagesJob = lifecycleScope.launch {
             delay(120L)
             val loaded = withContext(Dispatchers.IO) { groupRepository.loadMessages() }
+            // v1.9.173: service bisa membuat ruang chat pribadi baru.
+            val loadedGroups = withContext(Dispatchers.IO) { groupRepository.loadGroups() }
+            if (loadedGroups != groups) {
+                val localOnlyGroups = groups.filter { local ->
+                    loadedGroups.none { it.id == local.id }
+                }
+                groups = loadedGroups + localOnlyGroups
+            }
             val existingById = groupMessages.associateBy { it.id }
             val loadedIds = loaded.mapTo(HashSet()) { it.id }
             val merged = loaded.map { existingById[it.id] ?: it }
@@ -406,6 +414,10 @@ class MainActivity : ComponentActivity() {
                         onRefreshTelemetry = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
                         onOpenAccount = { target -> openAccount(target) },
                         onOpenPrivateChat = { target -> openPrivateChat(target) },
+                        onOpenPrivateGroup = { target ->
+                            GroupChatNavigation.pendingOpenGroupId = target.id
+                            selectedHomeTab = HomeTab.GROUPS
+                        },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
                         onSetAccountTitle = { target, title -> setAccountTitle(target, title) },
@@ -799,6 +811,12 @@ class MainActivity : ComponentActivity() {
             replyToLabel = replyTo?.senderLabel, replyToText = replyTo?.let { BridgeQuote.displayText(it.text) }
         )
         pendingGroupAttachment = null
+        // v1.9.173: ruang pribadi anggota Bridge (tanpa akun lokal) —
+        // balasan Bos dikirim lewat Bridge dengan marker pribadi.
+        if (group.privateAccountId?.startsWith("bridge:") == true) {
+            sendBridgeMessage(group, PrivateBridge.encode(group.name, clean), attachment)
+            return
+        }
         if (group.transportMode == "bridge") {
             val bridgeText = replyTo?.let {
                 BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
@@ -888,10 +906,56 @@ class MainActivity : ComponentActivity() {
                 // v1.9.127: marker fitur tim diimpor ke data lokal,
                 // tidak ditampilkan sebagai chat. v1.9.139: impor di
                 // IO, bukan main thread.
-                val visibleMessages = withContext(Dispatchers.IO) {
+                val nonTeamMessages = withContext(Dispatchers.IO) {
                     result.messages.filter { message ->
                         !(TeamStore.isTeamMarker(message.text) &&
                             runCatching { TeamStore.importMarker(this@MainActivity, message.text) }.getOrDefault(true))
+                    }
+                }
+                // v1.9.173: marker [pribadi:bos] ke ruang Chat pribadi
+                // pengirim; ruang pribadi tidak mengimpor obrolan ruangan.
+                val privateIncoming = nonTeamMessages.mapNotNull { message ->
+                    PrivateBridge.toLocalMessage(
+                        this@MainActivity, message, settings.memberName
+                    )
+                }
+                if (privateIncoming.isNotEmpty()) {
+                    val loadedGroups = groupRepository.loadGroups()
+                    if (loadedGroups != groups) {
+                        val localOnlyGroups = groups.filter { local ->
+                            loadedGroups.none { it.id == local.id }
+                        }
+                        groups = loadedGroups + localOnlyGroups
+                    }
+                    privateIncoming
+                        .groupBy { it.first }
+                        .forEach { (privateGroup, pairs) ->
+                            val freshPrivate = pairs.map { it.second }.filter { local ->
+                                groupMessages.none { it.id == local.id }
+                            }
+                            if (freshPrivate.isNotEmpty()) {
+                                appendBridgeMessages(privateGroup, freshPrivate)
+                                if (cursorBefore != 0L &&
+                                    !(GroupChatNavigation.appInForeground &&
+                                        GroupChatNavigation.openGroupId == privateGroup.id)
+                                ) {
+                                    MuseNotificationHelper.showBridgeMessages(
+                                        context = applicationContext,
+                                        groupId = privateGroup.id,
+                                        groupName = privateGroup.name,
+                                        messages = freshPrivate.map {
+                                            it.senderLabel to it.text
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                }
+                val visibleMessages = if (group.privateAccountId != null) {
+                    emptyList()
+                } else {
+                    nonTeamMessages.filter {
+                        PrivateBridge.parseToBos(it.text) == null
                     }
                 }
                 // v1.9.138: satu batch = satu update state + satu simpan,

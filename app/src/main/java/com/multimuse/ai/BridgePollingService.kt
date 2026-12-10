@@ -88,8 +88,18 @@ class BridgePollingService : Service() {
     private suspend fun pollOnce(): Boolean {
         val settings = BridgeSettingsStore.load(this)
         val groupRepository = GroupRepository(this)
-        val bridgeGroups = groupRepository.loadGroups().filter { it.transportMode == "bridge" }
-        if (!settings.isConfigured || bridgeGroups.isEmpty()) return false
+        val realBridgeGroups = groupRepository.loadGroups().filter { it.transportMode == "bridge" }
+        if (!settings.isConfigured) return false
+        // v1.9.173: tanpa grup Bridge pun polling tetap jalan untuk
+        // pesan pribadi [pribadi:bos] dari anggota.
+        val bridgeGroups = realBridgeGroups.ifEmpty {
+            listOf(
+                com.multimuse.ai.ui.LocalGroup(
+                    id = "__private__", name = "Chat pribadi",
+                    transportMode = "bridge"
+                )
+            )
+        }
 
         // v1.9.139: satu kunci + satu fetch dokumen ruangan untuk
         // semua grup Bridge, satu load + satu save semua pesan, satu
@@ -115,9 +125,48 @@ class BridgePollingService : Service() {
                 val cursor = cursors[group.id] ?: 0L
                 // v1.9.127: marker fitur tim diimpor ke data lokal,
                 // tidak ditampilkan sebagai chat.
-                val visibleMessages = result.messages.filter { message ->
+                val nonTeamMessages = result.messages.filter { message ->
                     !(TeamStore.isTeamMarker(message.text) &&
                         runCatching { TeamStore.importMarker(this, message.text) }.getOrDefault(true))
+                }
+                // v1.9.173: marker [pribadi:bos] masuk ruang Chat pribadi
+                // pengirim, disembunyikan dari chat grup.
+                val privateIncoming = nonTeamMessages.mapNotNull { message ->
+                    PrivateBridge.toLocalMessage(this, message, settings.memberName)
+                }
+                if (privateIncoming.isNotEmpty()) {
+                    val messages = allMessages
+                        ?: groupRepository.loadMessages().toMutableList().also { allMessages = it }
+                    val created = privateIncoming.filter { (_, local) ->
+                        messages.none { it.id == local.id }
+                    }
+                    if (created.isNotEmpty()) {
+                        anyVisible = true
+                        created.forEach { (_, local) -> messages.add(local) }
+                        if (cursor != 0L) {
+                            created.forEach { (privateGroup, local) ->
+                                if (!(GroupChatNavigation.appInForeground &&
+                                        GroupChatNavigation.openGroupId == privateGroup.id)
+                                ) {
+                                    runCatching {
+                                        MuseNotificationHelper.showBridgeMessages(
+                                            context = applicationContext,
+                                            groupId = privateGroup.id,
+                                            groupName = privateGroup.name,
+                                            messages = listOf(local.senderLabel to local.text)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                val visibleMessages = if (group.id == "__private__") {
+                    emptyList()
+                } else {
+                    nonTeamMessages.filter {
+                        PrivateBridge.parseToBos(it.text) == null
+                    }
                 }
                 if (visibleMessages.isNotEmpty()) {
                     anyVisible = true
@@ -272,10 +321,9 @@ class BridgePollingService : Service() {
 
         fun startIfNeeded(context: Context) {
             val settings = runCatching { BridgeSettingsStore.load(context) }.getOrNull() ?: return
-            val hasBridgeGroup = runCatching {
-                GroupRepository(context).loadGroups().any { it.transportMode == "bridge" }
-            }.getOrDefault(false)
-            if (!settings.isConfigured || !hasBridgeGroup) return
+            // v1.9.173: cukup Bridge terkonfigurasi — pesan pribadi
+            // anggota harus tetap masuk walau tidak ada grup Bridge.
+            if (!settings.isConfigured) return
             runCatching {
                 ContextCompat.startForegroundService(
                     context,

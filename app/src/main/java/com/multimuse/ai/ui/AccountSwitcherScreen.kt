@@ -137,6 +137,7 @@ fun AccountSwitcherScreen(
     onRefreshTelemetry: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onOpenPrivateChat: (MuseAccount) -> Unit,
+    onOpenPrivateGroup: (LocalGroup) -> Unit,
     onAddAccountClick: () -> Unit,
     onRenameAccount: (MuseAccount, String) -> Unit,
     onSetAccountTitle: (MuseAccount, String) -> Unit,
@@ -215,6 +216,7 @@ fun AccountSwitcherScreen(
                         onRefreshTelemetry = onRefreshTelemetry,
                         onOpenAccount = onOpenAccount,
                         onOpenPrivateChat = onOpenPrivateChat,
+                        onOpenPrivateGroup = onOpenPrivateGroup,
                         groups = groups,
                         groupMessages = groupMessages,
                         onAddAccountClick = onAddAccountClick,
@@ -455,6 +457,7 @@ private fun AccountsPage(
     onRefreshTelemetry: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onOpenPrivateChat: (MuseAccount) -> Unit,
+    onOpenPrivateGroup: (LocalGroup) -> Unit,
     groups: List<LocalGroup>,
     groupMessages: List<LocalGroupMessage>,
     onAddAccountClick: () -> Unit,
@@ -666,7 +669,10 @@ private fun AccountsPage(
                     }
                 }
             }
-        } else if (filteredAccounts.isEmpty()) {
+        } else if (filteredAccounts.isEmpty() &&
+            !(selectedFilter == AccountFilter.PRIVATE_CHAT &&
+                groups.any { it.privateAccountId?.startsWith("bridge:") == true })
+        ) {
             item(key = "empty_state", span = { GridItemSpan(gridColumns) }, contentType = "empty_state") {
                 EmptyAccountsCard(
                     isFiltered = selectedFilter != AccountFilter.ALL,
@@ -692,6 +698,29 @@ private fun AccountsPage(
                                 }
                             }
                         }
+                    }
+                }
+            }
+            // v1.9.173: ruang pribadi anggota Bridge tanpa akun lokal.
+            items(
+                items = groups.filter {
+                    it.privateAccountId?.startsWith("bridge:") == true
+                },
+                key = { it.id },
+                span = { GridItemSpan(gridColumns) },
+                contentType = { "private_bridge_row" }
+            ) { privateGroup ->
+                val last = groupMessages.lastOrNull { it.groupId == privateGroup.id }
+                Surface(onClick = { onOpenPrivateGroup(privateGroup) }, shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(modifier = Modifier.size(48.dp).clip(CircleShape).border(2.dp, MuseColors.Teal, CircleShape), contentAlignment = Alignment.Center) {
+                            Image(painter = painterResource(R.drawable.ic_muse_logo), contentDescription = privateGroup.name, modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(privateGroup.name, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(last?.text?.ifBlank { "Chat pribadi via Bridge" } ?: "Chat pribadi via Bridge", color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(last?.epochMs?.takeIf { it > 0 }?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", color = MuseColors.TextSecondary, fontSize = 12.sp)
                     }
                 }
             }
