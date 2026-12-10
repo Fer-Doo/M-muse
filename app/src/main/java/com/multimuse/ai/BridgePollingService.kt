@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.multimuse.ai.ui.LocalGroup
 import com.multimuse.ai.ui.LocalGroupMessage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +40,11 @@ class BridgePollingService : Service() {
     // balasan grup masuk -> lag terasa di UI.
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollingJob: Job? = null
+    // v1.9.182: loop backend realtime (WebSocket + fallback poll)
+    // untuk grup mode "realtime"; grup Bridge tetap polling lama.
+    private var realtimeJob: Job? = null
+    @Volatile
+    private var realtimeSocket: MuseRealtimeSocket? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -75,11 +82,28 @@ class BridgePollingService : Service() {
                 }
             }
         }
+        if (realtimeJob?.isActive != true) {
+            realtimeJob = serviceScope.launch {
+                while (isActive) {
+                    runCatching { realtimeCycle() }
+                        .onFailure { error ->
+                            RelayLog.add(
+                                "REALTIME",
+                                "loop gagal: ${error.message ?: error.javaClass.simpleName}"
+                            )
+                        }
+                    delay(REALTIME_RETRY_MS)
+                }
+            }
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         pollingJob?.cancel()
+        realtimeJob?.cancel()
+        realtimeSocket?.close()
+        realtimeSocket = null
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -260,6 +284,301 @@ class BridgePollingService : Service() {
         return true
     }
 
+    /**
+     * v1.9.182: satu siklus backend realtime. Tanpa grup mode
+     * "realtime" siklus langsung selesai dan loop memeriksa lagi
+     * berkala, jadi mengganti mode grup tidak perlu restart app.
+     * Urutan: impor pertama/catch-up REST, lalu WebSocket; bila
+     * WebSocket putus, fallback poll ringan REST id>cursor sebelum
+     * reconnect. Pesan sendiri dilewati (sudah tampil lokal).
+     */
+    private suspend fun realtimeCycle() {
+        val settings = BridgeSettingsStore.load(this)
+        if (!settings.isConfigured) return
+        val groupRepository = GroupRepository(this)
+        val realtimeGroups = groupRepository.loadGroups()
+            .filter { it.transportMode == "realtime" && it.privateAccountId == null }
+        if (realtimeGroups.isEmpty()) return
+
+        // Impor pertama per grup (cursor 0): riwayat terakhir tanpa
+        // notifikasi, seperti impor pertama Bridge.
+        val initialGroups = realtimeGroups.filter {
+            BridgeSettingsStore.realtimeCursor(this, it.id) == 0L
+        }
+        if (initialGroups.isNotEmpty()) {
+            val latest = runCatching {
+                MuseRealtimeClient.fetchLatest(settings)
+            }.onFailure { error ->
+                RelayLog.add(
+                    "REALTIME",
+                    "impor pertama gagal: ${error.message ?: error.javaClass.simpleName}"
+                )
+            }.getOrNull()
+            if (latest != null) {
+                processRealtimeRows(
+                    rows = latest,
+                    groups = initialGroups,
+                    settings = settings,
+                    initialGroupIds = initialGroups.map { it.id }.toSet()
+                )
+                if (latest.isEmpty()) {
+                    // Tabel kosong: tandai cursor 1? Tidak — biarkan 0
+                    // supaya pesan pertama tetap terimpor; WebSocket di
+                    // bawah tetap menangkapnya langsung.
+                }
+            }
+        }
+        // Catch-up grup yang sudah punya cursor.
+        val existingGroups = realtimeGroups - initialGroups.toSet()
+        if (existingGroups.isNotEmpty()) {
+            val minCursor = existingGroups.minOf {
+                BridgeSettingsStore.realtimeCursor(this, it.id)
+            }
+            val rows = runCatching {
+                MuseRealtimeClient.fetchAfter(settings, minCursor)
+            }.getOrNull()
+            if (!rows.isNullOrEmpty()) {
+                processRealtimeRows(rows, existingGroups, settings, emptySet())
+            }
+        }
+
+        val disconnected = CompletableDeferred<String>()
+        val socket = MuseRealtimeSocket(
+            settings = settings,
+            onRow = { row ->
+                serviceScope.launch {
+                    runCatching {
+                        val groupsNow = GroupRepository(this@BridgePollingService)
+                            .loadGroups()
+                            .filter {
+                                it.transportMode == "realtime" &&
+                                    it.privateAccountId == null
+                            }
+                        if (groupsNow.isNotEmpty()) {
+                            processRealtimeRows(
+                                listOf(row), groupsNow, settings, emptySet()
+                            )
+                        }
+                    }.onFailure { error ->
+                        RelayLog.add(
+                            "REALTIME",
+                            "proses pesan gagal: ${error.message ?: error.javaClass.simpleName}"
+                        )
+                    }
+                }
+            },
+            onDisconnected = { reason ->
+                if (!disconnected.isCompleted) disconnected.complete(reason)
+            }
+        )
+        realtimeSocket = socket
+        RelayLog.add("REALTIME", "menyambung WebSocket Supabase Realtime")
+        socket.connect()
+        try {
+            // Heartbeat Phoenix tiap 25 detik selama tersambung.
+            while (!disconnected.isCompleted) {
+                val reason = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                    disconnected.await()
+                }
+                if (reason != null) {
+                    RelayLog.add("REALTIME", "WebSocket putus: $reason")
+                    break
+                }
+                if (!socket.heartbeat()) {
+                    RelayLog.add("REALTIME", "heartbeat gagal, reconnect")
+                    break
+                }
+            }
+        } finally {
+            socket.close()
+            if (realtimeSocket === socket) realtimeSocket = null
+        }
+
+        // Fallback poll ringan sekali sebelum reconnect (loop luar
+        // memberi jeda REALTIME_RETRY_MS).
+        val groupsNow = groupRepository.loadGroups()
+            .filter { it.transportMode == "realtime" && it.privateAccountId == null }
+        val cursored = groupsNow.filter {
+            BridgeSettingsStore.realtimeCursor(this, it.id) > 0L
+        }
+        if (cursored.isNotEmpty()) {
+            val minCursor = cursored.minOf {
+                BridgeSettingsStore.realtimeCursor(this, it.id)
+            }
+            val rows = runCatching {
+                MuseRealtimeClient.fetchAfter(settings, minCursor)
+            }.getOrNull()
+            if (!rows.isNullOrEmpty()) {
+                processRealtimeRows(rows, cursored, settings, emptySet())
+            }
+        }
+    }
+
+    /**
+     * Simpan baris realtime ke grup mode realtime + notifikasi sama
+     * seperti Bridge. Marker teks lama tetap jalan: [tim:] diimpor,
+     * [pribadi:bos] ke Chat pribadi pengirim, [foto-profil:] ganti
+     * foto, quote/mention di text. Id lokal deterministik per grup
+     * supaya WebSocket + fallback poll tidak menggandakan.
+     */
+    private suspend fun processRealtimeRows(
+        rows: List<RealtimeRow>,
+        groups: List<LocalGroup>,
+        settings: BridgeSettings,
+        initialGroupIds: Set<String>
+    ) {
+        if (rows.isEmpty() || groups.isEmpty()) return
+        val groupRepository = GroupRepository(this)
+        // Kunci sama dengan polling Bridge: keduanya load-modify-save
+        // daftar pesan yang sama, tidak boleh balapan.
+        BridgeSyncLock.mutex.withLock {
+            val cursors = groups.associate {
+                it.id to BridgeSettingsStore.realtimeCursor(this, it.id)
+            }
+            var allMessages: MutableList<LocalGroupMessage>? = null
+            fun messages(): MutableList<LocalGroupMessage> =
+                allMessages ?: groupRepository.loadMessages().toMutableList()
+                    .also { allMessages = it }
+            var anyVisible = false
+            val notifiedRowIds = mutableSetOf<Long>()
+
+            rows.sortedBy { it.id }.forEach { row ->
+                val ownMessage =
+                    PrivateBridge.normalize(row.sender) ==
+                        PrivateBridge.normalize(settings.memberName)
+                if (ownMessage) return@forEach
+                // Marker fitur tim: impor, tidak tampil sebagai chat.
+                if (TeamStore.isTeamMarker(row.text) &&
+                    runCatching { TeamStore.importMarker(this, row.text) }
+                        .getOrDefault(true)
+                ) {
+                    return@forEach
+                }
+                // Foto profil: markerId 0 karena ruang id realtime beda
+                // dari Bridge; baris hanya diproses sekali berkat cursor.
+                if (ProfilePhotoStore.parseMarkerUrl(row.text) != null) {
+                    if (ProfilePhotoStore.applyMarker(this, row.sender, row.text, 0L)) {
+                        anyVisible = true
+                    }
+                    return@forEach
+                }
+                // Pesan pribadi untuk Bos: ke ruang Chat pribadi pengirim.
+                // Id digeser supaya tidak bentrok id pesan Bridge lama.
+                val privatePair = PrivateBridge.toLocalMessage(
+                    this,
+                    BridgeIncomingMessage(
+                        id = row.id + PRIVATE_ID_OFFSET,
+                        from = row.sender,
+                        text = row.text,
+                        attachmentUri = row.attachments.firstOrNull()?.uri,
+                        attachmentName = row.attachments.firstOrNull()?.name,
+                        attachmentMime = row.attachments.firstOrNull()?.mime,
+                        attachmentSize = row.attachments.firstOrNull()?.size ?: 0L,
+                        attachments = row.attachments
+                    ),
+                    settings.memberName
+                )
+                if (privatePair != null) {
+                    val (privateGroup, local) = privatePair
+                    val list = messages()
+                    if (list.none { it.id == local.id }) {
+                        list.add(local)
+                        anyVisible = true
+                        val isInitial = groups.all { it.id in initialGroupIds }
+                        if (!isInitial &&
+                            !(GroupChatNavigation.appInForeground &&
+                                GroupChatNavigation.openGroupId == privateGroup.id)
+                        ) {
+                            runCatching {
+                                MuseNotificationHelper.showBridgeMessages(
+                                    context = applicationContext,
+                                    groupId = privateGroup.id,
+                                    groupName = privateGroup.name,
+                                    messages = listOf(local.senderLabel to local.text)
+                                )
+                            }
+                        }
+                    }
+                    return@forEach
+                }
+                if (row.text.isBlank() && row.attachments.isEmpty()) return@forEach
+
+                groups.forEach { group ->
+                    if (row.id <= (cursors[group.id] ?: 0L)) return@forEach
+                    val localId = "rt_msg_${group.id}_${row.id}"
+                    val list = messages()
+                    if (list.any { it.id == localId }) return@forEach
+                    val quote = BridgeQuote.parse(row.text)
+                    val local = LocalGroupMessage(
+                        id = localId,
+                        groupId = group.id,
+                        senderLabel = row.sender,
+                        text = quote?.text ?: row.text,
+                        epochMs = System.currentTimeMillis(),
+                        senderId = "bridge:${row.sender}",
+                        attachmentUri = row.attachments.firstOrNull()?.uri,
+                        attachmentName = row.attachments.firstOrNull()?.name,
+                        attachmentMime = row.attachments.firstOrNull()?.mime,
+                        attachmentSize = row.attachments.firstOrNull()?.size ?: 0L,
+                        attachments = row.attachments,
+                        replyToLabel = quote?.label,
+                        replyToText = quote?.quotedText
+                    )
+                    list.add(local)
+                    anyVisible = true
+                    if (row.text.contains("skill-count", ignoreCase = true)) {
+                        runCatching {
+                            TeamStore.importEmbeddedSkillCounts(this, row.text)
+                        }
+                    }
+                    if (group.id !in initialGroupIds) {
+                        if (MuseNotificationHelper.mentionsBos(local.text)) {
+                            runCatching {
+                                MuseNotificationHelper.showMention(
+                                    context = applicationContext,
+                                    groupId = group.id,
+                                    groupName = group.name,
+                                    sender = local.senderLabel,
+                                    text = local.text,
+                                    localMessageId = local.id
+                                )
+                            }
+                        }
+                        if (notifiedRowIds.add(row.id) &&
+                            !(GroupChatNavigation.appInForeground &&
+                                GroupChatNavigation.openGroupId == group.id)
+                        ) {
+                            runCatching {
+                                MuseNotificationHelper.showBridgeMessages(
+                                    context = applicationContext,
+                                    groupId = group.id,
+                                    groupName = group.name,
+                                    messages = listOf(row.sender to row.text)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val maxRowId = rows.maxOf { it.id }
+            groups.forEach { group ->
+                val cursor = cursors[group.id] ?: 0L
+                if (maxRowId > cursor) {
+                    BridgeSettingsStore.saveRealtimeCursor(this, group.id, maxRowId)
+                }
+            }
+            if (anyVisible) {
+                allMessages?.let { groupRepository.saveMessages(it) }
+                sendBroadcast(
+                    Intent(ACTION_BRIDGE_MESSAGES).apply {
+                        setPackage(packageName)
+                    }
+                )
+            }
+        }
+    }
+
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -331,6 +650,10 @@ class BridgePollingService : Service() {
         private const val LEGACY_CHANNEL_ID = "bridge_polling"
         private const val NOTIF_ID = 9102
         private const val POLL_INTERVAL_MS = 12_000L
+        // Jeda antar siklus realtime (cek grup baru / reconnect +
+        // fallback poll). WebSocket sehat = siklus tidak selesai.
+        private const val REALTIME_RETRY_MS = 12_000L
+        private const val PRIVATE_ID_OFFSET = 1_000_000_000_000L
 
         fun startIfNeeded(context: Context) {
             val settings = runCatching { BridgeSettingsStore.load(context) }.getOrNull() ?: return

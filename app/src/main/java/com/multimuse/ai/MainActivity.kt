@@ -100,6 +100,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.roundToInt
 import java.io.File
 import java.io.FileOutputStream
@@ -1061,6 +1063,15 @@ class MainActivity : ComponentActivity() {
             sendBridgeMessage(group, bridgeText, attachments)
             return
         }
+        // v1.9.182: backend realtime punya Bos — marker quote sama,
+        // kirim POST /rest/v1/messages, terima via WebSocket service.
+        if (group.transportMode == "realtime") {
+            val realtimeText = replyTo?.let {
+                BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
+            } ?: clean
+            sendRealtimeMessage(group, realtimeText, attachments)
+            return
+        }
         if (group.relayEnabled || group.privateAccountId != null) {
             val quotePrefix = replyTo?.let {
                 "[membalas ${it.senderLabel}: ${BridgeQuote.displayText(it.text).take(200)}] "
@@ -1096,7 +1107,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setTransportMode(group: LocalGroup, mode: String) {
-        val cleanMode = if (mode == "bridge") "bridge" else "webview"
+        val cleanMode = when (mode) {
+            "bridge" -> "bridge"
+            "realtime" -> "realtime"
+            else -> "webview"
+        }
         val updated = groups.map { item ->
             if (item.id == group.id) item.copy(transportMode = cleanMode) else item
         }
@@ -1117,6 +1132,68 @@ class MainActivity : ComponentActivity() {
     ) {
         lifecycleScope.launch {
             syncBridgeGroup(group, text, reportError = true, attachments = attachments)
+        }
+    }
+
+    /**
+     * v1.9.182: kirim ke backend realtime. Lampiran tetap diunggah ke
+     * bucket bridge-files yang sama, URL-nya disimpan di kolom
+     * attachment jsonb (bukan marker teks). Pesan sendiri sudah tampil
+     * lokal; barisnya yang kembali lewat WebSocket dilewati service
+     * karena sender = nama anggota Bos.
+     */
+    private fun sendRealtimeMessage(
+        group: LocalGroup,
+        text: String,
+        attachments: List<GroupAttachment> = emptyList()
+    ) {
+        val settings = BridgeSettingsStore.load(this)
+        if (!settings.isConfigured) {
+            appendGroupMessage(
+                group, "Sistem",
+                "Realtime belum diatur. Isi Supabase URL, kunci anon, nama anggota, dan token di Pengaturan global."
+            )
+            return
+        }
+        lifecycleScope.launch {
+            runCatching {
+                val markerRegex = Regex(
+                    """\[lampiran-storage: ([^|\]]+)\|([^|\]]+)\|(\d+)\|(https?://[^\]]+)\]"""
+                )
+                val uploaded = attachments.map { attachment ->
+                    val marker = MuseTalkBridgeClient.uploadAttachment(
+                        this@MainActivity, settings, attachment
+                    )
+                    val match = markerRegex.find(marker)
+                        ?: error("Upload lampiran gagal dibaca")
+                    JSONObject()
+                        .put("name", match.groupValues[1])
+                        .put("mime", match.groupValues[2])
+                        .put("size", match.groupValues[3].toLongOrNull() ?: 0L)
+                        .put("url", match.groupValues[4])
+                }
+                val attachmentJson = if (uploaded.isEmpty()) {
+                    null
+                } else {
+                    JSONObject().put(
+                        "attachments",
+                        JSONArray().apply { uploaded.forEach { put(it) } }
+                    )
+                }
+                MuseRealtimeClient.post(settings, text, attachmentJson)
+            }.onSuccess {
+                RelayLog.add("REALTIME", "pesan terkirim ke backend realtime")
+                BridgePollingService.startIfNeeded(this@MainActivity)
+            }.onFailure { error ->
+                RelayLog.add(
+                    "REALTIME",
+                    "gagal: ${error.message ?: error.javaClass.simpleName}"
+                )
+                appendGroupMessage(
+                    group, "Sistem",
+                    "Realtime gagal: ${error.message ?: "tidak diketahui"}"
+                )
+            }
         }
     }
 

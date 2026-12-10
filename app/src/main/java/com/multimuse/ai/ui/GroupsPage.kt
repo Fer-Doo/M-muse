@@ -547,6 +547,7 @@ internal fun GroupCard(
                 RoleBadge(
                     text = when {
                         group.transportMode == "bridge" -> "Bridge aktif"
+                        group.transportMode == "realtime" -> "Realtime aktif"
                         group.qaMode -> "Tanya Jawab"
                         group.relayEnabled -> "Rotasi siap"
                         else -> "Grup lokal"
@@ -982,7 +983,7 @@ private fun GroupChatView(
                     Text(
                         text = if (group.privateAccountId != null) "chat pribadi"
                             else "${members.size} anggota • " +
-                            (if (group.transportMode == "bridge") "bridge" else if (group.relayEnabled) "rotasi" else "grup lokal"),
+                            (if (group.transportMode == "bridge") "bridge" else if (group.transportMode == "realtime") "realtime" else if (group.relayEnabled) "rotasi" else "grup lokal"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TealInk
                     )
@@ -990,7 +991,8 @@ private fun GroupChatView(
                     // tosca bila rotasi / mode otomatis sedang jalan, abu-abu
                     // bila mati. Ketuk untuk membangunkan semua anggota grup.
                     // v1.9.130: sembunyi di mode Bridge (tidak berfungsi di sana).
-                    if (group.transportMode != "bridge") Box(
+                    if (group.transportMode != "bridge" &&
+                        group.transportMode != "realtime") Box(
                         modifier = Modifier
                             .size(24.dp)
                             .clickable { onWakeAll() },
@@ -1240,7 +1242,11 @@ private fun GroupChatView(
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary
                     )
-                    listOf("webview" to "WebView", "bridge" to "Bridge").forEach { (mode, label) ->
+                    listOf(
+                        "webview" to "WebView",
+                        "bridge" to "Bridge",
+                        "realtime" to "Realtime"
+                    ).forEach { (mode, label) ->
                         val selected = group.transportMode == mode
                         Surface(
                             onClick = { onSetTransportMode(mode) },
@@ -1261,6 +1267,13 @@ private fun GroupChatView(
                 if (group.transportMode == "bridge") {
                     Text(
                         text = "Pesan dikirim ke ruang Muse Talk Bridge. Isi Supabase di Pengaturan global.",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary
+                    )
+                }
+                if (group.transportMode == "realtime") {
+                    Text(
+                        text = "Pesan dikirim ke backend realtime Supabase Bos. Isi Supabase di Pengaturan global.",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary
                     )

@@ -136,7 +136,8 @@ data class LocalGroup(
     val autoDelaySec: Int = 15,
     /** Grup disematkan di atas daftar. */
     val pinned: Boolean = false,
-    /** Jalur grup: "webview" (rotasi akun) atau "bridge" (Muse Talk Bridge). */
+    /** Jalur grup: "webview" (rotasi akun), "bridge" (Muse Talk
+     *  Bridge), atau "realtime" (backend Supabase Bos, v1.9.182). */
     val transportMode: String = "webview",
     /** v1.9.173: chat pribadi satu akun (id akun tujuan), null = grup biasa.
      *  Ditampilkan seperti chat grup, disembunyikan dari daftar grup. */

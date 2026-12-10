@@ -63,6 +63,18 @@ object BridgeSettingsStore {
             .putLong("bridge_cursor_$groupId", cursor)
             .apply()
     }
+
+    /** v1.9.182: cursor backend realtime (tabel messages), terpisah
+     *  dari cursor Bridge karena ruang id-nya beda. */
+    fun realtimeCursor(context: Context, groupId: String): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong("rt_cursor_$groupId", 0L)
+
+    fun saveRealtimeCursor(context: Context, groupId: String, cursor: Long) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong("rt_cursor_$groupId", cursor)
+            .apply()
+    }
 }
 
 /** Satu kunci untuk polling service + kirim/sync dari Activity. */
