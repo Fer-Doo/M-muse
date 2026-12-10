@@ -21,8 +21,8 @@ android {
         applicationId = "com.multimuse.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 216
-        versionName = "1.9.177"
+        versionCode = 240
+        versionName = "1.9.201"
     }
 
     signingConfigs {
@@ -69,6 +69,11 @@ android {
             applicationId = "com.multimuse.ai"
             resValue("string", "app_name", "Muse Multi")
         }
+        create("mus") {
+            dimension = "app"
+            applicationId = "com.mus.multi"
+            resValue("string", "app_name", "M US")
+        }
         create("pandora") {
             dimension = "app"
             applicationId = "com.pandora.multi"
@@ -87,6 +92,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+    // v1.9.182: WebSocket Supabase Realtime (backend punya Bos).
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")

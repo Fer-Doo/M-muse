@@ -3,6 +3,7 @@ package com.multimuse.ai
 import android.content.Context
 import android.net.Uri
 import com.multimuse.ai.ui.GroupAttachment
+import com.multimuse.ai.ui.MessageAttachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -62,6 +63,18 @@ object BridgeSettingsStore {
             .putLong("bridge_cursor_$groupId", cursor)
             .apply()
     }
+
+    /** v1.9.182: cursor backend realtime (tabel messages), terpisah
+     *  dari cursor Bridge karena ruang id-nya beda. */
+    fun realtimeCursor(context: Context, groupId: String): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong("rt_cursor_$groupId", 0L)
+
+    fun saveRealtimeCursor(context: Context, groupId: String, cursor: Long) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong("rt_cursor_$groupId", cursor)
+            .apply()
+    }
 }
 
 /** Satu kunci untuk polling service + kirim/sync dari Activity. */
@@ -76,7 +89,9 @@ data class BridgeIncomingMessage(
     val attachmentUri: String? = null,
     val attachmentName: String? = null,
     val attachmentMime: String? = null,
-    val attachmentSize: Long = 0L
+    val attachmentSize: Long = 0L,
+    /** v1.9.178: semua marker lampiran dalam satu pesan Bridge. */
+    val attachments: List<MessageAttachment> = emptyList()
 )
 
 data class BridgeSyncResult(
@@ -193,20 +208,25 @@ object MuseTalkBridgeClient {
                     } else {
                         item.optString("text")
                     }
-                    val marker = attachmentMarkerRegex.find(rawText)
+                    val markers = attachmentMarkerRegex.findAll(rawText).toList()
+                    val atts = markers.map { marker ->
+                        MessageAttachment(
+                            uri = marker.groupValues[4],
+                            name = marker.groupValues[1],
+                            mime = marker.groupValues[2],
+                            size = marker.groupValues[3].toLongOrNull() ?: 0L
+                        )
+                    }
                     add(
                         BridgeIncomingMessage(
                             id = id,
                             from = from.ifBlank { "Bridge" },
-                            text = if (marker == null) {
-                                rawText
-                            } else {
-                                rawText.replace(marker.value, "").trim()
-                            },
-                            attachmentUri = marker?.groupValues?.get(4),
-                            attachmentName = marker?.groupValues?.get(1),
-                            attachmentMime = marker?.groupValues?.get(2),
-                            attachmentSize = marker?.groupValues?.get(3)?.toLongOrNull() ?: 0L
+                            text = attachmentMarkerRegex.replace(rawText, "").trim(),
+                            attachmentUri = atts.firstOrNull()?.uri,
+                            attachmentName = atts.firstOrNull()?.name,
+                            attachmentMime = atts.firstOrNull()?.mime,
+                            attachmentSize = atts.firstOrNull()?.size ?: 0L,
+                            attachments = atts
                         )
                     )
                 }

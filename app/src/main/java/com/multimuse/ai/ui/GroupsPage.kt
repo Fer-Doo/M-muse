@@ -2,6 +2,11 @@ package com.multimuse.ai.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
+import android.widget.ImageView
+import java.nio.ByteBuffer
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
@@ -111,6 +116,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -142,17 +148,17 @@ fun GroupsPage(
     onDeleteGroup: (LocalGroup) -> Unit,
     onToggleGroupPin: (LocalGroup) -> Unit,
     onUpdateGroup: (LocalGroup, String, List<String>) -> Unit,
-    onSendMessage: (LocalGroup, String, GroupAttachment?, LocalGroupMessage?) -> Unit,
+    onSendMessage: (LocalGroup, String, List<GroupAttachment>, LocalGroupMessage?) -> Unit,
     onEditMessage: (LocalGroup, LocalGroupMessage, String) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onBackToMain: () -> Unit,
-    pendingGroupAttachment: GroupAttachment?,
+    pendingGroupAttachments: List<GroupAttachment>,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onTakePhoto: () -> Unit,
-    onClearPendingAttachment: () -> Unit,
+    onRemovePendingAttachment: (GroupAttachment) -> Unit,
     onOpenAttachment: (String) -> Unit,
     relayRunningGroupId: String?,
     relayStatusText: String,
@@ -212,13 +218,13 @@ fun GroupsPage(
             onSend = { text, attachment, replyTo -> onSendMessage(openGroup, text, attachment, replyTo) },
             onEdit = { message, text -> onEditMessage(openGroup, message, text) },
             onOpenAccount = onOpenAccount,
-            pendingAttachment = pendingGroupAttachment,
+            pendingAttachments = pendingGroupAttachments,
             onPickPhoto = onPickPhoto,
             onPickVideo = onPickVideo,
             onPickAudio = onPickAudio,
             onPickFile = onPickFile,
             onTakePhoto = onTakePhoto,
-            onClearPendingAttachment = onClearPendingAttachment,
+            onRemovePendingAttachment = onRemovePendingAttachment,
             onOpenAttachment = onOpenAttachment,
             relayRunning = relayRunningGroupId == openGroup.id,
             relayStatusText = relayStatusText,
@@ -242,6 +248,7 @@ fun GroupsPage(
             onOpenPrivateSender = onOpenPrivateSender,
             onChangeAccountPhoto = onChangeAccountPhoto,
             onChangeSenderPhoto = onChangeSenderPhoto,
+            onUpdateGroup = onUpdateGroup,
             modifier = modifier
         )
     } else {
@@ -482,7 +489,7 @@ private fun GroupListView(
 }
 
 @Composable
-private fun GroupCard(
+internal fun GroupCard(
     group: LocalGroup,
     members: List<MuseAccount>,
     lastMessage: LocalGroupMessage?,
@@ -506,7 +513,25 @@ private fun GroupCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            MemberAvatarStack(members = members)
+            // v1.9.186/187: foto grup gaya Telegram, tekan lama avatar header; belum ada foto = stack anggota.
+            val groupPhotoContext = androidx.compose.ui.platform.LocalContext.current
+            val groupPhotoRevision = com.multimuse.ai.ProfilePhotoStore.revision
+            val groupPhotoUri = remember(groupPhotoRevision, group.id) {
+                com.multimuse.ai.ProfilePhotoStore.get(groupPhotoContext, "grup-${group.id}")
+            }
+            if (groupPhotoUri != null) {
+                AccountAvatar(
+                    account = null,
+                    label = "grup-${group.id}",
+                    size = 48.dp,
+                    ringColor = MuseColors.Teal,
+                    uriOverride = groupPhotoUri,
+                    showRing = false,
+                    shadowElevation = 8.dp
+                )
+            } else {
+                MemberAvatarStack(members = members)
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (group.pinned) {
@@ -546,6 +571,7 @@ private fun GroupCard(
                 RoleBadge(
                     text = when {
                         group.transportMode == "bridge" -> "Bridge aktif"
+                        group.transportMode == "realtime" -> "SKY aktif"
                         group.qaMode -> "Tanya Jawab"
                         group.relayEnabled -> "Rotasi siap"
                         else -> "Grup lokal"
@@ -679,16 +705,16 @@ private fun GroupChatView(
     messages: List<LocalGroupMessage>,
     onBack: () -> Unit,
     onDelete: () -> Unit,
-    onSend: (String, GroupAttachment?, LocalGroupMessage?) -> Unit,
+    onSend: (String, List<GroupAttachment>, LocalGroupMessage?) -> Unit,
     onEdit: (LocalGroupMessage, String) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
-    pendingAttachment: GroupAttachment?,
+    pendingAttachments: List<GroupAttachment>,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onTakePhoto: () -> Unit,
-    onClearPendingAttachment: () -> Unit,
+    onRemovePendingAttachment: (GroupAttachment) -> Unit,
     onOpenAttachment: (String) -> Unit,
     relayRunning: Boolean,
     relayStatusText: String,
@@ -710,6 +736,7 @@ private fun GroupChatView(
     onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
     onChangeAccountPhoto: (MuseAccount, String) -> Unit = { _, _ -> },
     onChangeSenderPhoto: (String, String) -> Unit = { _, _ -> },
+    onUpdateGroup: (LocalGroup, String, List<String>) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     // v1.9.138: memo — jangan hitung ulang tiap recompose (lag balasan grup).
@@ -748,12 +775,34 @@ private fun GroupChatView(
     // v1.9.155: gaya Telegram hanya saat tema Telegram aktif.
     val telegram = ThemeState.current == MuseTheme.TELEGRAM
     var confirmDelete by remember { mutableStateOf(false) }
+    // v1.9.179: klik tahan nama grup di pojok atas -> Edit / Hapus.
+    var groupTitleMenu by remember { mutableStateOf(false) }
+    var editGroupMode by remember { mutableStateOf<String?>(null) }
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var editTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var editText by remember { mutableStateOf("") }
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    // v1.9.186: ganti foto grup gaya Telegram dari header grup.
+    val groupPhotoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val savedUri = runCatching {
+                val dir = File(context.filesDir, "avatars").apply { mkdirs() }
+                val out = File(dir, "group_${group.id}_${System.currentTimeMillis()}.img")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    out.outputStream().use { input.copyTo(it) }
+                } ?: error("foto tidak terbaca")
+                Uri.fromFile(out).toString()
+            }.getOrNull()
+            if (savedUri != null) {
+                com.multimuse.ai.ProfilePhotoStore.set(context, "grup-${group.id}", savedUri)
+                Toast.makeText(context, "Foto grup diganti", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     fun messageCopyText(message: LocalGroupMessage): String =
         BridgeQuote.displayText(message.text).ifBlank { message.attachmentUri ?: message.attachmentName ?: "Lampiran" }
     fun copyMessages(toCopy: List<LocalGroupMessage>) {
@@ -938,20 +987,60 @@ private fun GroupChatView(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        Row(
+        // v1.9.194: tengah persis layar — kontrol kiri/kanan overlay,
+        // foto/nama/rincian tidak lagi bergeser oleh ikon kanan.
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.CenterStart)
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Kembali",
                     tint = MuseColors.Teal
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            // v1.9.189: format tengah vertikal — foto, nama, rincian.
+            Box(
+                modifier = Modifier.align(Alignment.Center),
+                contentAlignment = Alignment.Center
+            ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+            if (group.privateAccountId == null) {
+                AccountAvatar(
+                    account = null,
+                    label = "grup-${group.id}",
+                    size = 42.dp,
+                    ringColor = MuseColors.Teal,
+                    showRing = false,
+                    shadowElevation = 10.dp,
+                    onClick = {
+                        groupPhotoPicker.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    onLongClick = { groupTitleMenu = true }
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            if (group.privateAccountId == null) groupTitleMenu = true
+                        }
+                    )
+            ) {
                 Text(
                     text = group.name,
                     fontWeight = FontWeight.ExtraBold,
@@ -962,12 +1051,12 @@ private fun GroupChatView(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                 ) {
                     Text(
                         text = if (group.privateAccountId != null) "chat pribadi"
                             else "${members.size} anggota • " +
-                            (if (group.transportMode == "bridge") "bridge" else if (group.relayEnabled) "rotasi" else "grup lokal"),
+                            (if (group.transportMode == "bridge") "bridge" else if (group.transportMode == "realtime") "SKY" else if (group.relayEnabled) "rotasi" else "grup lokal"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TealInk
                     )
@@ -975,7 +1064,8 @@ private fun GroupChatView(
                     // tosca bila rotasi / mode otomatis sedang jalan, abu-abu
                     // bila mati. Ketuk untuk membangunkan semua anggota grup.
                     // v1.9.130: sembunyi di mode Bridge (tidak berfungsi di sana).
-                    if (group.transportMode != "bridge") Box(
+                    if (group.transportMode != "bridge" &&
+                        group.transportMode != "realtime") Box(
                         modifier = Modifier
                             .size(24.dp)
                             .clickable { onWakeAll() },
@@ -994,6 +1084,53 @@ private fun GroupChatView(
                     }
                 }
             }
+            }
+            DropdownMenu(
+                expanded = groupTitleMenu,
+                onDismissRequest = { groupTitleMenu = false },
+                containerColor = MuseColors.CanvasBg
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Ganti PP") },
+                    onClick = {
+                        groupTitleMenu = false
+                        groupPhotoPicker.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = MuseColors.TextSecondary)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("edit nama") },
+                    onClick = { groupTitleMenu = false; editGroupMode = "nama" },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = MuseColors.TextSecondary)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Edit anggota") },
+                    onClick = { groupTitleMenu = false; editGroupMode = "anggota" },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Groups, contentDescription = null, tint = MuseColors.TextSecondary)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Hapus grup") },
+                    onClick = { groupTitleMenu = false; confirmDelete = true },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = MuseColors.DangerRed)
+                    }
+                )
+            }
+            }
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             Surface(
                 onClick = { showTaskDialog = true },
                 shape = CircleShape,
@@ -1036,6 +1173,7 @@ private fun GroupChatView(
                     contentDescription = "Pengaturan rotasi",
                     tint = MuseColors.Teal
                 )
+            }
             }
         }
 
@@ -1181,6 +1319,20 @@ private fun GroupChatView(
                         )
                     }
                     Surface(
+                        onClick = onShareTechLog,
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Log lag",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
+                        )
+                    }
+                    Surface(
                         onClick = { confirmDelete = true },
                         shape = RoundedCornerShape(50),
                         color = MuseColors.Teal,
@@ -1204,7 +1356,11 @@ private fun GroupChatView(
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary
                     )
-                    listOf("webview" to "WebView", "bridge" to "Bridge").forEach { (mode, label) ->
+                    listOf(
+                        "webview" to "WebView",
+                        "bridge" to "Bridge",
+                        "realtime" to "SKY"
+                    ).forEach { (mode, label) ->
                         val selected = group.transportMode == mode
                         Surface(
                             onClick = { onSetTransportMode(mode) },
@@ -1225,6 +1381,13 @@ private fun GroupChatView(
                 if (group.transportMode == "bridge") {
                     Text(
                         text = "Pesan dikirim ke ruang Muse Talk Bridge. Isi Supabase di Pengaturan global.",
+                        fontSize = 11.sp,
+                        color = MuseColors.TextSecondary
+                    )
+                }
+                if (group.transportMode == "realtime") {
+                    Text(
+                        text = "Pesan dikirim ke SKY room \"${com.multimuse.ai.MuseRealtimeClient.roomForGroup(group.name)}\". Isi Supabase di Pengaturan global.",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary
                     )
@@ -1800,12 +1963,18 @@ private fun GroupChatView(
             }
         }
 
-        if (pendingAttachment != null) {
-            PendingAttachmentChip(
-                attachment = pendingAttachment,
-                onRemove = onClearPendingAttachment,
-                modifier = Modifier.padding(horizontal = 12.dp)
-            )
+        if (pendingAttachments.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(pendingAttachments, key = { it.uri.toString() }) { att ->
+                    PendingAttachmentChip(
+                        attachment = att,
+                        onRemove = { onRemovePendingAttachment(att) }
+                    )
+                }
+            }
         }
 
         if (replyTarget != null) {
@@ -1861,9 +2030,9 @@ private fun GroupChatView(
         GroupComposer(
             members = members,
             telegram = telegram,
-            hasPendingAttachment = pendingAttachment != null,
+            hasPendingAttachment = pendingAttachments.isNotEmpty(),
             onSendText = { text ->
-                onSend(text, pendingAttachment, replyTarget)
+                onSend(text, pendingAttachments, replyTarget)
                 replyTarget = null
             },
             onTakePhoto = onTakePhoto,
@@ -1971,7 +2140,7 @@ private fun GroupChatView(
                                 onClick = {
                                     taskMenuFor = null
                                     showTaskDialog = false
-                                    onSend("@${message.senderLabel} udah nyampe mana prosesnya", null, null)
+                                    onSend("@${message.senderLabel} udah nyampe mana prosesnya", emptyList(), null)
                                 }
                             )
                         }
@@ -2049,6 +2218,23 @@ private fun GroupChatView(
                     Text("Batal", color = MuseColors.TextSecondary)
                 }
             }
+        )
+    }
+
+    if (editGroupMode != null) {
+        CreateGroupDialog(
+            accounts = accounts,
+            onDismiss = { editGroupMode = null },
+            onCreate = { name, memberIds ->
+                onUpdateGroup(group, name, memberIds)
+                editGroupMode = null
+            },
+            initialName = group.name,
+            initialSelectedIds = group.memberIds.toSet(),
+            dialogTitle = if (editGroupMode == "nama") "Edit nama" else "Anggota",
+            confirmLabel = "Simpan",
+            showName = editGroupMode == "nama",
+            showMembers = editGroupMode == "anggota"
         )
     }
 
@@ -2216,7 +2402,7 @@ private fun PendingAttachmentChip(
     val context = LocalContext.current
     val isImage = (attachment.mime ?: "").startsWith("image/")
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.width(220.dp),
         shape = RoundedCornerShape(14.dp),
         color = MuseColors.SurfaceSand,
         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
@@ -2320,39 +2506,125 @@ private fun downloadAttachment(context: Context, uriString: String, fileName: St
     }.start()
 }
 
+
+@Composable
+private fun AnimatedAttachment(uriString: String, modifier: Modifier = Modifier) {
+    var bytes by remember(uriString) { mutableStateOf<ByteArray?>(null) }
+    LaunchedEffect(uriString) {
+        if (uriString.startsWith("http")) {
+            bytes = withContext(Dispatchers.IO) { runCatching { URL(uriString).openStream().use { it.readBytes() } }.getOrNull() }
+        }
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && (!uriString.startsWith("http") || bytes != null)) {
+        AndroidView(factory = { ctx ->
+            ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        }, update = { view ->
+            runCatching {
+                val source = if (uriString.startsWith("http")) ImageDecoder.createSource(ByteBuffer.wrap(bytes!!))
+                    else ImageDecoder.createSource(view.context.contentResolver, Uri.parse(uriString))
+                val drawable = ImageDecoder.decodeDrawable(source)
+                view.setImageDrawable(drawable)
+                (drawable as? AnimatedImageDrawable)?.start()
+            }
+        }, modifier = modifier)
+    }
+}
+
 @Composable
 private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String) -> Unit) {
-    val uriString = message.attachmentUri ?: return
-    val mime = message.attachmentMime ?: ""
-    val isImage = mime.startsWith("image/")
-    val isVideo = mime.startsWith("video/")
+    val atts = message.effectiveAttachments()
+    if (atts.isEmpty()) return
     val context = LocalContext.current
+    val images = atts.filter { (it.mime ?: "").startsWith("image/") }
+    val files = atts.filterNot { (it.mime ?: "").startsWith("image/") }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (isImage) {
-            val bitmap = attachmentBitmap(context, uriString)
-            if (bitmap != null) {
-                Box {
-                    Surface(
-                        onClick = { onOpenAttachment(uriString) },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.5.dp, MuseColors.Teal)
-                    ) {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = message.attachmentName,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 240.dp),
-                            contentScale = ContentScale.Crop
+        // v1.9.178: album foto — grid 2 kolom (1 foto tampil lebar).
+        images.chunked(2).forEach { rowImages ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowImages.forEach { att ->
+                    Box(modifier = Modifier.weight(1f)) {
+                        val bitmap = attachmentBitmap(context, att.uri)
+                        Surface(
+                            onClick = { onOpenAttachment(att.uri) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.5.dp, MuseColors.Teal),
+                            color = MuseColors.SurfaceSand
+                        ) {
+                            if ((att.mime ?: "").contains("gif", true) || att.uri.contains(".gif", true)) {
+                                AnimatedAttachment(att.uri, Modifier.fillMaxWidth().height(if (images.size == 1) 240.dp else 140.dp))
+                            } else if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap,
+                                    contentDescription = att.name,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(if (images.size == 1) 240.dp else 140.dp),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(if (images.size == 1) 240.dp else 140.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = att.name ?: "Foto",
+                                        fontSize = 12.sp,
+                                        color = MuseColors.TextSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (rowImages.size == 1 && images.size > 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        files.forEach { att ->
+            val isVideo = (att.mime ?: "").startsWith("video/")
+            Surface(
+                onClick = { onOpenAttachment(att.uri) },
+                shape = RoundedCornerShape(12.dp),
+                color = MuseColors.SurfaceSand,
+                border = BorderStroke(1.5.dp, MuseColors.Teal)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isVideo) Icons.Rounded.PlayArrow else Icons.Rounded.Description,
+                        contentDescription = null,
+                        tint = MuseColors.Teal,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            text = att.name ?: "Lampiran",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        if (att.size > 0) {
+                            Text(
+                                text = formatSize(att.size),
+                                fontSize = 11.sp,
+                                color = MuseColors.TextSecondary
+                            )
+                        }
                     }
                     IconButton(
-                        onClick = { downloadAttachment(context, uriString, message.attachmentName) },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(6.dp)
-                            .size(36.dp)
-                            .background(MuseColors.SurfaceWhite, CircleShape)
+                        onClick = { downloadAttachment(context, att.uri, att.name) },
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Download,
@@ -2361,53 +2633,6 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                }
-            }
-        }
-        Surface(
-            onClick = { onOpenAttachment(uriString) },
-            shape = RoundedCornerShape(12.dp),
-            color = MuseColors.SurfaceSand,
-            border = BorderStroke(1.5.dp, MuseColors.Teal)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = if (isVideo) Icons.Rounded.PlayArrow else Icons.Rounded.Description,
-                    contentDescription = null,
-                    tint = MuseColors.Teal,
-                    modifier = Modifier.size(20.dp)
-                )
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    Text(
-                        text = message.attachmentName ?: "Lampiran",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MuseColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (message.attachmentSize > 0) {
-                        Text(
-                            text = formatSize(message.attachmentSize),
-                            fontSize = 11.sp,
-                            color = MuseColors.TextSecondary
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = { downloadAttachment(context, uriString, message.attachmentName) },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = "Unduh",
-                        tint = MuseColors.Teal,
-                        modifier = Modifier.size(20.dp)
-                    )
                 }
             }
         }
@@ -2723,7 +2948,7 @@ private fun MessageBubble(
                         }
                     }
                 }
-                if (message.attachmentUri != null) {
+                if (message.effectiveAttachments().isNotEmpty()) {
                     AttachmentView(message = message, onOpenAttachment = onOpenAttachment)
                 }
             }
@@ -2807,7 +3032,7 @@ private fun MessageBubble(
                     }
                 }
             }
-            if (message.attachmentUri != null) {
+            if (message.effectiveAttachments().isNotEmpty()) {
                 AttachmentView(message = message, onOpenAttachment = onOpenAttachment)
             }
             if (!telegram) Row(
@@ -3046,14 +3271,16 @@ private fun MemberProfileDialog(
 }
 
 @Composable
-private fun CreateGroupDialog(
+internal fun CreateGroupDialog(
     accounts: List<MuseAccount>,
     onDismiss: () -> Unit,
     onCreate: (String, List<String>) -> Unit,
     initialName: String = "",
     initialSelectedIds: Set<String> = emptySet(),
     dialogTitle: String = "Buat Grup Lokal",
-    confirmLabel: String = "Buat Grup"
+    confirmLabel: String = "Buat Grup",
+    showName: Boolean = true,
+    showMembers: Boolean = true
 ) {
     var name by remember { mutableStateOf(initialName) }
     var selectedIds by remember { mutableStateOf(initialSelectedIds) }
@@ -3069,13 +3296,14 @@ private fun CreateGroupDialog(
         title = { Text(dialogTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                if (showName) OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nama grup") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (showMembers) {
                 Text(
                     text = "Pilih anggota:",
                     fontWeight = FontWeight.Bold,
@@ -3184,12 +3412,14 @@ private fun CreateGroupDialog(
                         }
                     }
                 }
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onCreate(name.trim(), selectedIds.toList()) },
-                enabled = name.isNotBlank() && selectedIds.isNotEmpty()
+                enabled = (!showName || name.isNotBlank()) &&
+                    (!showMembers || selectedIds.isNotEmpty())
             ) {
                 Text(confirmLabel)
             }

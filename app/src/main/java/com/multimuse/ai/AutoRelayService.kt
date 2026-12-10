@@ -318,7 +318,7 @@ class AutoRelayService : Service() {
             mode = mode,
             qaMode = intent.getBooleanExtra(EXTRA_QA_MODE, false),
             triggerText = intent.getStringExtra(EXTRA_TRIGGER_TEXT) ?: "",
-            triggerAttachmentUri = intent.getStringExtra(EXTRA_TRIGGER_ATTACHMENT),
+            triggerAttachmentUris = intent.getStringArrayListExtra(EXTRA_TRIGGER_ATTACHMENT) ?: emptyList(),
             rounds = intent.getIntExtra(EXTRA_ROUNDS, 1).coerceIn(1, 100),
             maxTurns = intent.getIntExtra(EXTRA_MAX_TURNS, 50).coerceIn(1, 100),
             delaySec = intent.getIntExtra(EXTRA_DELAY_SEC, 15).coerceIn(0, 120),
@@ -421,7 +421,7 @@ class AutoRelayService : Service() {
             group: LocalGroup,
             mode: String,
             triggerText: String,
-            triggerAttachmentUri: Uri? = null
+            triggerAttachmentUris: List<Uri> = emptyList()
         ) {
             val intent = Intent(context, AutoRelayService::class.java).apply {
                 action = ACTION_START
@@ -430,7 +430,7 @@ class AutoRelayService : Service() {
                 putExtra(EXTRA_MODE, mode)
                 putExtra(EXTRA_QA_MODE, group.qaMode)
                 putExtra(EXTRA_TRIGGER_TEXT, triggerText)
-                putExtra(EXTRA_TRIGGER_ATTACHMENT, triggerAttachmentUri?.toString())
+                putStringArrayListExtra(EXTRA_TRIGGER_ATTACHMENT, ArrayList(triggerAttachmentUris.map { it.toString() }))
                 putExtra(EXTRA_ROUNDS, group.relayRounds.coerceIn(1, 100))
                 putExtra(EXTRA_MAX_TURNS, group.autoMaxTurns.coerceIn(1, 100))
                 putExtra(EXTRA_DELAY_SEC, group.autoDelaySec.coerceIn(0, 120))

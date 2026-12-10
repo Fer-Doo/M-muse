@@ -11,7 +11,7 @@ enum class AccountStatus(val label: String) {
 
 enum class AccountFilter(val label: String) {
     PRIVATE_CHAT("Chat pribadi"),
-    PROJECT("Project"),
+    PROJECT("Grup"),
     ALL("Semua")
 }
 
@@ -136,7 +136,8 @@ data class LocalGroup(
     val autoDelaySec: Int = 15,
     /** Grup disematkan di atas daftar. */
     val pinned: Boolean = false,
-    /** Jalur grup: "webview" (rotasi akun) atau "bridge" (Muse Talk Bridge). */
+    /** Jalur grup: "webview" (rotasi akun), "bridge" (Muse Talk
+     *  Bridge), atau "realtime" (backend Supabase Bos, v1.9.182). */
     val transportMode: String = "webview",
     /** v1.9.173: chat pribadi satu akun (id akun tujuan), null = grup biasa.
      *  Ditampilkan seperti chat grup, disembunyikan dari daftar grup. */
@@ -157,10 +158,29 @@ data class LocalGroupMessage(
     val attachmentName: String? = null,
     val attachmentMime: String? = null,
     val attachmentSize: Long = 0L,
+    /** v1.9.178: semua lampiran pesan (album foto/file dalam satu pesan).
+     *  Kosong pada pesan lama — pakai effectiveAttachments(). */
+    val attachments: List<MessageAttachment> = emptyList(),
     /** Balasan mengutip pesan lain: label + isi pesan yang dikutip. */
     val replyToLabel: String? = null,
     val replyToText: String? = null
 )
+
+/** Satu lampiran tersimpan pada pesan (v1.9.178, album multi-lampiran). */
+@Immutable
+data class MessageAttachment(
+    val uri: String,
+    val name: String? = null,
+    val mime: String? = null,
+    val size: Long = 0L
+)
+
+/** Semua lampiran pesan; pesan lama satu lampiran tetap terbaca. */
+fun LocalGroupMessage.effectiveAttachments(): List<MessageAttachment> =
+    if (attachments.isNotEmpty()) attachments
+    else attachmentUri?.let {
+        listOf(MessageAttachment(it, attachmentName, attachmentMime, attachmentSize))
+    } ?: emptyList()
 
 /** Lampiran yang dipilih pengguna sebelum dikirim (belum tersimpan). */
 data class GroupAttachment(

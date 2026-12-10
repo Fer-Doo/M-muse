@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forum
@@ -148,22 +151,26 @@ fun AccountSwitcherScreen(
     onSetAccountTitle: (MuseAccount, String) -> Unit,
     onResetSession: (MuseAccount) -> Unit,
     onDeleteAccount: (MuseAccount) -> Unit,
+    onDeleteAccounts: (List<MuseAccount>) -> Unit = {},
+    onBroadcastPrivate: (List<String>, String) -> Unit = { _, _ -> },
+    onOpenGroup: (LocalGroup) -> Unit = {},
     onReorderAccounts: (List<MuseAccount>) -> Unit,
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onCreateGroup: (String, List<String>) -> Unit,
+    onCreateBertigaGroup: () -> Unit = {},
     onDeleteGroup: (LocalGroup) -> Unit,
     onToggleGroupPin: (LocalGroup) -> Unit,
     onUpdateGroup: (LocalGroup, String, List<String>) -> Unit,
-    onSendGroupMessage: (LocalGroup, String, GroupAttachment?, LocalGroupMessage?) -> Unit,
+    onSendGroupMessage: (LocalGroup, String, List<GroupAttachment>, LocalGroupMessage?) -> Unit,
     onEditGroupMessage: (LocalGroup, LocalGroupMessage, String) -> Unit,
-    pendingGroupAttachment: GroupAttachment?,
+    pendingGroupAttachments: List<GroupAttachment>,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onTakePhoto: () -> Unit,
-    onClearPendingAttachment: () -> Unit,
+    onRemovePendingAttachment: (GroupAttachment) -> Unit,
     onOpenAttachment: (String) -> Unit,
     relayRunningGroupId: String?,
     relayStatusText: String,
@@ -231,6 +238,13 @@ fun AccountSwitcherScreen(
                         onDelete = { deletingAccount = it },
                         onReorderAccounts = onReorderAccounts,
                         onCreateGroup = onCreateGroup,
+                        onCreateBertigaGroup = onCreateBertigaGroup,
+                        onDeleteAccounts = onDeleteAccounts,
+                        onBroadcastPrivate = onBroadcastPrivate,
+                        onOpenGroup = onOpenGroup,
+                        onDeleteGroup = onDeleteGroup,
+                        onToggleGroupPin = onToggleGroupPin,
+                        onUpdateGroup = onUpdateGroup,
                         onChangeAccountPhoto = onChangeAccountPhoto,
                         onChangeSenderPhoto = onChangeSenderPhoto,
                         projectCount = groups.count { it.privateAccountId == null }
@@ -248,13 +262,13 @@ fun AccountSwitcherScreen(
                         onOpenAccount = onOpenAccount,
                         onBackToMain = { onHomeTabSelected(HomeTab.ACCOUNTS) },
                         onEditMessage = onEditGroupMessage,
-                        pendingGroupAttachment = pendingGroupAttachment,
+                        pendingGroupAttachments = pendingGroupAttachments,
                         onPickPhoto = onPickPhoto,
                         onPickVideo = onPickVideo,
                         onPickAudio = onPickAudio,
                         onPickFile = onPickFile,
                         onTakePhoto = onTakePhoto,
-                        onClearPendingAttachment = onClearPendingAttachment,
+                        onRemovePendingAttachment = onRemovePendingAttachment,
                         onOpenAttachment = onOpenAttachment,
                         relayRunningGroupId = relayRunningGroupId,
                         relayStatusText = relayStatusText,
@@ -477,6 +491,13 @@ private fun AccountsPage(
     onDelete: (MuseAccount) -> Unit,
     onReorderAccounts: (List<MuseAccount>) -> Unit,
     onCreateGroup: (String, List<String>) -> Unit,
+    onCreateBertigaGroup: () -> Unit = {},
+    onDeleteAccounts: (List<MuseAccount>) -> Unit = {},
+    onBroadcastPrivate: (List<String>, String) -> Unit = { _, _ -> },
+    onOpenGroup: (LocalGroup) -> Unit = {},
+    onDeleteGroup: (LocalGroup) -> Unit = {},
+    onToggleGroupPin: (LocalGroup) -> Unit = {},
+    onUpdateGroup: (LocalGroup, String, List<String>) -> Unit = { _, _, _ -> },
     onChangeAccountPhoto: (MuseAccount, String) -> Unit,
     onChangeSenderPhoto: (String, String) -> Unit = { _, _ -> },
     projectCount: Int
@@ -506,8 +527,31 @@ private fun AccountsPage(
     }
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
     
-    var projectName by remember { mutableStateOf("") }
-    var projectSelectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // v1.9.179: multi-select Chat pribadi buat broadcast + tab Grup.
+    val pinContext = androidx.compose.ui.platform.LocalContext.current
+    var pinnedPrivateKeys by remember {
+        mutableStateOf(
+            pinContext.getSharedPreferences("muse_multi_private_pins", android.content.Context.MODE_PRIVATE)
+                .getStringSet("keys", emptySet())?.toSet() ?: emptySet()
+        )
+    }
+    fun savePinnedPrivateKeys(keys: Set<String>) {
+        pinnedPrivateKeys = keys
+        pinContext.getSharedPreferences("muse_multi_private_pins", android.content.Context.MODE_PRIVATE)
+            .edit().putStringSet("keys", keys).apply()
+    }
+    var privateSelectMode by remember { mutableStateOf(false) }
+    var selectedPrivateKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var broadcastText by remember { mutableStateOf("") }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    var groupMenuTarget by remember { mutableStateOf<LocalGroup?>(null) }
+    var groupEditTarget by remember { mutableStateOf<LocalGroup?>(null) }
+    var showCreateGroup by remember { mutableStateOf(false) }
+    fun exitPrivateSelect() {
+        privateSelectMode = false
+        selectedPrivateKeys = emptySet()
+        broadcastText = ""
+    }
     val maxOpens = remember(accounts) { accounts.maxOfOrNull { it.openCount }?.coerceAtLeast(1) ?: 1 }
 
     val filteredAccounts = remember(accounts, selectedFilter) {
@@ -609,7 +653,7 @@ private fun AccountsPage(
             top = 12.dp,
             bottom = 112.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(if (cardLayout == CardStyle.CARD3) 8.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (selectedFilter == AccountFilter.PRIVATE_CHAT) 6.dp else if (cardLayout == CardStyle.CARD3) 8.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(if (cardLayout == CardStyle.CARD3) 8.dp else 12.dp)
     ) {
         item(key = "accounts_header", span = { GridItemSpan(gridColumns) }, contentType = "header") {
@@ -655,7 +699,8 @@ private fun AccountsPage(
                             border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                         ) {
                             Text(
-                                text = "${filteredAccounts.size}/${accounts.size} profil",
+                                text = if (selectedFilter == AccountFilter.PROJECT) "$projectCount grup"
+                                    else "${filteredAccounts.size}/${accounts.size} profil",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MuseColors.TealInk,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -683,25 +728,99 @@ private fun AccountsPage(
         }
 
         if (selectedFilter == AccountFilter.PROJECT) {
-            item(key = "project_panel", span = { GridItemSpan(gridColumns) }, contentType = "project_panel") {
-                Surface(shape = RoundedCornerShape(20.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle)) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Buat grup Project", style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(value = projectName, onValueChange = { projectName = it }, label = { Text("Nama grup project") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Text("Pilih anggota tertentu:", color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            accounts.filter { it.status == AccountStatus.ACTIVE }.forEach { account ->
-                                val selected = account.id in projectSelectedIds
-                                Surface(onClick = { projectSelectedIds = if (selected) projectSelectedIds - account.id else projectSelectedIds + account.id }, shape = CircleShape, color = if (selected) MuseColors.Teal else MuseColors.CanvasBg, border = BorderStroke(1.dp, MuseColors.BorderSubtle)) {
-                                    Text(account.label, color = if (selected) MuseColors.OnTeal else MuseColors.TealInk, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                        Text("${projectSelectedIds.size} anggota dipilih", color = MuseColors.TextSecondary, fontSize = 12.sp)
-                        Surface(onClick = { if (projectName.isNotBlank() && projectSelectedIds.isNotEmpty()) { onCreateGroup(projectName.trim(), projectSelectedIds.toList()); projectName = ""; projectSelectedIds = emptySet() } }, shape = CircleShape, color = MuseColors.Teal) {
-                            Text("Buat Grup", color = MuseColors.OnTeal, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
+            // v1.9.179: tab "Grup" — daftar grup seperti halaman Grup,
+            // bukan form Buat grup Project.
+            item(key = "group_tab_header", span = { GridItemSpan(gridColumns) }, contentType = "group_tab_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Grup",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MuseColors.TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = onCreateBertigaGroup,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MuseColors.CanvasBg,
+                        border = BorderStroke(2.dp, MuseColors.Teal),
+                        shadowElevation = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Bertiga",
+                                tint = MuseColors.Teal,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Bertiga",
+                                color = MuseColors.TealInk,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
                         }
                     }
+                    Surface(
+                        onClick = { showCreateGroup = true },
+                        shape = RoundedCornerShape(18.dp),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(2.dp, MuseColors.OnTeal),
+                        shadowElevation = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Buat Grup",
+                                tint = MuseColors.OnTeal,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Buat Grup",
+                                color = MuseColors.OnTeal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                    }
+                }
+            }
+            val tabGroups = groups.filter { it.privateAccountId == null }
+            if (tabGroups.isEmpty()) {
+                item(key = "group_tab_empty", span = { GridItemSpan(gridColumns) }, contentType = "group_tab_empty") {
+                    Text(
+                        text = "Belum ada grup. Tekan Buat Grup, beri nama, lalu pilih akun anggotanya.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MuseColors.TextSecondary
+                    )
+                }
+            } else {
+                items(items = tabGroups, key = { it.id }, span = { GridItemSpan(gridColumns) }, contentType = { "group_tab_card" }) { group ->
+                    GroupCard(
+                        group = group,
+                        members = accounts.filter { it.id in group.memberIds },
+                        lastMessage = groupMessages.lastOrNull { it.groupId == group.id },
+                        onClick = { onOpenGroup(group) },
+                        menuExpanded = groupMenuTarget?.id == group.id,
+                        onToggleMenu = {
+                            groupMenuTarget = if (groupMenuTarget?.id == group.id) null else group
+                        },
+                        onPinClick = { onToggleGroupPin(group) },
+                        onEditClick = { groupEditTarget = group }
+                    )
                 }
             }
         } else if (filteredAccounts.isEmpty() &&
@@ -715,78 +834,247 @@ private fun AccountsPage(
                 )
             }
         } else if (selectedFilter == AccountFilter.PRIVATE_CHAT) {
-            items(items = displayAccounts, key = { it.id }, span = { GridItemSpan(gridColumns) }, contentType = { "private_chat_row" }) { account ->
-                Surface(onClick = { onOpenPrivateChat(account) }, shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // v1.9.174: foto profil (termasuk dari marker
-                        // [foto-profil]) tampil juga di daftar Chat pribadi.
-                        AccountAvatar(
-                            account = account, label = account.label, size = 48.dp,
-                            ringColor = account.accentColor,
-                            uriOverride = com.multimuse.ai.ProfilePhotoStore.get(
-                                androidx.compose.ui.platform.LocalContext.current, account.label
-                            ) ?: account.detectedName?.let { detected ->
-                                com.multimuse.ai.ProfilePhotoStore.get(
-                                    androidx.compose.ui.platform.LocalContext.current, detected
+            // v1.9.179: daftar Chat pribadi satu daftar (akun lokal +
+            // anggota Bridge), yang di-pin di atas, bisa multi-select
+            // buat broadcast: klik tahan masuk mode pilih.
+            val privateEntries = run {
+                val accountEntries = displayAccounts.map { account ->
+                    Triple("acc:${account.id}", account as MuseAccount?, null as LocalGroup?)
+                }
+                val bridgeEntries = groups
+                    .filter { it.privateAccountId?.startsWith("bridge:") == true }
+                    .map { group -> Triple("grp:${group.id}", null as MuseAccount?, group as LocalGroup?) }
+                (accountEntries + bridgeEntries)
+                    .sortedByDescending { it.first in pinnedPrivateKeys }
+            }
+            if (privateSelectMode) {
+                item(key = "private_select_panel", span = { GridItemSpan(gridColumns) }, contentType = "private_select_panel") {
+                    Surface(shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${selectedPrivateKeys.size} dipilih",
+                                    color = MuseColors.TextPrimary,
+                                    fontWeight = FontWeight.Bold
                                 )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Surface(
+                                        onClick = { selectedPrivateKeys = privateEntries.map { it.first }.toSet() },
+                                        shape = CircleShape, color = MuseColors.Teal
+                                    ) {
+                                        Text("Pilih semua", color = MuseColors.OnTeal, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                    }
+                                    Surface(
+                                        onClick = { exitPrivateSelect() },
+                                        shape = CircleShape, color = MuseColors.CanvasBg,
+                                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                                    ) {
+                                        Text("Batal", color = MuseColors.TealInk, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                    }
+                                }
                             }
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(account.label, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(groupMessages.lastOrNull { it.groupId == "private_${account.id}" }?.text?.ifBlank { account.lastMessagePreview } ?: account.lastMessagePreview.ifBlank { "Ketuk untuk membuka chat pribadi" }, color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text((groupMessages.lastOrNull { it.groupId == "private_${account.id}" }?.epochMs ?: account.lastOpenedEpochMs).takeIf { it > 0 }?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", color = MuseColors.TextSecondary, fontSize = 12.sp)
-                            if (account.unreadCount > 0) {
-                                Surface(shape = CircleShape, color = MuseColors.Teal) {
-                                    Text("${account.unreadCount}", color = MuseColors.OnTeal, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val anySelected = selectedPrivateKeys.isNotEmpty()
+                                Surface(
+                                    onClick = {
+                                        if (anySelected) {
+                                            val allPinned = selectedPrivateKeys.all { it in pinnedPrivateKeys }
+                                            savePinnedPrivateKeys(
+                                                if (allPinned) pinnedPrivateKeys - selectedPrivateKeys
+                                                else pinnedPrivateKeys + selectedPrivateKeys
+                                            )
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = if (anySelected) MuseColors.Teal else MuseColors.CanvasBg,
+                                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                                ) {
+                                    Text("Pin", color = if (anySelected) MuseColors.OnTeal else MuseColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                                }
+                                val singleEntry = privateEntries.firstOrNull { it.first in selectedPrivateKeys }
+                                    .takeIf { selectedPrivateKeys.size == 1 }
+                                Surface(
+                                    onClick = {
+                                        val entry = singleEntry ?: return@Surface
+                                        val account = entry.second
+                                        if (account != null) {
+                                            onRename(account)
+                                        } else if (entry.third != null) {
+                                            photoTarget = null
+                                            photoSenderTarget = entry.third!!.name
+                                            launchPhotoPicker()
+                                        }
+                                        exitPrivateSelect()
+                                    },
+                                    shape = CircleShape,
+                                    color = if (singleEntry != null) MuseColors.Teal else MuseColors.CanvasBg,
+                                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                                ) {
+                                    Text("Edit", color = if (singleEntry != null) MuseColors.OnTeal else MuseColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                                }
+                                Surface(
+                                    onClick = { if (anySelected) confirmDeleteSelected = true },
+                                    shape = CircleShape,
+                                    color = if (anySelected) MuseColors.DangerRed else MuseColors.CanvasBg,
+                                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                                ) {
+                                    Text("Hapus", color = if (anySelected) Color.White else MuseColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MuseColors.CanvasBg,
+                                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                                ) {
+                                    Text("Pesan masal", color = MuseColors.TealInk, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = broadcastText,
+                                    onValueChange = { broadcastText = it },
+                                    placeholder = { Text("Kotak pesan masal…") },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = MuseColors.Teal,
+                                        unfocusedBorderColor = MuseColors.Teal,
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        focusedTextColor = MuseColors.TextPrimary,
+                                        unfocusedTextColor = MuseColors.TextPrimary,
+                                        cursorColor = MuseColors.Teal
+                                    )
+                                )
+                                val canSend = broadcastText.isNotBlank() && selectedPrivateKeys.isNotEmpty()
+                                Surface(
+                                    onClick = {
+                                        if (!canSend) return@Surface
+                                        val count = selectedPrivateKeys.size
+                                        onBroadcastPrivate(selectedPrivateKeys.toList(), broadcastText.trim())
+                                        Toast.makeText(pinContext, "Pesan masal dikirim ke $count chat", Toast.LENGTH_SHORT).show()
+                                        exitPrivateSelect()
+                                    },
+                                    shape = CircleShape,
+                                    color = if (canSend) MuseColors.Teal else MuseColors.CanvasBg,
+                                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                                ) {
+                                    Text("Kirim", color = if (canSend) MuseColors.OnTeal else MuseColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
                                 }
                             }
                         }
-                        PrivateChatPhotoMenu(
-                            label = account.label,
-                            onChangePhoto = {
-                                photoTarget = account
-                                photoSenderTarget = null
-                                launchPhotoPicker()
-                            }
-                        )
                     }
                 }
             }
-            // v1.9.173: ruang pribadi anggota Bridge tanpa akun lokal.
-            items(
-                items = groups.filter {
-                    it.privateAccountId?.startsWith("bridge:") == true
-                },
-                key = { it.id },
-                span = { GridItemSpan(gridColumns) },
-                contentType = { "private_bridge_row" }
-            ) { privateGroup ->
-                val last = groupMessages.lastOrNull { it.groupId == privateGroup.id }
-                Surface(onClick = { onOpenPrivateGroup(privateGroup) }, shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AccountAvatar(
-                            account = null, label = privateGroup.name,
-                            size = 48.dp, ringColor = MuseColors.Teal,
-                            uriOverride = com.multimuse.ai.ProfilePhotoStore.get(
-                                androidx.compose.ui.platform.LocalContext.current,
-                                privateGroup.name
-                            )
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(privateGroup.name, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(last?.text?.ifBlank { "Chat pribadi via Bridge" } ?: "Chat pribadi via Bridge", color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(last?.epochMs?.takeIf { it > 0 }?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", color = MuseColors.TextSecondary, fontSize = 12.sp)
-                        PrivateChatPhotoMenu(
-                            label = privateGroup.name,
-                            onChangePhoto = {
-                                photoTarget = null
-                                photoSenderTarget = privateGroup.name
-                                launchPhotoPicker()
+            items(items = privateEntries, key = { it.first }, span = { GridItemSpan(gridColumns) }, contentType = { "private_chat_row" }) { entry ->
+                val key = entry.first
+                val account = entry.second
+                val privateGroup = entry.third
+                val name = account?.label ?: privateGroup?.name.orEmpty()
+                val last = groupMessages.lastOrNull {
+                    it.groupId == if (account != null) "private_${account.id}" else privateGroup?.id
+                }
+                val selected = key in selectedPrivateKeys
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(
+                        if (selected) 2.dp else 1.dp,
+                        if (selected) MuseColors.Teal else MuseColors.BorderSubtle
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {
+                                if (privateSelectMode) {
+                                    selectedPrivateKeys =
+                                        if (selected) selectedPrivateKeys - key
+                                        else selectedPrivateKeys + key
+                                } else if (account != null) {
+                                    onOpenPrivateChat(account)
+                                } else if (privateGroup != null) {
+                                    onOpenPrivateGroup(privateGroup)
+                                }
+                            },
+                            onLongClick = {
+                                if (!privateSelectMode) {
+                                    privateSelectMode = true
+                                    selectedPrivateKeys = setOf(key)
+                                }
                             }
                         )
+                ) {
+                    Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AccountAvatar(
+                            account = account, label = name, size = 40.dp,
+                            ringColor = account?.accentColor ?: MuseColors.Teal,
+                            uriOverride = com.multimuse.ai.ProfilePhotoStore.get(pinContext, name)
+                                ?: account?.detectedName?.let { detected ->
+                                    com.multimuse.ai.ProfilePhotoStore.get(pinContext, detected)
+                                }
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (key in pinnedPrivateKeys) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PushPin,
+                                        contentDescription = "Disematkan",
+                                        tint = MuseColors.Teal,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                                Text(name, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(
+                                last?.text?.ifBlank { account?.lastMessagePreview ?: "Chat pribadi via Bridge" }
+                                    ?: account?.lastMessagePreview?.ifBlank { "Ketuk untuk membuka chat pribadi" }
+                                    ?: "Chat pribadi via Bridge",
+                                color = MuseColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text((last?.epochMs ?: account?.lastOpenedEpochMs ?: 0L).takeIf { it > 0 }?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", color = MuseColors.TextSecondary, fontSize = 11.sp)
+                            if ((account?.unreadCount ?: 0) > 0) {
+                                Surface(shape = CircleShape, color = MuseColors.Teal) {
+                                    Text("${account!!.unreadCount}", color = MuseColors.OnTeal, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                                }
+                            }
+                        }
+                        if (privateSelectMode) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) MuseColors.Teal else Color.Transparent,
+                                border = BorderStroke(1.5.dp, if (selected) MuseColors.Teal else MuseColors.BorderSubtle),
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Terpilih",
+                                            tint = MuseColors.OnTeal,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            PrivateChatPhotoMenu(
+                                label = name,
+                                onChangePhoto = {
+                                    photoTarget = account
+                                    photoSenderTarget = if (account == null) name else null
+                                    launchPhotoPicker()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -863,6 +1151,64 @@ private fun AccountsPage(
             }
         }
     }
+    // v1.9.179: dialog tab Grup + konfirmasi hapus multi-select.
+    if (showCreateGroup) {
+        CreateGroupDialog(
+            accounts = accounts,
+            onDismiss = { showCreateGroup = false },
+            onCreate = { name, memberIds ->
+                onCreateGroup(name, memberIds)
+                showCreateGroup = false
+            }
+        )
+    }
+    groupEditTarget?.let { target ->
+        CreateGroupDialog(
+            accounts = accounts,
+            onDismiss = { groupEditTarget = null },
+            onCreate = { name, memberIds ->
+                onUpdateGroup(target, name, memberIds)
+                groupEditTarget = null
+            },
+            initialName = target.name,
+            initialSelectedIds = target.memberIds.toSet(),
+            dialogTitle = "Edit Grup",
+            confirmLabel = "Simpan"
+        )
+    }
+    if (confirmDeleteSelected) {
+        val selectedAccounts = accounts.filter { "acc:${it.id}" in selectedPrivateKeys }
+        val selectedBridgeGroups = groups.filter { "grp:${it.id}" in selectedPrivateKeys }
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelected = false },
+            title = { Text("Hapus ${selectedPrivateKeys.size} chat terpilih?") },
+            text = {
+                Text(
+                    buildString {
+                        if (selectedAccounts.isNotEmpty()) {
+                            append("${selectedAccounts.size} akun lokal (${selectedAccounts.joinToString { it.label }}) dihapus permanen beserta data sesinya. ")
+                        }
+                        if (selectedBridgeGroups.isNotEmpty()) {
+                            append("${selectedBridgeGroups.size} chat Bridge (${selectedBridgeGroups.joinToString { it.name }}) dihapus beserta riwayat pesannya.")
+                        }
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (selectedAccounts.isNotEmpty()) onDeleteAccounts(selectedAccounts)
+                    selectedBridgeGroups.forEach { onDeleteGroup(it) }
+                    savePinnedPrivateKeys(pinnedPrivateKeys - selectedPrivateKeys)
+                    confirmDeleteSelected = false
+                    exitPrivateSelect()
+                }) { Text("Hapus", color = MuseColors.DangerRed, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteSelected = false }) { Text("Batal") }
+            }
+        )
+    }
+
 }
 
 @Composable

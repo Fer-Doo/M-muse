@@ -1,10 +1,15 @@
 package com.multimuse.ai.ui
 
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
+import android.widget.ImageView
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,16 +21,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.multimuse.ai.R
 
 /** Avatar akun: foto profil pilihan pengguna bila ada, selain itu logo M. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AccountAvatar(
     account: MuseAccount?,
@@ -34,11 +42,13 @@ fun AccountAvatar(
     ringColor: Color,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     uriOverride: String? = null,
     // v1.9.175: avatar di chat tanpa border ring (permintaan Bos);
     // daftar/kartu/popup profil tetap memakai ring.
     showRing: Boolean = true,
-    shape: Shape = CircleShape
+    shape: Shape = CircleShape,
+    shadowElevation: Dp = 0.dp
 ) {
     val context = LocalContext.current
     // v1.9.177: baca revision state supaya avatar recompose begitu
@@ -76,12 +86,42 @@ fun AccountAvatar(
     Box(
         modifier = modifier
             .size(size)
+            .shadow(shadowElevation, shape, clip = false)
             .clip(shape)
             .then(if (showRing) Modifier.border(2.dp, ringColor, shape) else Modifier)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+            .then(
+                if (onClick != null || onLongClick != null) Modifier.combinedClickable(
+                    onClick = { onClick?.invoke() },
+                    onLongClick = { onLongClick?.invoke() }
+                ) else Modifier
+            ),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
+        val uriString = storedUri ?: uriOverride ?: account?.avatarUri
+        if (uriString != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            AndroidView(
+                factory = { ctx ->
+                    ImageView(ctx).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        runCatching {
+                            val source = ImageDecoder.createSource(ctx.contentResolver, Uri.parse(uriString))
+                            val drawable = ImageDecoder.decodeDrawable(source)
+                            setImageDrawable(drawable)
+                            (drawable as? AnimatedImageDrawable)?.start()
+                        }.onFailure { bitmap?.let { setImageBitmap(it) } }
+                    }
+                },
+                update = { view ->
+                    runCatching {
+                        val source = ImageDecoder.createSource(view.context.contentResolver, Uri.parse(uriString))
+                        val drawable = ImageDecoder.decodeDrawable(source)
+                        view.setImageDrawable(drawable)
+                        (drawable as? AnimatedImageDrawable)?.start()
+                    }.onFailure { bitmap?.let { view.setImageBitmap(it) } }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (bitmap != null) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = label,

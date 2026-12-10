@@ -69,7 +69,7 @@ class RelayEngine(
     private val groupRepository = GroupRepository(appContext)
 
     /** Lampiran pemicu yang sedang diproses (untuk jalur pemilih file). */
-    private var pendingAttachmentUri: Uri? = null
+    private val pendingAttachmentUris: ArrayDeque<Uri> = ArrayDeque()
     private var attachmentDelivered = false
 
     /** Potret lari yang sedang berjalan (ditulis ke RelayRunStore). */
@@ -166,16 +166,18 @@ class RelayEngine(
                             entries = newEntries
                         )
                     }
-                    val attachmentForTurn =
+                    val attachmentsForTurn =
                         if (round == 1 && member == members.first()) {
-                            initialRun.triggerAttachmentUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                            initialRun.triggerAttachmentUris.mapNotNull {
+                                runCatching { Uri.parse(it) }.getOrNull()
+                            }
                         } else {
-                            null
+                            emptyList()
                         }
                     // v1.9.3: anggota yang akunnya tidak konek dilewati saja,
                     // lari lanjut ke anggota berikutnya (bukan berhenti total).
                     val result = try {
-                        runRelayTurn(member, prompt, attachmentForTurn, fastPrivate = group.privateAccountId != null)
+                        runRelayTurn(member, prompt, attachmentsForTurn, fastPrivate = group.privateAccountId != null)
                     } catch (e: MemberOfflineException) {
                         RelayLog.add("ROTASI", "LEWATI ${member.label}: ${e.message}")
                         callbacks.onMessage(
@@ -226,7 +228,7 @@ class RelayEngine(
         } finally {
             callbacks.onStageAccount(null)
             callbacks.onStatus("")
-            pendingAttachmentUri = null
+            pendingAttachmentUris.clear()
             webViewManager.pauseAllWebViews()
         }
     }
@@ -285,7 +287,7 @@ class RelayEngine(
             // berikut mulai baru dengan pemicu "Lanjutkan diskusi."
             val passRun = pendingResume?.takeIf { it.resumed } ?: initialRun.copy(
                 triggerText = "Lanjutkan diskusi.",
-                triggerAttachmentUri = null,
+                triggerAttachmentUris = emptyList(),
                 transcript = emptyList(),
                 seenCount = emptyMap(),
                 currentRound = 1,
@@ -341,7 +343,7 @@ class RelayEngine(
             // posisi akhir lari yang baru selesai.
             snapshot = snapshot?.copy(
                 triggerText = "Lanjutkan diskusi.",
-                triggerAttachmentUri = null,
+                triggerAttachmentUris = emptyList(),
                 transcript = emptyList(),
                 seenCount = emptyMap(),
                 currentRound = 1,
@@ -382,9 +384,9 @@ class RelayEngine(
         // diserahkan ke chooser tanpa membuka pemilih file. Service tidak
         // punya Activity untuk membuka pemilih, jadi selain itu kembalikan
         // false (injeksi data tetap jalur utama).
-        val uri = pendingAttachmentUri
+        val uri = pendingAttachmentUris.firstOrNull()
         if (uri != null) {
-            pendingAttachmentUri = null
+            pendingAttachmentUris.removeFirst()
             attachmentDelivered = true
             filePathCallback.onReceiveValue(arrayOf(uri))
             return true
@@ -414,7 +416,7 @@ class RelayEngine(
     private suspend fun runRelayTurn(
         account: MuseAccount,
         prompt: String,
-        attachmentUri: Uri? = null,
+        attachmentUris: List<Uri> = emptyList(),
         fastPrivate: Boolean = false
     ): RelayTurnResult {
         // v1.9.174: chat pribadi jalur cepat — poll 400ms (bukan 1 dtk
@@ -512,8 +514,9 @@ class RelayEngine(
         // lampiran baru yang dibagikan akun ini di balasannya).
         val baseLinks = GroupRelay.attachmentLinks(webView)
 
-        if (attachmentUri != null) {
-            pendingAttachmentUri = attachmentUri
+        for (attachmentUri in attachmentUris) {
+            pendingAttachmentUris.clear()
+            pendingAttachmentUris.addLast(attachmentUri)
             attachmentDelivered = false
             callbacks.onStatus("Melampirkan file ke ${account.label}…")
             // Langkah 0 (v1.5.8): injeksi data. Pemilih file WebView TIDAK PERNAH
@@ -577,7 +580,7 @@ class RelayEngine(
             } else {
                 RelayLog.add(tag, "lampiran tidak terpasang di sesi ${account.label} (chooser tidak terbuka) — lanjut teks saja")
             }
-            pendingAttachmentUri = null
+            pendingAttachmentUris.clear()
         }
         // Jangkar teks: selector pesan halaman ini tidak stabil (hitungan pesan
         // selalu 0 di log), jadi verifikasi kirim & tangkap balasan memakai teks

@@ -3,6 +3,8 @@ package com.multimuse.ai
 import android.content.Context
 import com.multimuse.ai.ui.LocalGroup
 import com.multimuse.ai.ui.LocalGroupMessage
+import com.multimuse.ai.ui.MessageAttachment
+import com.multimuse.ai.ui.effectiveAttachments
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -92,6 +94,23 @@ class GroupRepository(context: Context) {
                             attachmentName = obj.optString("attachmentName").takeIf { it.isNotEmpty() },
                             attachmentMime = obj.optString("attachmentMime").takeIf { it.isNotEmpty() },
                             attachmentSize = obj.optLong("attachmentSize", 0L),
+                            attachments = run {
+                                val arr = obj.optJSONArray("attachments") ?: JSONArray()
+                                buildList(arr.length()) {
+                                    for (j in 0 until arr.length()) {
+                                        val a = arr.optJSONObject(j) ?: continue
+                                        val uri = a.optString("uri")
+                                        if (uri.isNotEmpty()) add(
+                                            MessageAttachment(
+                                                uri = uri,
+                                                name = a.optString("name").takeIf { it.isNotEmpty() },
+                                                mime = a.optString("mime").takeIf { it.isNotEmpty() },
+                                                size = a.optLong("size", 0L)
+                                            )
+                                        )
+                                    }
+                                }
+                            },
                             replyToLabel = obj.optString("replyToLabel").takeIf { it.isNotEmpty() },
                             replyToText = obj.optString("replyToText").takeIf { it.isNotEmpty() }
                         )
@@ -104,6 +123,17 @@ class GroupRepository(context: Context) {
     fun saveMessages(messages: List<LocalGroupMessage>) {
         val array = JSONArray()
         messages.forEach { message ->
+            val atts = message.effectiveAttachments()
+            val attArray = JSONArray()
+            atts.forEach { a ->
+                attArray.put(
+                    JSONObject()
+                        .put("uri", a.uri)
+                        .put("name", a.name)
+                        .put("mime", a.mime)
+                        .put("size", a.size)
+                )
+            }
             array.put(
                 JSONObject()
                     .put("id", message.id)
@@ -112,10 +142,11 @@ class GroupRepository(context: Context) {
                     .put("text", message.text)
                     .put("epochMs", message.epochMs)
                     .put("senderId", message.senderId)
-                    .put("attachmentUri", message.attachmentUri)
-                    .put("attachmentName", message.attachmentName)
-                    .put("attachmentMime", message.attachmentMime)
-                    .put("attachmentSize", message.attachmentSize)
+                    .put("attachmentUri", atts.firstOrNull()?.uri)
+                    .put("attachmentName", atts.firstOrNull()?.name)
+                    .put("attachmentMime", atts.firstOrNull()?.mime)
+                    .put("attachmentSize", atts.firstOrNull()?.size ?: 0L)
+                    .put("attachments", attArray)
                     .put("replyToLabel", message.replyToLabel)
                     .put("replyToText", message.replyToText)
             )
