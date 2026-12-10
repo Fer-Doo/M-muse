@@ -11,7 +11,7 @@ enum class AccountStatus(val label: String) {
 
 enum class AccountFilter(val label: String) {
     PRIVATE_CHAT("Chat pribadi"),
-    PROJECT("Project"),
+    PROJECT("Grup"),
     ALL("Semua")
 }
 

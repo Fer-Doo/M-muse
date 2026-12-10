@@ -242,6 +242,7 @@ fun GroupsPage(
             onOpenPrivateSender = onOpenPrivateSender,
             onChangeAccountPhoto = onChangeAccountPhoto,
             onChangeSenderPhoto = onChangeSenderPhoto,
+            onUpdateGroup = onUpdateGroup,
             modifier = modifier
         )
     } else {
@@ -482,7 +483,7 @@ private fun GroupListView(
 }
 
 @Composable
-private fun GroupCard(
+internal fun GroupCard(
     group: LocalGroup,
     members: List<MuseAccount>,
     lastMessage: LocalGroupMessage?,
@@ -710,6 +711,7 @@ private fun GroupChatView(
     onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
     onChangeAccountPhoto: (MuseAccount, String) -> Unit = { _, _ -> },
     onChangeSenderPhoto: (String, String) -> Unit = { _, _ -> },
+    onUpdateGroup: (LocalGroup, String, List<String>) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     // v1.9.138: memo — jangan hitung ulang tiap recompose (lag balasan grup).
@@ -748,6 +750,9 @@ private fun GroupChatView(
     // v1.9.155: gaya Telegram hanya saat tema Telegram aktif.
     val telegram = ThemeState.current == MuseTheme.TELEGRAM
     var confirmDelete by remember { mutableStateOf(false) }
+    // v1.9.179: klik tahan nama grup di pojok atas -> Edit / Hapus.
+    var groupTitleMenu by remember { mutableStateOf(false) }
+    var editGroupInfo by remember { mutableStateOf(false) }
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var editTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
@@ -951,7 +956,17 @@ private fun GroupChatView(
                     tint = MuseColors.Teal
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            if (group.privateAccountId == null) groupTitleMenu = true
+                        }
+                    )
+            ) {
                 Text(
                     text = group.name,
                     fontWeight = FontWeight.ExtraBold,
@@ -993,6 +1008,27 @@ private fun GroupChatView(
                         )
                     }
                 }
+            }
+            DropdownMenu(
+                expanded = groupTitleMenu,
+                onDismissRequest = { groupTitleMenu = false },
+                containerColor = MuseColors.CanvasBg
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Edit") },
+                    onClick = { groupTitleMenu = false; editGroupInfo = true },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = MuseColors.TextSecondary)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Hapus") },
+                    onClick = { groupTitleMenu = false; confirmDelete = true },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = MuseColors.DangerRed)
+                    }
+                )
+            }
             }
             Surface(
                 onClick = { showTaskDialog = true },
@@ -2058,6 +2094,21 @@ private fun GroupChatView(
         )
     }
 
+    if (editGroupInfo) {
+        CreateGroupDialog(
+            accounts = accounts,
+            onDismiss = { editGroupInfo = false },
+            onCreate = { name, memberIds ->
+                onUpdateGroup(group, name, memberIds)
+                editGroupInfo = false
+            },
+            initialName = group.name,
+            initialSelectedIds = group.memberIds.toSet(),
+            dialogTitle = "Edit Grup",
+            confirmLabel = "Simpan"
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -3080,7 +3131,7 @@ private fun MemberProfileDialog(
 }
 
 @Composable
-private fun CreateGroupDialog(
+internal fun CreateGroupDialog(
     accounts: List<MuseAccount>,
     onDismiss: () -> Unit,
     onCreate: (String, List<String>) -> Unit,

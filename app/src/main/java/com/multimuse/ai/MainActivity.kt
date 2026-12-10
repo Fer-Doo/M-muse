@@ -318,6 +318,17 @@ class MainActivity : ComponentActivity() {
                     groups.firstOrNull { it.id == groupId }?.let { target ->
                         startRelay(target, queued.joinToString("\n"))
                     }
+                } else if (groupId !in suppressedQueueGroups &&
+                    relayRunningGroupId == null && autoRunningGroupId == null &&
+                    pendingPrivateTriggers.isNotEmpty()
+                ) {
+                    // v1.9.179: lanjutkan antrean chat pribadi grup lain
+                    // (pesan masal ke banyak akun lokal berjalan berurutan).
+                    val nextEntry = pendingPrivateTriggers.entries.first()
+                    pendingPrivateTriggers.remove(nextEntry.key)
+                    groups.firstOrNull { it.id == nextEntry.key }?.let { target ->
+                        startRelay(target, nextEntry.value.joinToString("\n"))
+                    }
                 }
             }
             // Pesan baru dari service — muat ulang di IO (v1.9.138),
@@ -493,6 +504,12 @@ class MainActivity : ComponentActivity() {
                         onSetAccountTitle = { target, title -> setAccountTitle(target, title) },
                         onResetSession = { target -> resetAccountSession(target) },
                         onDeleteAccount = { target -> deleteAccount(target) },
+                        onDeleteAccounts = { targets -> targets.forEach { deleteAccount(it) } },
+                        onBroadcastPrivate = { keys, text -> broadcastPrivate(keys, text) },
+                        onOpenGroup = { target ->
+                            GroupChatNavigation.pendingOpenGroupId = target.id
+                            selectedHomeTab = HomeTab.GROUPS
+                        },
                         onReorderAccounts = { ordered -> reorderAccounts(ordered) },
                         onCloseWarmTab = { target -> closeWarmTab(target) },
                         onCloseAllWarmTabs = { closeAllWarmTabs() },
@@ -802,7 +819,7 @@ class MainActivity : ComponentActivity() {
     /** v1.9.173: chat pribadi memakai tampilan chat grup, TIDAK membuka
      *  WebView. Satu ruang per akun (anggota tunggal), riwayat tersimpan
      *  lokal seperti pesan grup; kirim lewat relay satu anggota. */
-    private fun openPrivateChat(account: MuseAccount) {
+    private fun ensurePrivateChatGroup(account: MuseAccount): LocalGroup {
         val privateId = "private_${account.id}"
         val existing = groups.firstOrNull { it.id == privateId }
         if (existing == null) {
@@ -831,8 +848,35 @@ class MainActivity : ComponentActivity() {
             }
             groupRepository.saveGroups(groups)
         }
-        GroupChatNavigation.pendingOpenGroupId = privateId
+        return groups.first { it.id == privateId }
+    }
+
+    private fun openPrivateChat(account: MuseAccount) {
+        val group = ensurePrivateChatGroup(account)
+        GroupChatNavigation.pendingOpenGroupId = group.id
         selectedHomeTab = HomeTab.GROUPS
+    }
+
+    /** v1.9.179: pesan masal ke chat pribadi terpilih — jalur kirim
+     *  yang sama seperti chat satu-satu (Bridge [pribadi:Nama] untuk
+     *  anggota Bridge, relay pribadi untuk akun lokal). Akun lokal
+     *  berurutan lewat antrean pribadi supaya tidak hilang kena guard
+     *  relay; antrean dilanjutkan ke grup berikutnya saat lari selesai. */
+    private fun broadcastPrivate(keys: List<String>, text: String) {
+        val clean = text.trim()
+        if (clean.isBlank() || keys.isEmpty()) return
+        keys.forEach { key ->
+            val group = when {
+                key.startsWith("acc:") -> accounts
+                    .firstOrNull { it.id == key.removePrefix("acc:") }
+                    ?.let { ensurePrivateChatGroup(it) }
+                key.startsWith("grp:") -> groups
+                    .firstOrNull { it.id == key.removePrefix("grp:") }
+                else -> null
+            }
+            if (group != null) sendGroupMessage(group, clean)
+        }
+        RelayLog.add("ROTASI", "pesan masal dikirim ke ${keys.size} chat pribadi")
     }
 
     /** v1.9.173: tombol Message di popup profil — buka chat pribadi
@@ -1551,7 +1595,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopRelay() {
-        relayRunningGroupId?.let { pendingPrivateTriggers.remove(it) }
+        // v1.9.179: berhenti juga membuang antrean pesan masal berikutnya.
+        pendingPrivateTriggers.clear()
         if (relayRunningGroupId != null) {
             relayStatusText = ""
             relayRunningGroupId = null
