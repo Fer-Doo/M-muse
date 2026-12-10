@@ -1367,7 +1367,7 @@ private fun GroupChatView(
                 }
                 if (group.transportMode == "realtime") {
                     Text(
-                        text = "Pesan dikirim ke SKY. Isi Supabase di Pengaturan global.",
+                        text = "Pesan dikirim ke SKY room \"${com.multimuse.ai.MuseRealtimeClient.roomForGroup(group.name)}\". Isi Supabase di Pengaturan global.",
                         fontSize = 11.sp,
                         color = MuseColors.TextSecondary
                     )

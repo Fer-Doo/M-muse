@@ -1187,7 +1187,10 @@ class MainActivity : ComponentActivity() {
                         JSONArray().apply { uploaded.forEach { put(it) } }
                     )
                 }
-                MuseRealtimeClient.post(settings, text, attachmentJson)
+                MuseRealtimeClient.post(
+                    settings, text, attachmentJson,
+                    MuseRealtimeClient.roomForGroup(group.name)
+                )
             }.onSuccess {
                 RelayLog.add("REALTIME", "pesan terkirim ke backend realtime")
                 BridgePollingService.startIfNeeded(this@MainActivity)

@@ -305,40 +305,38 @@ class BridgePollingService : Service() {
         val initialGroups = realtimeGroups.filter {
             BridgeSettingsStore.realtimeCursor(this, it.id) == 0L
         }
-        if (initialGroups.isNotEmpty()) {
+        initialGroups.forEach { group ->
             val latest = runCatching {
-                MuseRealtimeClient.fetchLatest(settings)
+                MuseRealtimeClient.fetchLatest(
+                    settings, room = MuseRealtimeClient.roomForGroup(group.name)
+                )
             }.onFailure { error ->
                 RelayLog.add(
                     "REALTIME",
                     "impor pertama gagal: ${error.message ?: error.javaClass.simpleName}"
                 )
             }.getOrNull()
-            if (latest != null) {
+            if (!latest.isNullOrEmpty()) {
                 processRealtimeRows(
                     rows = latest,
-                    groups = initialGroups,
+                    groups = listOf(group),
                     settings = settings,
-                    initialGroupIds = initialGroups.map { it.id }.toSet()
+                    initialGroupIds = setOf(group.id)
                 )
-                if (latest.isEmpty()) {
-                    // Tabel kosong: tandai cursor 1? Tidak — biarkan 0
-                    // supaya pesan pertama tetap terimpor; WebSocket di
-                    // bawah tetap menangkapnya langsung.
-                }
             }
         }
         // Catch-up grup yang sudah punya cursor.
         val existingGroups = realtimeGroups - initialGroups.toSet()
-        if (existingGroups.isNotEmpty()) {
-            val minCursor = existingGroups.minOf {
-                BridgeSettingsStore.realtimeCursor(this, it.id)
-            }
+        existingGroups.forEach { group ->
             val rows = runCatching {
-                MuseRealtimeClient.fetchAfter(settings, minCursor)
+                MuseRealtimeClient.fetchAfter(
+                    settings,
+                    BridgeSettingsStore.realtimeCursor(this, group.id),
+                    MuseRealtimeClient.roomForGroup(group.name)
+                )
             }.getOrNull()
             if (!rows.isNullOrEmpty()) {
-                processRealtimeRows(rows, existingGroups, settings, emptySet())
+                processRealtimeRows(rows, listOf(group), settings, emptySet())
             }
         }
 
@@ -401,15 +399,16 @@ class BridgePollingService : Service() {
         val cursored = groupsNow.filter {
             BridgeSettingsStore.realtimeCursor(this, it.id) > 0L
         }
-        if (cursored.isNotEmpty()) {
-            val minCursor = cursored.minOf {
-                BridgeSettingsStore.realtimeCursor(this, it.id)
-            }
+        cursored.forEach { group ->
             val rows = runCatching {
-                MuseRealtimeClient.fetchAfter(settings, minCursor)
+                MuseRealtimeClient.fetchAfter(
+                    settings,
+                    BridgeSettingsStore.realtimeCursor(this, group.id),
+                    MuseRealtimeClient.roomForGroup(group.name)
+                )
             }.getOrNull()
             if (!rows.isNullOrEmpty()) {
-                processRealtimeRows(rows, cursored, settings, emptySet())
+                processRealtimeRows(rows, listOf(group), settings, emptySet())
             }
         }
     }
@@ -443,6 +442,10 @@ class BridgePollingService : Service() {
             val notifiedRowIds = mutableSetOf<Long>()
 
             rows.sortedBy { it.id }.forEach { row ->
+                val matchingGroups = groups.filter {
+                    MuseRealtimeClient.roomForGroup(it.name) == row.room
+                }
+                if (matchingGroups.isEmpty()) return@forEach
                 val ownMessage =
                     PrivateBridge.normalize(row.sender) ==
                         PrivateBridge.normalize(settings.memberName)
@@ -484,7 +487,7 @@ class BridgePollingService : Service() {
                     if (list.none { it.id == local.id }) {
                         list.add(local)
                         anyVisible = true
-                        val isInitial = groups.all { it.id in initialGroupIds }
+                        val isInitial = matchingGroups.all { it.id in initialGroupIds }
                         if (!isInitial &&
                             !(GroupChatNavigation.appInForeground &&
                                 GroupChatNavigation.openGroupId == privateGroup.id)
@@ -503,7 +506,7 @@ class BridgePollingService : Service() {
                 }
                 if (row.text.isBlank() && row.attachments.isEmpty()) return@forEach
 
-                groups.forEach { group ->
+                matchingGroups.forEach { group ->
                     if (row.id <= (cursors[group.id] ?: 0L)) return@forEach
                     val localId = "rt_msg_${group.id}_${row.id}"
                     val list = messages()
@@ -561,8 +564,10 @@ class BridgePollingService : Service() {
                 }
             }
 
-            val maxRowId = rows.maxOf { it.id }
             groups.forEach { group ->
+                val room = MuseRealtimeClient.roomForGroup(group.name)
+                val maxRowId = rows.filter { it.room == room }.maxOfOrNull { it.id }
+                    ?: return@forEach
                 val cursor = cursors[group.id] ?: 0L
                 if (maxRowId > cursor) {
                     BridgeSettingsStore.saveRealtimeCursor(this, group.id, maxRowId)

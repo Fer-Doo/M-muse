@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicLong
  */
 data class RealtimeRow(
     val id: Long,
+    val room: String = MuseRealtimeClient.ROOM,
     val sender: String,
     val text: String,
     val attachments: List<MessageAttachment> = emptyList()
@@ -35,6 +36,15 @@ data class RealtimeRow(
 object MuseRealtimeClient {
     const val ROOM = "semua"
 
+    /** v1.9.196: room SKY per grup dari nama grup (slug). Grup SKY
+     *  lama tetap room "semua"; grup "Bertiga" -> room "bertiga". */
+    fun roomForGroup(groupName: String): String {
+        val slug = groupName.trim().lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+        return if (slug.isBlank() || slug == "sky" || slug == ROOM) ROOM else slug
+    }
+
     private val attachmentMarkerRegex = Regex(
         """\[lampiran-storage: ([^|\]]+)\|([^|\]]+)\|(\d+)\|(https?://[^\]]+)\]"""
     )
@@ -42,12 +52,13 @@ object MuseRealtimeClient {
     suspend fun post(
         settings: BridgeSettings,
         text: String,
-        attachment: JSONObject? = null
+        attachment: JSONObject? = null,
+        room: String = ROOM
     ): Long = withContext(Dispatchers.IO) {
         require(settings.isConfigured) { "Pengaturan Supabase belum lengkap" }
         val base = settings.supabaseUrl.trim().trimEnd('/')
         val payload = JSONObject()
-            .put("room", ROOM)
+            .put("room", room)
             .put("sender", settings.memberName)
             .put("text", text)
         if (attachment != null) payload.put("attachment", attachment)
@@ -62,12 +73,12 @@ object MuseRealtimeClient {
     }
 
     /** Baris baru sejak cursor (fallback poll ringan / catch-up). */
-    suspend fun fetchAfter(settings: BridgeSettings, cursor: Long): List<RealtimeRow> =
+    suspend fun fetchAfter(settings: BridgeSettings, cursor: Long, room: String = ROOM): List<RealtimeRow> =
         withContext(Dispatchers.IO) {
             val base = settings.supabaseUrl.trim().trimEnd('/')
             val body = request(
-                url = "$base/rest/v1/messages?room=eq.$ROOM&id=gt.$cursor" +
-                    "&order=id.asc&limit=200&select=id,sender,text,attachment",
+                url = "$base/rest/v1/messages?room=eq.$room&id=gt.$cursor" +
+                    "&order=id.asc&limit=200&select=id,room,sender,text,attachment",
                 method = "GET",
                 anonKey = settings.anonKey,
                 payload = null
@@ -76,12 +87,12 @@ object MuseRealtimeClient {
         }
 
     /** Riwayat terakhir untuk impor pertama grup realtime (cursor 0). */
-    suspend fun fetchLatest(settings: BridgeSettings, limit: Int = 100): List<RealtimeRow> =
+    suspend fun fetchLatest(settings: BridgeSettings, limit: Int = 100, room: String = ROOM): List<RealtimeRow> =
         withContext(Dispatchers.IO) {
             val base = settings.supabaseUrl.trim().trimEnd('/')
             val body = request(
-                url = "$base/rest/v1/messages?room=eq.$ROOM" +
-                    "&order=id.desc&limit=$limit&select=id,sender,text,attachment",
+                url = "$base/rest/v1/messages?room=eq.$room" +
+                    "&order=id.desc&limit=$limit&select=id,room,sender,text,attachment",
                 method = "GET",
                 anonKey = settings.anonKey,
                 payload = null
@@ -137,6 +148,7 @@ object MuseRealtimeClient {
         }
         return RealtimeRow(
             id = id,
+            room = obj.optString("room").ifBlank { ROOM },
             sender = obj.optString("sender").ifBlank { "Realtime" },
             text = attachmentMarkerRegex.replace(rawText, "").trim(),
             attachments = attachments
@@ -259,7 +271,6 @@ class MuseRealtimeSocket(
                 .put("event", "INSERT")
                 .put("schema", "public")
                 .put("table", "messages")
-                .put("filter", "room=eq.${MuseRealtimeClient.ROOM}")
         )
         val config = JSONObject()
             .put(
