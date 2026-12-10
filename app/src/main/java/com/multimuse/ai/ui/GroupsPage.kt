@@ -1319,6 +1319,20 @@ private fun GroupChatView(
                         )
                     }
                     Surface(
+                        onClick = onShareTechLog,
+                        shape = RoundedCornerShape(50),
+                        color = MuseColors.Teal,
+                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = "Log lag",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.OnTeal
+                        )
+                    }
+                    Surface(
                         onClick = { confirmDelete = true },
                         shape = RoundedCornerShape(50),
                         color = MuseColors.Teal,

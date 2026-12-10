@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.multimuse.ai.ui.LocalGroup
@@ -34,6 +35,7 @@ import kotlinx.coroutines.sync.withLock
  * itu tidak sedang dibuka.
  */
 class BridgePollingService : Service() {
+    @Volatile private var lastNotificationMs = 0L
     // v1.9.139: polling di IO, BUKAN main thread. Sebelumnya scope
     // Main.immediate membuat parse JSON semua pesan, simpan ulang
     // semua pesan, dan impor marker tim jalan di main thread tiap
@@ -260,12 +262,14 @@ class BridgePollingService : Service() {
                         !(GroupChatNavigation.appInForeground &&
                             GroupChatNavigation.openGroupId == group.id)
                     ) {
+                        val notificationStart = SystemClock.elapsedRealtime()
                         MuseNotificationHelper.showBridgeMessages(
                             context = applicationContext,
                             groupId = group.id,
                             groupName = group.name,
                             messages = fresh.map { it.from to it.text }
                         )
+                        lastNotificationMs = SystemClock.elapsedRealtime() - notificationStart
                     }
                 }
                 if (result.cursor != cursor) {
@@ -277,6 +281,7 @@ class BridgePollingService : Service() {
                 sendBroadcast(
                     Intent(ACTION_BRIDGE_MESSAGES).apply {
                         setPackage(packageName)
+                        putExtra(EXTRA_NOTIFICATION_MS, lastNotificationMs)
                     }
                 )
             }
@@ -552,12 +557,14 @@ class BridgePollingService : Service() {
                                 GroupChatNavigation.openGroupId == group.id)
                         ) {
                             runCatching {
+                                val notificationStart = SystemClock.elapsedRealtime()
                                 MuseNotificationHelper.showBridgeMessages(
                                     context = applicationContext,
                                     groupId = group.id,
                                     groupName = group.name,
                                     messages = listOf(row.sender to row.text)
                                 )
+                                lastNotificationMs = SystemClock.elapsedRealtime() - notificationStart
                             }
                         }
                     }
@@ -578,6 +585,7 @@ class BridgePollingService : Service() {
                 sendBroadcast(
                     Intent(ACTION_BRIDGE_MESSAGES).apply {
                         setPackage(packageName)
+                        putExtra(EXTRA_NOTIFICATION_MS, lastNotificationMs)
                     }
                 )
             }
@@ -647,6 +655,7 @@ class BridgePollingService : Service() {
 
     companion object {
         const val ACTION_BRIDGE_MESSAGES = "com.multimuse.ai.ACTION_BRIDGE_MESSAGES"
+        const val EXTRA_NOTIFICATION_MS = "notification_ms"
         const val EXTRA_GROUP_ID = "bridge_group_id"
 
         private const val CHANNEL_ID = "bridge_polling_hidden_v3"

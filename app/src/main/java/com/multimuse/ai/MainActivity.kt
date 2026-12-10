@@ -250,6 +250,7 @@ class MainActivity : ComponentActivity() {
     // activeAccountId). Pesan tetap tersimpan service + notifikasi
     // tetap masuk; yang ditunda hanya refresh UI-nya.
     private var pendingReloadGroupMessages = false
+    private var pendingLagNotificationMs: Long? = null
     private fun scheduleReloadGroupMessages() {
         // v1.9.181: WebView akun sedang terbuka — jangan ganggu main
         // thread/render WebView dengan merge + recompose layar utama
@@ -277,6 +278,7 @@ class MainActivity : ComponentActivity() {
             // v1.9.181: seluruh merge + perbandingan daftar (sebelumnya
             // di main thread, ikut berebut dengan render WebView saat
             // notifikasi Bridge masuk) sekarang di Default.
+            val mergeStart = SystemClock.elapsedRealtime()
             val result = withContext(Dispatchers.Default) {
                 val nextGroups = if (loadedGroups != groupsSnapshot) {
                     val localOnlyGroups = groupsSnapshot.filter { local ->
@@ -324,9 +326,19 @@ class MainActivity : ComponentActivity() {
                 scheduleReloadGroupMessages()
                 return@launch
             }
+            val mergeMs = SystemClock.elapsedRealtime() - mergeStart
+            val uiStart = SystemClock.elapsedRealtime()
             result.first?.let { groups = it }
             result.second?.let { accounts = it }
             result.third?.let { groupMessages = it }
+            pendingLagNotificationMs?.let { notificationMs ->
+                WebViewLagLog.record(
+                    notificationMs,
+                    mergeMs,
+                    SystemClock.elapsedRealtime() - uiStart
+                )
+                pendingLagNotificationMs = null
+            }
         }
     }
 
@@ -394,6 +406,10 @@ class MainActivity : ComponentActivity() {
     private val bridgeMessagesReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != BridgePollingService.ACTION_BRIDGE_MESSAGES) return
+            if (activeAccountId != null) {
+                pendingLagNotificationMs =
+                    intent.getLongExtra(BridgePollingService.EXTRA_NOTIFICATION_MS, 0L)
+            }
             scheduleReloadGroupMessages()
         }
     }
@@ -421,6 +437,7 @@ class MainActivity : ComponentActivity() {
         accountRepository = AccountRepository(this)
         groupRepository = GroupRepository(this)
         RelayLog.init(this)
+        WebViewLagLog.init(this)
         // v1.9.174: catat crash ke log teknis sebelum proses mati, supaya
         // "app restart sendiri" bisa didiagnosis dari Log bug.
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -636,10 +653,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onDownloadTechLog = { downloadTechLog() },
                         onShareTechLog = {
-                            shareText(
-                                "Log rotasi Muse Multi",
-                                RelayLog.fullText().ifBlank { "(log rotasi masih kosong)" }
-                            )
+                            shareText("Log lag WebView", WebViewLagLog.fullText())
                         }
                     )
 
