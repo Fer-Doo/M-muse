@@ -2533,21 +2533,6 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
                                 }
                             }
                         }
-                        IconButton(
-                            onClick = { downloadAttachment(context, att.uri, att.name) },
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(6.dp)
-                                .size(36.dp)
-                                .background(MuseColors.SurfaceWhite, CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = "Unduh",
-                                tint = MuseColors.Teal,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
                     }
                 }
                 if (rowImages.size == 1 && images.size > 1) {
