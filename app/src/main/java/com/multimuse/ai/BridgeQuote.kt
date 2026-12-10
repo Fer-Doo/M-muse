@@ -10,17 +10,21 @@ package com.multimuse.ai
 object BridgeQuote {
     private val pattern = Regex(
         """^\[kutip:\s*([^|\]]+)\|(.*?)\]\s*\n?(.*)$""",
-        RegexOption.DOT_MATCHES_ALL
+        RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE
     )
 
     fun encode(label: String, quotedText: String, replyText: String): String {
         val safeLabel = label.replace("|", "/").replace("\n", " ").trim()
         val safeQuote = quotedText.replace("|", "/")
-            .replace(Regex("\\s+"), " ").trim().take(200)
+            .replace("]", ")").replace(Regex("\\s+"), " ").trim().take(200)
         return "[kutip: $safeLabel|$safeQuote]\n$replyText"
     }
 
     data class Parsed(val label: String, val quotedText: String, val text: String)
+
+    /** Isi pesan tanpa marker kutip (untuk pratinjau/salin/kutip ulang). */
+    fun displayText(text: String): String =
+        parse(text)?.text?.takeIf { it.isNotBlank() } ?: parse(text)?.quotedText ?: text
 
     fun parse(text: String): Parsed? {
         val match = pattern.matchEntire(text.trim()) ?: return null

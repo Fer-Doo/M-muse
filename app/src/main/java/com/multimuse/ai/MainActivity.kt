@@ -760,19 +760,19 @@ class MainActivity : ComponentActivity() {
         if (clean.isBlank() && attachment == null) return
         appendGroupMessage(
             group, "Kamu", clean, attachment = attachment,
-            replyToLabel = replyTo?.senderLabel, replyToText = replyTo?.text
+            replyToLabel = replyTo?.senderLabel, replyToText = replyTo?.let { BridgeQuote.displayText(it.text) }
         )
         pendingGroupAttachment = null
         if (group.transportMode == "bridge") {
             val bridgeText = replyTo?.let {
-                BridgeQuote.encode(it.senderLabel, it.text, clean)
+                BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
             } ?: clean
             sendBridgeMessage(group, bridgeText, attachment)
             return
         }
         if (group.relayEnabled && relayRunningGroupId != group.id) {
             val quotePrefix = replyTo?.let {
-                "[membalas ${it.senderLabel}: ${it.text.take(200)}] "
+                "[membalas ${it.senderLabel}: ${BridgeQuote.displayText(it.text).take(200)}] "
             } ?: ""
             val triggerText = if (attachment != null) {
                 (if (clean.isEmpty()) "" else "$clean\n") + "[lampiran: ${attachment.name}]"

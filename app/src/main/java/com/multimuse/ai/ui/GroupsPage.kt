@@ -122,6 +122,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multimuse.ai.R
 import com.multimuse.ai.GroupChatNavigation
+import com.multimuse.ai.BridgeQuote
 import com.multimuse.ai.TeamStore
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -738,7 +739,7 @@ private fun GroupChatView(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     fun messageCopyText(message: LocalGroupMessage): String =
-        message.text.ifBlank { message.attachmentUri ?: message.attachmentName ?: "Lampiran" }
+        BridgeQuote.displayText(message.text).ifBlank { message.attachmentUri ?: message.attachmentName ?: "Lampiran" }
     fun copyMessages(toCopy: List<LocalGroupMessage>) {
         if (toCopy.isEmpty()) return
         val text = if (toCopy.size == 1) messageCopyText(toCopy.first()) else
@@ -1743,7 +1744,7 @@ private fun GroupChatView(
                             color = MuseColors.Teal
                         )
                         Text(
-                            text = target.text.ifBlank { target.attachmentName ?: "Lampiran" },
+                            text = BridgeQuote.displayText(target.text).ifBlank { target.attachmentName ?: "Lampiran" },
                             fontSize = 12.sp,
                             color = MuseColors.TextSecondary,
                             maxLines = 1,
@@ -2490,6 +2491,13 @@ private fun MessageBubble(
     var menuExpanded by remember(message.id) { mutableStateOf(false) }
     // v1.9.155: bubble gaya Telegram hanya saat tema Telegram aktif.
     val telegram = ThemeState.current == MuseTheme.TELEGRAM
+    // v1.9.167: parse marker kutip saat render juga — pesan yang
+    // terimpor sebelum v1.9.166 tersimpan mentah, marker sebaris
+    // maupun baris pertama harus jadi kotak kutipan, bukan teks.
+    val parsedQuote = remember(message.text) { BridgeQuote.parse(message.text) }
+    val displayText = parsedQuote?.text ?: message.text
+    val quoteLabel = parsedQuote?.label ?: message.replyToLabel
+    val quoteText = parsedQuote?.quotedText ?: message.replyToText
     val messageModifier = Modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(16.dp))
@@ -2575,13 +2583,13 @@ private fun MessageBubble(
                     }
                 }
                 }
-                if (message.replyToText != null) {
+                if (quoteText != null) {
                     QuoteBlock(
-                        label = message.replyToLabel ?: "",
-                        text = message.replyToText
+                        label = quoteLabel ?: "",
+                        text = quoteText
                     )
                 }
-                if (message.text.isNotBlank()) {
+                if (displayText.isNotBlank()) {
                     Surface(
                         shape = if (telegram) RoundedCornerShape(
                             topStart = 18.dp,
@@ -2610,8 +2618,8 @@ private fun MessageBubble(
                                     color = member?.accentColor ?: Color(0xFF2AABEE)
                                 )
                                 Text(
-                                    text = remember(message.text) {
-                                        linkedMessageText(message.text, Color(0xFF6AB3F3))
+                                    text = remember(displayText) {
+                                        linkedMessageText(displayText, Color(0xFF6AB3F3))
                                     },
                                     color = Color.White,
                                     fontSize = 14.sp
@@ -2625,7 +2633,7 @@ private fun MessageBubble(
                             }
                         } else {
                             Text(
-                                text = remember(message.text) { linkedMessageText(message.text, MuseColors.Teal) },
+                                text = remember(displayText) { linkedMessageText(displayText, MuseColors.Teal) },
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                                 color = MuseColors.TextPrimary,
                                 fontSize = 14.sp
@@ -2658,13 +2666,13 @@ private fun MessageBubble(
         contentAlignment = Alignment.CenterEnd
     ) {
         Column(horizontalAlignment = Alignment.End) {
-            if (message.replyToText != null) {
+            if (quoteText != null) {
                 QuoteBlock(
-                    label = message.replyToLabel ?: "",
-                    text = message.replyToText
+                    label = quoteLabel ?: "",
+                    text = quoteText
                 )
             }
-            if (message.text.isNotBlank()) {
+            if (displayText.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(
                         topStart = 18.dp,
@@ -2682,7 +2690,7 @@ private fun MessageBubble(
                             )
                         ) {
                             Text(
-                                text = linkedMessageText(message.text, Color(0xFF9CC8E8)),
+                                text = linkedMessageText(displayText, Color(0xFF9CC8E8)),
                                 color = Color.White,
                                 fontSize = 14.sp
                             )
@@ -2695,7 +2703,7 @@ private fun MessageBubble(
                         }
                     } else {
                         Text(
-                            text = linkedMessageText(message.text, MuseColors.OnTeal),
+                            text = linkedMessageText(displayText, MuseColors.OnTeal),
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                             color = MuseColors.OnTeal,
                             fontSize = 14.sp
