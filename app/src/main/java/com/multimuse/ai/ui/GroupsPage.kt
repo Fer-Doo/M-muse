@@ -2877,14 +2877,17 @@ private fun MemberProfileDialog(
         ?: member?.label ?: message.senderLabel
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MuseColors.CanvasBg,
+        titleContentColor = MuseColors.TextPrimary,
+        textContentColor = MuseColors.TextPrimary,
         title = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(96.dp).clip(CircleShape)
+                    modifier = Modifier.size(64.dp).clip(CircleShape)
                         .border(3.dp, member?.accentColor ?: MuseColors.Teal, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -2899,7 +2902,7 @@ private fun MemberProfileDialog(
                     message.senderLabel,
                     color = MuseColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
+                    fontSize = 17.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -2917,14 +2920,14 @@ private fun MemberProfileDialog(
                             onClick = onMessage,
                             shape = CircleShape,
                             color = MuseColors.Teal,
-                            modifier = Modifier.size(52.dp)
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Forum,
                                     contentDescription = "Chat pribadi",
                                     tint = MuseColors.OnTeal,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -2936,14 +2939,14 @@ private fun MemberProfileDialog(
                             shape = CircleShape,
                             color = MuseColors.SurfaceWhite,
                             border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-                            modifier = Modifier.size(52.dp)
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Info,
                                     contentDescription = "Info",
                                     tint = MuseColors.Teal,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -3350,7 +3353,7 @@ private fun GroupComposer(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "Lampirkan",
                         tint = MuseColors.Teal,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 DropdownMenu(
