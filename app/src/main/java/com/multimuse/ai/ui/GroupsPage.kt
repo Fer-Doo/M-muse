@@ -1079,6 +1079,20 @@ private fun GroupChatView(
                 containerColor = MuseColors.CanvasBg
             ) {
                 DropdownMenuItem(
+                    text = { Text("Ganti gambar/PP") },
+                    onClick = {
+                        groupTitleMenu = false
+                        groupPhotoPicker.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = MuseColors.TextSecondary)
+                    }
+                )
+                DropdownMenuItem(
                     text = { Text("Edit nama") },
                     onClick = { groupTitleMenu = false; editGroupMode = "nama" },
                     leadingIcon = {
