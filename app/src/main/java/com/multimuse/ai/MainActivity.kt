@@ -251,6 +251,16 @@ class MainActivity : ComponentActivity() {
             val merged = loaded.map { existingById[it.id] ?: it }
             val localOnly = groupMessages.filter { it.id !in loadedIds }
             val next = if (localOnly.isEmpty()) merged else merged + localOnly
+            // v1.9.174: foto profil dari marker Bridge ditulis service ke
+            // penyimpanan akun — muat ulang supaya daftar Chat pribadi
+            // langsung menampilkan foto baru tanpa restart app.
+            val loadedAccounts = withContext(Dispatchers.IO) { accountRepository.loadAccounts() }
+            if (loadedAccounts.map { it.id to it.avatarUri } != accounts.map { it.id to it.avatarUri }) {
+                accounts = accounts.map { current ->
+                    loadedAccounts.firstOrNull { it.id == current.id }
+                        ?.let { current.copy(avatarUri = it.avatarUri) } ?: current
+                }
+            }
             // v1.9.165: isi sama (instance sama per id) jangan ganti
             // daftar — penggantian memicu recompose chat (berkedip).
             if (next != groupMessages) groupMessages = next
@@ -1057,6 +1067,14 @@ class MainActivity : ComponentActivity() {
                                 this@MainActivity, message.from, message.text
                             )
                         }
+                    }
+                }
+                // v1.9.174: segarkan avatar di memori setelah marker foto.
+                val reloadedAccounts = withContext(Dispatchers.IO) { accountRepository.loadAccounts() }
+                if (reloadedAccounts.map { it.id to it.avatarUri } != accounts.map { it.id to it.avatarUri }) {
+                    accounts = accounts.map { current ->
+                        reloadedAccounts.firstOrNull { it.id == current.id }
+                            ?.let { current.copy(avatarUri = it.avatarUri) } ?: current
                     }
                 }
                 val visibleMessages = if (group.privateAccountId != null) {

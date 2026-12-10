@@ -700,7 +700,19 @@ private fun AccountsPage(
             items(items = displayAccounts, key = { it.id }, span = { GridItemSpan(gridColumns) }, contentType = { "private_chat_row" }) { account ->
                 Surface(onClick = { onOpenPrivateChat(account) }, shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AccountAvatar(account = account, label = account.label, size = 48.dp, ringColor = account.accentColor)
+                        // v1.9.174: foto profil (termasuk dari marker
+                        // [foto-profil]) tampil juga di daftar Chat pribadi.
+                        AccountAvatar(
+                            account = account, label = account.label, size = 48.dp,
+                            ringColor = account.accentColor,
+                            uriOverride = com.multimuse.ai.ProfilePhotoStore.get(
+                                androidx.compose.ui.platform.LocalContext.current, account.label
+                            ) ?: account.detectedName?.let { detected ->
+                                com.multimuse.ai.ProfilePhotoStore.get(
+                                    androidx.compose.ui.platform.LocalContext.current, detected
+                                )
+                            }
+                        )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(account.label, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(groupMessages.lastOrNull { it.groupId == "private_${account.id}" }?.text?.ifBlank { account.lastMessagePreview } ?: account.lastMessagePreview.ifBlank { "Ketuk untuk membuka chat pribadi" }, color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
