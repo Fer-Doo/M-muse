@@ -1,6 +1,10 @@
 package com.multimuse.ai.ui
 
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
+import android.widget.ImageView
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -23,6 +27,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.multimuse.ai.R
@@ -92,7 +97,31 @@ fun AccountAvatar(
             ),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
+        val uriString = storedUri ?: uriOverride ?: account?.avatarUri
+        if (uriString != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            AndroidView(
+                factory = { ctx ->
+                    ImageView(ctx).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        runCatching {
+                            val source = ImageDecoder.createSource(ctx.contentResolver, Uri.parse(uriString))
+                            val drawable = ImageDecoder.decodeDrawable(source)
+                            setImageDrawable(drawable)
+                            (drawable as? AnimatedImageDrawable)?.start()
+                        }.onFailure { bitmap?.let { setImageBitmap(it) } }
+                    }
+                },
+                update = { view ->
+                    runCatching {
+                        val source = ImageDecoder.createSource(view.context.contentResolver, Uri.parse(uriString))
+                        val drawable = ImageDecoder.decodeDrawable(source)
+                        view.setImageDrawable(drawable)
+                        (drawable as? AnimatedImageDrawable)?.start()
+                    }.onFailure { bitmap?.let { view.setImageBitmap(it) } }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (bitmap != null) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = label,
