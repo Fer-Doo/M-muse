@@ -980,13 +980,17 @@ private fun GroupChatView(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        Row(
+        // v1.9.194: tengah persis layar — kontrol kiri/kanan overlay,
+        // foto/nama/rincian tidak lagi bergeser oleh ikon kanan.
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.CenterStart)
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Kembali",
@@ -995,7 +999,7 @@ private fun GroupChatView(
             }
             // v1.9.189: format tengah vertikal — foto, nama, rincian.
             Box(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.align(Alignment.Center),
                 contentAlignment = Alignment.Center
             ) {
             Column(
@@ -1115,6 +1119,10 @@ private fun GroupChatView(
                 )
             }
             }
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             Surface(
                 onClick = { showTaskDialog = true },
                 shape = CircleShape,
@@ -1157,6 +1165,7 @@ private fun GroupChatView(
                     contentDescription = "Pengaturan rotasi",
                     tint = MuseColors.Teal
                 )
+            }
             }
         }
 
