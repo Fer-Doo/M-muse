@@ -3,6 +3,7 @@ package com.multimuse.ai.ui
 import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.multimuse.ai.BackupManager
 import com.multimuse.ai.GroupChatNavigation
@@ -139,6 +140,7 @@ fun AccountSwitcherScreen(
     onOpenPrivateChat: (MuseAccount) -> Unit,
     onOpenPrivateGroup: (LocalGroup) -> Unit,
     onOpenPrivateSender: (String, MuseAccount?) -> Unit,
+    onChangeAccountPhoto: (MuseAccount, String) -> Unit,
     onAddAccountClick: () -> Unit,
     onRenameAccount: (MuseAccount, String) -> Unit,
     onSetAccountTitle: (MuseAccount, String) -> Unit,
@@ -227,6 +229,7 @@ fun AccountSwitcherScreen(
                         onDelete = { deletingAccount = it },
                         onReorderAccounts = onReorderAccounts,
                         onCreateGroup = onCreateGroup,
+                        onChangeAccountPhoto = onChangeAccountPhoto,
                         projectCount = groups.count { it.privateAccountId == null }
                     )
 
@@ -266,7 +269,8 @@ fun AccountSwitcherScreen(
                         onShareGroupTranscript = onShareGroupTranscript,
                         onDownloadTechLog = onDownloadTechLog,
                         onShareTechLog = onShareTechLog,
-                        onOpenPrivateSender = onOpenPrivateSender
+                        onOpenPrivateSender = onOpenPrivateSender,
+                        onChangeAccountPhoto = onChangeAccountPhoto
                     ) }
 
                     HomeTab.MONITOR -> MonitorPage(
@@ -469,8 +473,17 @@ private fun AccountsPage(
     onDelete: (MuseAccount) -> Unit,
     onReorderAccounts: (List<MuseAccount>) -> Unit,
     onCreateGroup: (String, List<String>) -> Unit,
+    onChangeAccountPhoto: (MuseAccount, String) -> Unit,
     projectCount: Int
 ) {
+    var photoTarget by remember { mutableStateOf<MuseAccount?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val target = photoTarget
+        photoTarget = null
+        if (uri != null && target != null) onChangeAccountPhoto(target, uri.toString())
+    }
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
     
     var projectName by remember { mutableStateOf("") }
@@ -685,9 +698,7 @@ private fun AccountsPage(
             items(items = displayAccounts, key = { it.id }, span = { GridItemSpan(gridColumns) }, contentType = { "private_chat_row" }) { account ->
                 Surface(onClick = { onOpenPrivateChat(account) }, shape = RoundedCornerShape(16.dp), color = MuseColors.SurfaceWhite, border = BorderStroke(1.dp, MuseColors.BorderSubtle), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(modifier = Modifier.size(48.dp).clip(CircleShape).border(2.dp, account.accentColor, CircleShape), contentAlignment = Alignment.Center) {
-                            Image(painter = painterResource(R.drawable.ic_muse_logo), contentDescription = account.label, modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
-                        }
+                        AccountAvatar(account = account, label = account.label, size = 48.dp, ringColor = account.accentColor)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(account.label, color = MuseColors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(groupMessages.lastOrNull { it.groupId == "private_${account.id}" }?.text?.ifBlank { account.lastMessagePreview } ?: account.lastMessagePreview.ifBlank { "Ketuk untuk membuka chat pribadi" }, color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -788,7 +799,15 @@ private fun AccountsPage(
                         onRename = { onRename(account) },
                         onKasihTitel = { onKasihTitel(account) },
                         onReset = { onReset(account) },
-                        onDelete = { onDelete(account) }
+                        onDelete = { onDelete(account) },
+                        onChangePhoto = {
+                            photoTarget = account
+                            photoPicker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        }
                     )
                 }
             }
@@ -1183,7 +1202,8 @@ private fun AccountProfileCard(
     onRename: () -> Unit,
     onKasihTitel: () -> Unit,
     onReset: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onChangePhoto: () -> Unit = {}
 ) {
     // v1.9.144: Card 3 kotak kecil ringkas. v1.9.145: rincian tetap
     // tampil di Card 3 (@Paduka: "Di 3 rincian ngga muncul"), diringkas.
@@ -1197,7 +1217,8 @@ private fun AccountProfileCard(
             onRename = onRename,
             onKasihTitel = onKasihTitel,
             onReset = onReset,
-            onDelete = onDelete
+            onDelete = onDelete,
+            onChangePhoto = onChangePhoto
         )
         return
     }
@@ -1292,7 +1313,8 @@ private fun AccountProfileCard(
                     onRename = onRename,
                     onKasihTitel = onKasihTitel,
                     onReset = onReset,
-                    onDelete = onDelete
+                    onDelete = onDelete,
+                    onChangePhoto = onChangePhoto
                 )
             }
 
@@ -1494,7 +1516,8 @@ private fun CompactAccountProfileCard(
     onRename: () -> Unit,
     onKasihTitel: () -> Unit,
     onReset: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onChangePhoto: () -> Unit = {}
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     BentoCard(
@@ -1575,6 +1598,7 @@ private fun CompactAccountProfileCard(
                     onKasihTitel = onKasihTitel,
                     onReset = onReset,
                     onDelete = onDelete,
+                    onChangePhoto = onChangePhoto,
                     compact = true
                 )
             }
@@ -1677,6 +1701,7 @@ private fun AccountCardMenu(
     onKasihTitel: () -> Unit,
     onReset: () -> Unit,
     onDelete: () -> Unit,
+    onChangePhoto: () -> Unit = {},
     compact: Boolean = false
 ) {
     Box {
@@ -1725,6 +1750,20 @@ private fun AccountCardMenu(
                 onClick = {
                     onDismiss()
                     onKasihTitel()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Ganti foto profil", color = MuseColors.TealInk) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Forum,
+                        contentDescription = null,
+                        tint = MuseColors.TealInk
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onChangePhoto()
                 }
             )
             DropdownMenuItem(

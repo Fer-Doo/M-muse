@@ -65,6 +65,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
@@ -167,6 +170,7 @@ fun GroupsPage(
     onDownloadTechLog: () -> Unit,
     onShareTechLog: () -> Unit,
     onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
+    onChangeAccountPhoto: (MuseAccount, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var openGroupId by remember { mutableStateOf(groups.firstOrNull { it.pinned && it.privateAccountId == null }?.id) }
@@ -234,6 +238,7 @@ fun GroupsPage(
             onShareTechLog = onShareTechLog,
             allGroups = groups,
             onOpenPrivateSender = onOpenPrivateSender,
+            onChangeAccountPhoto = onChangeAccountPhoto,
             modifier = modifier
         )
     } else {
@@ -705,6 +710,7 @@ private fun GroupChatView(
     onShareTechLog: () -> Unit,
     allGroups: List<LocalGroup> = emptyList(),
     onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
+    onChangeAccountPhoto: (MuseAccount, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     // v1.9.138: memo — jangan hitung ulang tiap recompose (lag balasan grup).
@@ -1746,7 +1752,8 @@ private fun GroupChatView(
                                 memberByName[message.senderLabel.lowercase()]?.id in grp.memberIds
                             )
                     },
-                    onOpenPrivateSender = onOpenPrivateSender
+                    onOpenPrivateSender = onOpenPrivateSender,
+                    onChangeAccountPhoto = onChangeAccountPhoto
                 )
             }
             items(groupPolls.distinctBy { it.id }, key = { "poll_" + it.id }) { poll ->
@@ -2566,7 +2573,8 @@ private fun MessageBubble(
     onQuoteClick: (LocalGroupMessage, String, String) -> Unit = { _, _, _ -> },
     profileMessages: () -> List<LocalGroupMessage> = { emptyList() },
     sharedGroups: List<LocalGroup> = emptyList(),
-    onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> }
+    onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
+    onChangeAccountPhoto: (MuseAccount, String) -> Unit = { _, _ -> }
 ) {
     var showProfile by remember(message.id) { mutableStateOf(false) }
     var menuExpanded by remember(message.id) { mutableStateOf(false) }
@@ -2621,21 +2629,13 @@ private fun MessageBubble(
             modifier = messageModifier,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .border(2.dp, member?.accentColor ?: MuseColors.Teal, CircleShape)
-                    .clickable { showProfile = true },
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_muse_logo),
-                    contentDescription = message.senderLabel,
-                    modifier = Modifier.fillMaxSize().padding(2.dp),
-                    contentScale = ContentScale.Fit
-                )
-            }
+            AccountAvatar(
+                account = member,
+                label = message.senderLabel,
+                size = 30.dp,
+                ringColor = member?.accentColor ?: MuseColors.Teal,
+                onClick = { showProfile = true }
+            )
             Column(modifier = Modifier.weight(1f)) {
                 if (!telegram) {
                 Row(
@@ -2746,6 +2746,9 @@ private fun MessageBubble(
                 onMessage = {
                     showProfile = false
                     onOpenPrivateSender(message.senderLabel, member)
+                },
+                onChangePhoto = { uriString ->
+                    member?.let { onChangeAccountPhoto(it, uriString) }
                 }
             ) { showProfile = false }
         }
@@ -2839,6 +2842,7 @@ private fun MemberProfileDialog(
     allMessages: List<LocalGroupMessage>,
     sharedGroups: List<LocalGroup> = emptyList(),
     onMessage: () -> Unit = {},
+    onChangePhoto: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2873,6 +2877,9 @@ private fun MemberProfileDialog(
     // v1.9.173: popup profil gaya Telegram — avatar besar, nama,
     // terakhir aktif, icon chat + info, skill/info/aktivitas, grup bersama.
     var showInfo by remember(message.id) { mutableStateOf(true) }
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) onChangePhoto(uri.toString()) }
     val username = member?.detectedName?.takeIf { it.isNotBlank() }
         ?: member?.label ?: message.senderLabel
     AlertDialog(
@@ -2886,16 +2893,26 @@ private fun MemberProfileDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier.size(64.dp).clip(CircleShape)
-                        .border(3.dp, member?.accentColor ?: MuseColors.Teal, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_muse_logo),
-                        contentDescription = message.senderLabel,
-                        modifier = Modifier.fillMaxSize().padding(8.dp),
-                        contentScale = ContentScale.Fit
+                AccountAvatar(
+                    account = member,
+                    label = message.senderLabel,
+                    size = 64.dp,
+                    ringColor = member?.accentColor ?: MuseColors.Teal,
+                    onClick = if (member != null) {
+                        {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        }
+                    } else null
+                )
+                if (member != null) {
+                    Text(
+                        "Ketuk foto untuk ganti foto profil",
+                        color = MuseColors.TealInk,
+                        fontSize = 11.sp
                     )
                 }
                 Text(

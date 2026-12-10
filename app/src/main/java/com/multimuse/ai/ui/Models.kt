@@ -72,7 +72,9 @@ data class MuseAccount(
     val unreadCount: Int = 0,
     val lastMessagePreview: String = "",
     val pendingApprovalsCount: Int = 0,
-    val scheduledTasks: List<String> = emptyList()
+    val scheduledTasks: List<String> = emptyList(),
+    /** Foto profil pilihan pengguna (URI file lokal), null = logo M. */
+    val avatarUri: String? = null
 ) {
     val accentColor: Color
         get() = AccentPreset.fromId(accentId).color

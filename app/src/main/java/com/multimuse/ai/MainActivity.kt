@@ -421,6 +421,9 @@ class MainActivity : ComponentActivity() {
                         onOpenPrivateSender = { senderName, account ->
                             openPrivateSender(senderName, account)
                         },
+                        onChangeAccountPhoto = { target, uriString ->
+                            setAccountPhoto(target, uriString)
+                        },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
                         onSetAccountTitle = { target, title -> setAccountTitle(target, title) },
@@ -773,6 +776,23 @@ class MainActivity : ComponentActivity() {
         }
         GroupChatNavigation.pendingOpenGroupId = group.id
         selectedHomeTab = HomeTab.GROUPS
+    }
+
+    /** v1.9.173: ganti foto profil akun gaya Telegram — salin foto
+     *  pilihan ke penyimpanan app supaya tetap ada. */
+    private fun setAccountPhoto(account: MuseAccount, uriString: String) {
+        val savedUri = runCatching {
+            val dir = java.io.File(filesDir, "avatars").apply { mkdirs() }
+            val out = java.io.File(dir, "${account.id}_${System.currentTimeMillis()}.img")
+            contentResolver.openInputStream(android.net.Uri.parse(uriString))?.use { input ->
+                out.outputStream().use { input.copyTo(it) }
+            } ?: return
+            android.net.Uri.fromFile(out).toString()
+        }.getOrNull() ?: return
+        accounts = accounts.map {
+            if (it.id == account.id) it.copy(avatarUri = savedUri) else it
+        }
+        accountRepository.saveAccounts(accounts)
     }
 
     private fun createGroup(name: String, memberIds: List<String>) {
