@@ -1050,32 +1050,49 @@ private fun GroupChatView(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(members, key = { it.id }) { member ->
+                // v1.9.129: avatar M di chip anggota dihapus, cukup nama + titel.
+                // v1.9.159: history aktif di belakang nama, satu baris
+                // ringkas (mis. "NFD 27 d") — bukan di bawah nama.
+                // v1.9.171: yang diberi pil nama anggota (+ history),
+                // titel tampil teks biasa tanpa pil di luar pil nama.
                 Surface(
                     onClick = { onOpenAccount(member) },
                     shape = RoundedCornerShape(18.dp),
-                    color = MuseColors.SurfaceWhite,
-                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                    color = Color.Transparent
                 ) {
-                    // v1.9.129: avatar M di chip anggota dihapus (@Paduka), cukup nama + titel.
-                    // v1.9.159: history aktif di belakang nama, satu baris
-                    // ringkas (mis. "NFD 27 d") — bukan di bawah nama.
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = member.label,
-                            fontSize = 12.sp,
-                            fontWeight = if (member.id == activeMember?.id) FontWeight.Bold else FontWeight.Normal,
-                            color = if (member.id == activeMember?.id) Color(0xFF2ECC71) else MuseColors.TextPrimary,
-                            maxLines = 1
-                        )
-                        lastActiveByMemberId[member.id]?.let { lastMs ->
-                            MemberAgoLabel(lastMs = lastMs)
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MuseColors.SurfaceWhite,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = member.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (member.id == activeMember?.id) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (member.id == activeMember?.id) Color(0xFF2ECC71) else MuseColors.TextPrimary,
+                                    maxLines = 1
+                                )
+                                lastActiveByMemberId[member.id]?.let { lastMs ->
+                                    MemberAgoLabel(lastMs = lastMs)
+                                }
+                            }
                         }
                         if (member.title.isNotBlank()) {
-                            RoleBadge(text = member.title)
+                            Text(
+                                text = member.title,
+                                fontSize = 11.sp,
+                                color = MuseColors.TextSecondary,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
