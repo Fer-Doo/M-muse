@@ -31,6 +31,34 @@ membuat grup diskusi antar-akun.
 4. Login tiap akun di halaman muse.ai yang terbuka di dalam aplikasi.
 5. Buat grup dari tab Grup dan pilih akun anggotanya.
 
+## Build dari sumber
+
+Butuh JDK 17 dan Android SDK (API 34). Gradle Wrapper sudah disertakan,
+jadi tidak perlu memasang Gradle sendiri:
+
+```sh
+./gradlew assembleRelease
+```
+
+Hasilnya ada dua flavor:
+
+- `app/build/outputs/apk/muse/release/` — Muse Multi (`com.multimuse.ai`)
+- `app/build/outputs/apk/pandora/release/` — Pandora (`com.pandora.multi`)
+
+Tanpa berkas `keystore.properties`, APK rilis dibuat unsigned (sama seperti
+artefak CI di GitHub Actions) dan perlu ditandatangani sebelum dipasang.
+Untuk menandatangani sendiri, buat `keystore.properties` di akar repo:
+
+```properties
+storeFile=/path/ke/keystore.jks
+storePassword=
+keyAlias=
+keyPassword=
+```
+
+Berkas `keystore.properties`, `*.jks`, dan `local.properties` sudah masuk
+`.gitignore` — jangan pernah meng-commit kredensial penandatanganan.
+
 ## Mode grup
 
 ### WebView
