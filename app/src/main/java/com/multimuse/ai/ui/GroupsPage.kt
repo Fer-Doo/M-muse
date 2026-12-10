@@ -72,6 +72,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -2920,11 +2921,37 @@ private fun MemberProfileDialog(
                         LocalContext.current, message.senderLabel
                     )
                 )
-                Text(
-                    "Ketuk foto untuk ganti foto profil",
-                    color = MuseColors.TealInk,
-                    fontSize = 11.sp
-                )
+                // v1.9.176: tombol menu yang jelas, bukan cuma ketuk foto.
+                Surface(
+                    onClick = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    shape = CircleShape,
+                    color = MuseColors.Teal
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoCamera,
+                            contentDescription = null,
+                            tint = MuseColors.OnTeal,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            "Ganti foto profil",
+                            color = MuseColors.OnTeal,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
                 Text(
                     message.senderLabel,
                     color = MuseColors.TextPrimary,

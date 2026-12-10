@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
@@ -231,6 +232,7 @@ fun AccountSwitcherScreen(
                         onReorderAccounts = onReorderAccounts,
                         onCreateGroup = onCreateGroup,
                         onChangeAccountPhoto = onChangeAccountPhoto,
+                        onChangeSenderPhoto = onChangeSenderPhoto,
                         projectCount = groups.count { it.privateAccountId == null }
                     )
 
@@ -476,15 +478,31 @@ private fun AccountsPage(
     onReorderAccounts: (List<MuseAccount>) -> Unit,
     onCreateGroup: (String, List<String>) -> Unit,
     onChangeAccountPhoto: (MuseAccount, String) -> Unit,
+    onChangeSenderPhoto: (String, String) -> Unit = { _, _ -> },
     projectCount: Int
 ) {
     var photoTarget by remember { mutableStateOf<MuseAccount?>(null) }
+    var photoSenderTarget by remember { mutableStateOf<String?>(null) }
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         val target = photoTarget
+        val senderTarget = photoSenderTarget
         photoTarget = null
+        photoSenderTarget = null
         if (uri != null && target != null) onChangeAccountPhoto(target, uri.toString())
+        else if (uri != null && senderTarget != null) {
+            onChangeSenderPhoto(senderTarget, uri.toString())
+        }
+    }
+    // v1.9.176: menu "Ganti foto profil" yang jelas di baris Chat
+    // pribadi (akun lokal + anggota Bridge) dan kartu akun.
+    fun launchPhotoPicker() {
+        photoPicker.launch(
+            PickVisualMediaRequest(
+                ActivityResultContracts.PickVisualMedia.ImageOnly
+            )
+        )
     }
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
     
@@ -725,6 +743,14 @@ private fun AccountsPage(
                                 }
                             }
                         }
+                        PrivateChatPhotoMenu(
+                            label = account.label,
+                            onChangePhoto = {
+                                photoTarget = account
+                                photoSenderTarget = null
+                                launchPhotoPicker()
+                            }
+                        )
                     }
                 }
             }
@@ -753,6 +779,14 @@ private fun AccountsPage(
                             Text(last?.text?.ifBlank { "Chat pribadi via Bridge" } ?: "Chat pribadi via Bridge", color = MuseColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(last?.epochMs?.takeIf { it > 0 }?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", color = MuseColors.TextSecondary, fontSize = 12.sp)
+                        PrivateChatPhotoMenu(
+                            label = privateGroup.name,
+                            onChangePhoto = {
+                                photoTarget = null
+                                photoSenderTarget = privateGroup.name
+                                launchPhotoPicker()
+                            }
+                        )
                     }
                 }
             }
@@ -821,11 +855,8 @@ private fun AccountsPage(
                         onDelete = { onDelete(account) },
                         onChangePhoto = {
                             photoTarget = account
-                            photoPicker.launch(
-                                PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageOnly
-                                )
-                            )
+                            photoSenderTarget = null
+                            launchPhotoPicker()
                         }
                     )
                 }
@@ -1711,6 +1742,50 @@ private fun CompactAccountProfileCard(
 }
 
 @Composable
+private fun PrivateChatPhotoMenu(
+    label: String,
+    onChangePhoto: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.size(36.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = "Menu $label",
+                tint = MuseColors.TealInk
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = MuseColors.SurfaceWhite
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        "Ganti foto profil",
+                        color = MuseColors.TealInk,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoCamera,
+                        contentDescription = null,
+                        tint = MuseColors.TealInk
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onChangePhoto()
+                }
+            )
+        }
+    }
+}
+
+@Composable
 private fun AccountCardMenu(
     account: MuseAccount,
     expanded: Boolean,
@@ -1744,6 +1819,26 @@ private fun AccountCardMenu(
             containerColor = MuseColors.SurfaceWhite
         ) {
             DropdownMenuItem(
+                text = {
+                    Text(
+                        "Ganti foto profil",
+                        color = MuseColors.TealInk,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoCamera,
+                        contentDescription = null,
+                        tint = MuseColors.TealInk
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onChangePhoto()
+                }
+            )
+            DropdownMenuItem(
                 text = { Text("Ubah Nama", color = MuseColors.TealInk) },
                 leadingIcon = {
                     Icon(
@@ -1769,20 +1864,6 @@ private fun AccountCardMenu(
                 onClick = {
                     onDismiss()
                     onKasihTitel()
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("Ganti foto profil", color = MuseColors.TealInk) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Forum,
-                        contentDescription = null,
-                        tint = MuseColors.TealInk
-                    )
-                },
-                onClick = {
-                    onDismiss()
-                    onChangePhoto()
                 }
             )
             DropdownMenuItem(
