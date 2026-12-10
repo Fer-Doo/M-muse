@@ -132,17 +132,6 @@ object MuseNotificationHelper {
         broadcastId: String,
         groupName: String = ""
     ) {
-        runCatching { showMentionInternal(context, groupId, groupName, sender, text, localMessageId) }
-    }
-
-    private fun showMentionInternal(
-        context: Context,
-        groupId: String,
-        groupName: String,
-        sender: String,
-        text: String,
-        localMessageId: String
-    ) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
         // v1.9.154: broadcast dari grup tertentu membuka ruangan grup itu.
@@ -339,6 +328,19 @@ object MuseNotificationHelper {
 
     /** Notifikasi mention khusus; ketuk membuka grup + pesan mention. */
     fun showMention(
+        context: Context,
+        groupId: String,
+        groupName: String,
+        sender: String,
+        text: String,
+        localMessageId: String
+    ) {
+        runCatching {
+            showMentionInternal(context, groupId, groupName, sender, text, localMessageId)
+        }
+    }
+
+    private fun showMentionInternal(
         context: Context,
         groupId: String,
         groupName: String,
