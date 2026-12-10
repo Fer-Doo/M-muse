@@ -13,6 +13,7 @@ import java.io.FileOutputStream
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -877,6 +878,14 @@ private fun GroupChatView(
 
     // v1.9.166: ketukan notifikasi mention -> scroll + highlight pesan.
     var highlightedMessageId by remember(group.id) { mutableStateOf<String?>(null) }
+    var teamTick by remember(group.id) { mutableStateOf(0) }
+    val chatScope = androidx.compose.runtime.rememberCoroutineScope()
+    val pinnedMessage = remember(teamTick, messages.size) {
+        runCatching { TeamStore.pinned(context, group.id, group.name) }.getOrNull()
+    }
+    val groupPolls = remember(teamTick, messages.size) {
+        runCatching { TeamStore.polls(context, group.id, group.name) }.getOrDefault(emptyList())
+    }
     val pendingMentionId = GroupChatNavigation.pendingMentionMessageId
     LaunchedEffect(pendingMentionId, visibleMessages.size) {
         val targetId = pendingMentionId ?: return@LaunchedEffect
@@ -1570,6 +1579,43 @@ private fun GroupChatView(
             else selectedMessageIds + m.id
         } }
         val bubbleOnEdit = remember { { m: LocalGroupMessage -> editTarget = m; editText = m.text } }
+        if (pinnedMessage != null) {
+            Surface(
+                onClick = {
+                    highlightedMessageId = pinnedMessage.messageId
+                    val idx = displayMessages.indexOfFirst { it.id == pinnedMessage.messageId }
+                    if (idx >= 0) {
+                        val loadOlder = if (displayMessages.size < visibleMessages.size) 1 else 0
+                        chatScope.launch {
+                            listState.scrollToItem(loadOlder + idx)
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = MuseColors.TealBg,
+                border = BorderStroke(1.dp, MuseColors.Teal)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("📌", fontSize = 14.sp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Pesan dipin • ${pinnedMessage.label}", fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold, color = MuseColors.TealInk)
+                        Text(pinnedMessage.text, fontSize = 12.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, color = MuseColors.TextPrimary)
+                    }
+                    TextButton(onClick = {
+                        TeamStore.sendMarker(context, TeamStore.unpinMessage(context, group.name))
+                        TeamStore.sendMarker(context, "📌 Pin dilepas oleh Bos.")
+                        teamTick++
+                    }) { Text("Lepas", color = MuseColors.Teal, fontSize = 12.sp) }
+                }
+            }
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -1615,8 +1661,21 @@ private fun GroupChatView(
                     onSelect = bubbleOnSelect,
                     onToggleSelect = bubbleOnToggleSelect,
                     onEdit = bubbleOnEdit,
+                    onPin = { m ->
+                        TeamStore.sendMarker(context, TeamStore.pinMessage(
+                            context, group.id, group.name, m.id, m.senderLabel, m.text))
+                        TeamStore.sendMarker(context,
+                            "📌 Pesan dipin oleh Bos: ${m.senderLabel}: ${m.text.take(200)}")
+                        teamTick++
+                    },
                     profileMessages = profileMessages
                 )
+            }
+            items(groupPolls, key = { "poll_" + it.id }) { poll ->
+                PollBubble(poll = poll, onVote = { index ->
+                    TeamStore.sendMarker(context, TeamStore.votePoll(context, poll.id, index, group.name))
+                    teamTick++
+                })
             }
             if ((relayRunning || autoRunning) && relayStageAccount != null) {
                 item(key = "typing_indicator") {
@@ -1724,7 +1783,12 @@ private fun GroupChatView(
             onPickPhoto = onPickPhoto,
             onPickVideo = onPickVideo,
             onPickAudio = onPickAudio,
-            onPickFile = onPickFile
+            onPickFile = onPickFile,
+            onCreatePoll = { question, options ->
+                TeamStore.sendMarker(context,
+                    TeamStore.addPoll(context, group.id, group.name, question, options))
+                teamTick++
+            }
         )
         }
     }
@@ -2372,7 +2436,8 @@ private fun MessageActionMenu(
     onCopy: () -> Unit,
     onSelect: () -> Unit,
     canEdit: Boolean = false,
-    onEdit: () -> Unit = {}
+    onEdit: () -> Unit = {},
+    onPin: () -> Unit = {}
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -2386,6 +2451,10 @@ private fun MessageActionMenu(
         DropdownMenuItem(
             text = { Text("Salin", color = MuseColors.TextPrimary) },
             onClick = { onDismiss(); onCopy() }
+        )
+        DropdownMenuItem(
+            text = { Text("Pin", color = MuseColors.TextPrimary) },
+            onClick = { onDismiss(); onPin() }
         )
         DropdownMenuItem(
             text = { Text("Pilih", color = MuseColors.TextPrimary) },
@@ -2414,6 +2483,7 @@ private fun MessageBubble(
     onSelect: (LocalGroupMessage) -> Unit,
     onToggleSelect: (LocalGroupMessage) -> Unit,
     onEdit: (LocalGroupMessage) -> Unit,
+    onPin: (LocalGroupMessage) -> Unit = {},
     profileMessages: () -> List<LocalGroupMessage> = { emptyList() }
 ) {
     var showProfile by remember(message.id) { mutableStateOf(false) }
@@ -2656,7 +2726,8 @@ private fun MessageBubble(
             onCopy = { onCopy(message) },
             onSelect = { onSelect(message) },
             canEdit = message.senderId == "user",
-            onEdit = { onEdit(message) }
+            onEdit = { onEdit(message) },
+            onPin = { onPin(message) }
         )
     }
 }
@@ -2913,6 +2984,53 @@ private fun MemberAgoLabel(lastMs: Long) {
  * composer — bukan header, chip anggota, dan daftar pesan.
  */
 @Composable
+private fun PollBubble(poll: com.multimuse.ai.TeamPoll, onVote: (Int) -> Unit) {
+    val total = poll.options.sumOf { it.votes }
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MuseColors.SurfaceWhite,
+        border = BorderStroke(1.dp, MuseColors.Teal)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("📊 Polling", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MuseColors.Teal)
+            Text(poll.question, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MuseColors.TextPrimary)
+            poll.options.forEachIndexed { index, option ->
+                val percent = if (total == 0) 0 else option.votes * 100 / total
+                Surface(
+                    onClick = { onVote(index) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MuseColors.TealBg,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(option.text, fontSize = 13.sp, color = MuseColors.TextPrimary,
+                                modifier = Modifier.weight(1f))
+                            Text("$percent% • ${option.votes}", fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold, color = MuseColors.TealInk)
+                        }
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(6.dp)
+                                .clip(RoundedCornerShape(3.dp)).background(MuseColors.CanvasBg)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(percent / 100f).height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp)).background(MuseColors.Teal)
+                            )
+                        }
+                    }
+                }
+            }
+            Text("$total suara • ${poll.id}", fontSize = 11.sp, color = MuseColors.TextMuted)
+        }
+    }
+}
+
+@Composable
 private fun ComposerImeContainer(content: @Composable () -> Unit) {
     // Baca inset IME langsung di komposisi pembungkus kecil ini:
     // composer naik mengikuti keyboard, recompose hanya di sini.
@@ -2939,9 +3057,13 @@ private fun GroupComposer(
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
     onPickAudio: () -> Unit,
-    onPickFile: () -> Unit
+    onPickFile: () -> Unit,
+    onCreatePoll: (String, List<String>) -> Unit = { _, _ -> }
 ) {
     var draft by remember { mutableStateOf("") }
+    var showPollDialog by remember { mutableStateOf(false) }
+    var pollQuestion by remember { mutableStateOf("") }
+    var pollOptions by remember { mutableStateOf("") }
     var showAttachMenu by remember { mutableStateOf(false) }
     Column {
         val mentionToken = draft.substringAfterLast(' ').substringAfterLast('\n')
@@ -3050,6 +3172,10 @@ private fun GroupComposer(
                     DropdownMenuItem(
                         text = { Text("File") },
                         onClick = { showAttachMenu = false; onPickFile() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Polling") },
+                        onClick = { showAttachMenu = false; showPollDialog = true }
                     )
                 }
             }

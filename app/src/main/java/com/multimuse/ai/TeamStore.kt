@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 // SharedPreferences muse_multi_team (ikut backup).
 data class DivisionRoom(val id: String, val name: String, val groupName: String)
 data class PollOption(val text: String, val votes: Int)
+data class PinnedMessage(val id: String, val messageId: String, val label: String, val text: String)
 data class TeamPoll(val id: String, val groupId: String, val question: String, val options: List<PollOption>)
 data class ApprovalItem(val id: String, val groupId: String, val text: String, val status: String)
 data class ContentItem(val id: String, val title: String, val status: String)
@@ -143,7 +144,7 @@ object TeamStore {
 
     private fun importMarkerInternal(context: Context, text: String): Boolean {
         val trimmed = text.trim()
-        val match = Regex("""^\[tim:(divisi-chat|divisi|polling-vote|polling|approval|stok|skill-count|skill|broadcast)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
+        val match = Regex("""^\[tim:(divisi-chat|divisi|polling-vote|polling|approval|stok|skill-count|skill|broadcast|pin)]\s*(\{.*})$""", RegexOption.DOT_MATCHES_ALL)
             .find(trimmed) ?: return false
         val key = when (match.groupValues[1]) {
             "divisi-chat" -> "divisionChats"
@@ -153,6 +154,7 @@ object TeamStore {
             "approval" -> "approvals"
             "stok" -> "contents"
             "broadcast" -> "broadcasts"
+            "pin" -> "pins"
             "skill-count" -> "skillCounts"
             else -> "skills"
         }
@@ -366,6 +368,50 @@ object TeamStore {
         out.put(item)
         saveArray(context, "pollVotes", out)
         return marker("polling-vote", item)
+    }
+
+    // ---- Pin pesan v1.9.166 ----
+    fun pinned(context: Context, groupId: String, groupName: String): PinnedMessage? {
+        val arr = loadArray(context, "pins")
+        var found: PinnedMessage? = null
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val gn = o.optString("groupName")
+            val local = o.optString("groupId").isNotBlank() && o.optString("groupId") == groupId
+            if (!local && gn.isNotBlank() && gn != groupName) continue
+            if (!local && gn.isBlank() && o.optString("groupId").isNotBlank()) continue
+            found = PinnedMessage(o.optString("id"), o.optString("messageId"),
+                o.optString("label"), o.optString("text"))
+        }
+        return found
+    }
+
+    fun pinMessage(context: Context, groupId: String, groupName: String,
+                   messageId: String, label: String, text: String): String {
+        val item = JSONObject().put("id", "pin_" + groupName.lowercase().replace(Regex("[^a-z0-9]+"), "_"))
+            .put("groupId", groupId).put("groupName", groupName)
+            .put("messageId", messageId).put("label", label)
+            .put("text", text.take(300))
+        val arr = loadArray(context, "pins")
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("id") != item.optString("id")) out.put(o)
+        }
+        out.put(item); saveArray(context, "pins", out)
+        return marker("pin", item)
+    }
+
+    fun unpinMessage(context: Context, groupName: String): String {
+        val id = "pin_" + groupName.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+        val arr = loadArray(context, "pins")
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("id") != id) out.put(o)
+        }
+        saveArray(context, "pins", out)
+        return marker("pin", JSONObject().put("id", id).put("groupName", groupName).put("deleted", true))
     }
 
     // ---- Approval izin ----
