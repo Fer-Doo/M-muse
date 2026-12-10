@@ -507,7 +507,7 @@ internal fun GroupCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // v1.9.186: foto grup gaya Telegram; belum ada foto = stack anggota.
+            // v1.9.186/187: foto grup gaya Telegram, tekan lama avatar header; belum ada foto = stack anggota.
             val groupPhotoContext = androidx.compose.ui.platform.LocalContext.current
             val groupPhotoRevision = com.multimuse.ai.ProfilePhotoStore.revision
             val groupPhotoUri = remember(groupPhotoRevision, group.id) {
@@ -1000,7 +1000,7 @@ private fun GroupChatView(
                     size = 42.dp,
                     ringColor = MuseColors.Teal,
                     showRing = false,
-                    onClick = {
+                    onLongClick = {
                         groupPhotoPicker.launch(
                             PickVisualMediaRequest(
                                 ActivityResultContracts.PickVisualMedia.ImageOnly
