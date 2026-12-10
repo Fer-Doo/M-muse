@@ -580,6 +580,7 @@ class MainActivity : ComponentActivity() {
                         onCloseWarmTab = { target -> closeWarmTab(target) },
                         onCloseAllWarmTabs = { closeAllWarmTabs() },
                         onCreateGroup = { name, memberIds -> createGroup(name, memberIds) },
+                        onCreateBertigaGroup = { createBertigaGroup() },
                         onDeleteGroup = { target -> deleteGroup(target) },
                         onToggleGroupPin = { target -> toggleGroupPin(target) },
                         onUpdateGroup = { target, name, memberIds ->
@@ -1011,6 +1012,42 @@ class MainActivity : ComponentActivity() {
         // v1.9.36: gelembung info "Grup dibuat • Anggota: ..." +
         // penjelasan rotasi dihapus (Yagi: "Ini APUS") — tidak lagi
         // dibuat saat grup baru dibuat.
+    }
+
+    /** v1.9.197: tombol Bertiga di daftar Grup — buat/buka grup SKY
+     *  khusus Bos + NFD + Blackxda (room "bertiga"). */
+    private fun createBertigaGroup() {
+        val existing = groups.firstOrNull {
+            it.privateAccountId == null && it.name.equals("Bertiga", ignoreCase = true)
+        }
+        val group = if (existing != null) {
+            if (existing.transportMode != "realtime") {
+                val updated = existing.copy(transportMode = "realtime")
+                groups = groups.map { if (it.id == existing.id) updated else it }
+                groupRepository.saveGroups(groups)
+                updated
+            } else existing
+        } else {
+            val wanted = setOf("nfd", "nofoundaction", "blackxda")
+            val memberIds = accounts.filter { account ->
+                listOf(account.label, account.detectedName.orEmpty()).any {
+                    it.trim().lowercase() in wanted
+                }
+            }.map { it.id }
+            LocalGroup(
+                id = groupRepository.newGroupId(),
+                name = "Bertiga",
+                memberIds = memberIds,
+                createdAtEpochMs = System.currentTimeMillis(),
+                transportMode = "realtime"
+            ).also {
+                groups = groups + it
+                groupRepository.saveGroups(groups)
+            }
+        }
+        GroupChatNavigation.pendingOpenGroupId = group.id
+        selectedHomeTab = HomeTab.GROUPS
+        BridgePollingService.startIfNeeded(this)
     }
 
     private fun toggleGroupPin(group: LocalGroup) {

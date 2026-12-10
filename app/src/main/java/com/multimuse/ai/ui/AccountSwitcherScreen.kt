@@ -158,6 +158,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onCreateGroup: (String, List<String>) -> Unit,
+    onCreateBertigaGroup: () -> Unit = {},
     onDeleteGroup: (LocalGroup) -> Unit,
     onToggleGroupPin: (LocalGroup) -> Unit,
     onUpdateGroup: (LocalGroup, String, List<String>) -> Unit,
@@ -237,6 +238,7 @@ fun AccountSwitcherScreen(
                         onDelete = { deletingAccount = it },
                         onReorderAccounts = onReorderAccounts,
                         onCreateGroup = onCreateGroup,
+                        onCreateBertigaGroup = onCreateBertigaGroup,
                         onDeleteAccounts = onDeleteAccounts,
                         onBroadcastPrivate = onBroadcastPrivate,
                         onOpenGroup = onOpenGroup,
@@ -489,6 +491,7 @@ private fun AccountsPage(
     onDelete: (MuseAccount) -> Unit,
     onReorderAccounts: (List<MuseAccount>) -> Unit,
     onCreateGroup: (String, List<String>) -> Unit,
+    onCreateBertigaGroup: () -> Unit = {},
     onDeleteAccounts: (List<MuseAccount>) -> Unit = {},
     onBroadcastPrivate: (List<String>, String) -> Unit = { _, _ -> },
     onOpenGroup: (LocalGroup) -> Unit = {},
@@ -739,6 +742,33 @@ private fun AccountsPage(
                         color = MuseColors.TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = onCreateBertigaGroup,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MuseColors.CanvasBg,
+                        border = BorderStroke(2.dp, MuseColors.Teal),
+                        shadowElevation = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Bertiga",
+                                tint = MuseColors.Teal,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Bertiga",
+                                color = MuseColors.TealInk,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
                     Surface(
                         onClick = { showCreateGroup = true },
                         shape = RoundedCornerShape(18.dp),
@@ -764,6 +794,7 @@ private fun AccountsPage(
                                 fontSize = 13.sp
                             )
                         }
+                    }
                     }
                 }
             }
