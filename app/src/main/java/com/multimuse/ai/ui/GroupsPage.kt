@@ -2892,7 +2892,6 @@ private fun MemberAgoLabel(lastMs: Long) {
  * composer — bukan header, chip anggota, dan daftar pesan.
  */
 @Composable
-@Composable
 private fun ComposerImeContainer(content: @Composable () -> Unit) {
     // Baca inset IME langsung di komposisi pembungkus kecil ini:
     // composer naik mengikuti keyboard, recompose hanya di sini.
@@ -2909,6 +2908,7 @@ private fun ComposerImeContainer(content: @Composable () -> Unit) {
     }
 }
 
+@Composable
 private fun GroupComposer(
     members: List<MuseAccount>,
     telegram: Boolean,
