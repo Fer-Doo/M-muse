@@ -764,7 +764,10 @@ class MainActivity : ComponentActivity() {
         )
         pendingGroupAttachment = null
         if (group.transportMode == "bridge") {
-            sendBridgeMessage(group, clean, attachment)
+            val bridgeText = replyTo?.let {
+                BridgeQuote.encode(it.senderLabel, it.text, clean)
+            } ?: clean
+            sendBridgeMessage(group, bridgeText, attachment)
             return
         }
         if (group.relayEnabled && relayRunningGroupId != group.id) {
@@ -858,17 +861,20 @@ class MainActivity : ComponentActivity() {
                 // v1.9.138: satu batch = satu update state + satu simpan,
                 // bukan per pesan (serialize semua pesan + transkrip tiap balasan).
                 val localBridgeMessages = visibleMessages.map { message ->
+                    val quote = BridgeQuote.parse(message.text)
                     LocalGroupMessage(
                         id = groupRepository.newMessageId(),
                         groupId = group.id,
                         senderLabel = message.from,
-                        text = message.text,
+                        text = quote?.text ?: message.text,
                         epochMs = System.currentTimeMillis(),
                         senderId = "bridge:${message.from}",
                         attachmentUri = message.attachmentUri,
                         attachmentName = message.attachmentName,
                         attachmentMime = message.attachmentMime,
-                        attachmentSize = message.attachmentSize
+                        attachmentSize = message.attachmentSize,
+                        replyToLabel = quote?.label,
+                        replyToText = quote?.quotedText
                     )
                 }
                 appendBridgeMessages(group, localBridgeMessages)

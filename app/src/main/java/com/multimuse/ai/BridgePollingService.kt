@@ -123,17 +123,20 @@ class BridgePollingService : Service() {
                         ?: groupRepository.loadMessages().toMutableList().also { allMessages = it }
                     val localCreated = mutableListOf<LocalGroupMessage>()
                     visibleMessages.forEach { message ->
+                        val quote = BridgeQuote.parse(message.text)
                         val local = LocalGroupMessage(
                                 id = groupRepository.newMessageId(),
                                 groupId = group.id,
                                 senderLabel = message.from,
-                                text = message.text,
+                                text = quote?.text ?: message.text,
                                 epochMs = System.currentTimeMillis(),
                                 senderId = "bridge:${message.from}",
                                 attachmentUri = message.attachmentUri,
                                 attachmentName = message.attachmentName,
                                 attachmentMime = message.attachmentMime,
-                                attachmentSize = message.attachmentSize
+                                attachmentSize = message.attachmentSize,
+                                replyToLabel = quote?.label,
+                                replyToText = quote?.quotedText
                             )
                         localCreated.add(local)
                         messages.add(local)
