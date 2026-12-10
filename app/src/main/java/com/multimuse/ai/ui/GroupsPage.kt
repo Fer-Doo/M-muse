@@ -1666,7 +1666,7 @@ private fun GroupChatView(
                         TeamStore.sendMarker(context, TeamStore.pinMessage(
                             context, group.id, group.name, m.id, m.senderLabel, m.text))
                         TeamStore.sendMarker(context,
-                            "📌 Pesan dipin oleh Bos: ${m.senderLabel}: ${m.text.take(200)}")
+                            "📌 Pesan dipin oleh Bos: ${m.senderLabel}: ${BridgeQuote.displayText(m.text).take(200)}")
                         teamTick++
                     },
                     profileMessages = profileMessages
@@ -2652,7 +2652,8 @@ private fun MessageBubble(
             onDismiss = { menuExpanded = false },
             onReply = { onReply(message) },
             onCopy = { onCopy(message) },
-            onSelect = { onSelect(message) }
+            onSelect = { onSelect(message) },
+            onPin = { onPin(message) }
         )
         }
         if (showProfile) {

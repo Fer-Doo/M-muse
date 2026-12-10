@@ -10,7 +10,7 @@ package com.multimuse.ai
 object BridgeQuote {
     private val pattern = Regex(
         """^\[kutip:\s*([^|\]]+)\|(.*?)\]\s*\n?(.*)$""",
-        RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE
+        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
     )
 
     fun encode(label: String, quotedText: String, replyText: String): String {
