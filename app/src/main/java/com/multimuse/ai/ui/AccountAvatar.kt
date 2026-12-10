@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -41,7 +42,8 @@ fun AccountAvatar(
     // v1.9.175: avatar di chat tanpa border ring (permintaan Bos);
     // daftar/kartu/popup profil tetap memakai ring.
     showRing: Boolean = true,
-    shape: Shape = CircleShape
+    shape: Shape = CircleShape,
+    shadowElevation: Dp = 0.dp
 ) {
     val context = LocalContext.current
     // v1.9.177: baca revision state supaya avatar recompose begitu
@@ -79,6 +81,7 @@ fun AccountAvatar(
     Box(
         modifier = modifier
             .size(size)
+            .shadow(shadowElevation, shape, clip = false)
             .clip(shape)
             .then(if (showRing) Modifier.border(2.dp, ringColor, shape) else Modifier)
             .then(

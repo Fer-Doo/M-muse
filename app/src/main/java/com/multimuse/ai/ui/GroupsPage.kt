@@ -520,7 +520,8 @@ internal fun GroupCard(
                     size = 48.dp,
                     ringColor = MuseColors.Teal,
                     uriOverride = groupPhotoUri,
-                    showRing = false
+                    showRing = false,
+                    shadowElevation = 8.dp
                 )
             } else {
                 MemberAvatarStack(members = members)
@@ -1012,6 +1013,7 @@ private fun GroupChatView(
                     size = 42.dp,
                     ringColor = MuseColors.Teal,
                     showRing = false,
+                    shadowElevation = 10.dp,
                     onClick = {
                         groupPhotoPicker.launch(
                             PickVisualMediaRequest(
