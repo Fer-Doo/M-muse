@@ -38,9 +38,21 @@ fun AccountAvatar(
     val context = LocalContext.current
     val bitmap = remember(account?.avatarUri, uriOverride) {
         val uriString = uriOverride ?: account?.avatarUri ?: return@remember null
+        // v1.9.174: decode tersampel maks ~256px — foto profil ukuran
+        // penuh di-decode di thread utama bisa bikin jank/OOM (app
+        // terasa restart sendiri).
         runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(Uri.parse(uriString))?.use {
-                BitmapFactory.decodeStream(it)
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+            var sample = 1
+            while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            context.contentResolver.openInputStream(Uri.parse(uriString))?.use {
+                BitmapFactory.decodeStream(it, null, opts)
             }
         }.getOrNull()
     }

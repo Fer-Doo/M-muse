@@ -347,6 +347,22 @@ class MainActivity : ComponentActivity() {
         accountRepository = AccountRepository(this)
         groupRepository = GroupRepository(this)
         RelayLog.init(this)
+        // v1.9.174: catat crash ke log teknis sebelum proses mati, supaya
+        // "app restart sendiri" bisa didiagnosis dari Log bug.
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                RelayLog.add(
+                    "CRASH",
+                    "${error.javaClass.simpleName}: ${error.message} " +
+                        "di ${thread.name} — " +
+                        error.stackTrace.take(6).joinToString(" <- ") {
+                            "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"
+                        }
+                )
+            }
+            previousHandler?.uncaughtException(thread, error)
+        }
         groups = runCatching { groupRepository.loadGroups() }.getOrDefault(emptyList())
         groupMessages = runCatching { groupRepository.loadMessages() }.getOrDefault(emptyList())
         // v1.9.36: hapus gelembung info "Grup dibuat/diubah" yang
@@ -670,6 +686,18 @@ class MainActivity : ComponentActivity() {
             webViewManager.pauseAllWebViews()
         }
         super.onPause()
+    }
+
+    // v1.9.174: tekanan memori (banyak WebView hangat) — pause WebView
+    // saat tidak ada lari, supaya sistem tidak membunuh proses (app
+    // terasa restart sendiri).
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW &&
+            relayRunningGroupId == null && autoRunningGroupId == null
+        ) {
+            webViewManager.pauseAllWebViews()
+        }
     }
 
     private fun refreshTelemetry(probeNetwork: Boolean, checkCookies: Boolean = true) {
