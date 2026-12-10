@@ -30,6 +30,7 @@ import org.json.JSONObject
 class MuseWebViewManager {
     private val cachedWebViews = LinkedHashMap<String, WebView>(4, 0.75f, true)
     private val progressCallbacks = mutableMapOf<String, (Int) -> Unit>()
+    private val lastProgress = mutableMapOf<String, Int>()
     private val usageCallbacks = mutableMapOf<String, (MuseUsageQuota, Boolean) -> Unit>()
     private val syncFailedCallbacks = mutableMapOf<String, () -> Unit>()
     private val rendererGoneCallbacks = mutableMapOf<String, () -> Unit>()
@@ -170,6 +171,11 @@ class MuseWebViewManager {
                 setSupportZoom(true)
                 builtInZoomControls = true
                 displayZoomControls = false
+                // v1.9.180 anti-lag: safe browsing tidak perlu untuk muse.ai,
+                // geolokasi mati, jangan pre-raster WebView di luar layar.
+                safeBrowsingEnabled = false
+                setGeolocationEnabled(false)
+                offscreenPreRaster = false
             }
 
             addJavascriptInterface(MuseUsageBridge(account.id), "MuseContainerBridge")
@@ -209,7 +215,12 @@ class MuseWebViewManager {
 
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progressCallbacks[account.id]?.invoke(newProgress)
+                    // v1.9.180: throttle — callback tiap 1% bikin recompose terus.
+                    val last = lastProgress[account.id] ?: -1
+                    if (newProgress == 0 || newProgress == 100 || kotlin.math.abs(newProgress - last) >= 5) {
+                        lastProgress[account.id] = newProgress
+                        progressCallbacks[account.id]?.invoke(newProgress)
+                    }
                 }
 
                 override fun onShowFileChooser(
@@ -602,10 +613,13 @@ class MuseWebViewManager {
               function extractDomUsage() {
                 var body = document.body;
                 if (!body) return null;
-                var rawText = body.innerText || '';
-                if (!rawText || (rawText.indexOf('% used') === -1 && rawText.indexOf('Weekly limit') === -1)) {
+                // v1.9.180: cek cepat pakai textContent (tanpa layout);
+                // innerText seluruh halaman mahal saat chat panjang/streaming.
+                var quick = body.textContent || '';
+                if (quick.indexOf('% used') === -1 && quick.indexOf('Weekly limit') === -1) {
                   return null;
                 }
+                var rawText = body.innerText || '';
 
                 var lines = rawText.split(/\r?\n/).map(function(s) { return s.trim(); }).filter(Boolean);
                 var usageIdx = -1;
@@ -772,19 +786,22 @@ class MuseWebViewManager {
                         window.MuseContainerBridge.onSessionStatus('', '', true);
                       }
                     }
-                    if (url && (url === '/' || url.indexOf('muse.ai/') !== -1) && url.indexOf('/api/falco') === -1) {
+                    // v1.9.180: dulu SEMUA response muse.ai di-clone+ dibaca
+                    // teksnya (berat saat streaming). Kuota RSC hanya dari
+                    // POST '/', sisanya cukup jadwalkan sync setelah chat.
+                    var pathname = '';
+                    try { pathname = new URL(url, location.href).pathname; } catch (e) {}
+                    if (pathname === '/') {
                       var clone = res.clone();
                       clone.text().then(function(txt) {
                         var subParsed = parseRscText(txt);
-                        if (subParsed) {
-                          emitQuota(subParsed, false);
-                        } else if (/\/api\/hatch\/.*(chat|message|run|agent|stream)/i.test(url)) {
-                          if (window.__musePostChatTimer) clearTimeout(window.__musePostChatTimer);
-                          window.__musePostChatTimer = setTimeout(function() {
-                            window.__museSyncUsageNow(false);
-                          }, 2200);
-                        }
+                        if (subParsed) emitQuota(subParsed, false);
                       }).catch(function() {});
+                    } else if (/\/api\/hatch\/.*(chat|message|run|agent|stream)/i.test(url)) {
+                      if (window.__musePostChatTimer) clearTimeout(window.__musePostChatTimer);
+                      window.__musePostChatTimer = setTimeout(function() {
+                        window.__museSyncUsageNow(false);
+                      }, 2200);
                     }
                   } catch (e) {}
                   return res;
@@ -799,7 +816,7 @@ class MuseWebViewManager {
                   timer = setTimeout(function() {
                     var domParsed = extractDomUsage();
                     if (domParsed) emitQuota(domParsed, false);
-                  }, 500);
+                  }, 2000);
                 });
                 if (document.body) {
                   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -834,7 +851,7 @@ class MuseWebViewManager {
                   try {
                     var panel = document.querySelector('[data-testid="hatch-status-panel-sliding-surface"]');
                     if (!panel) return;
-                    var text = panel.innerText || '';
+                    var text = panel.textContent || '';
                     var apprMatch = text.match(/Approvals?\s*\(?(\d+)\)?/i);
                     var apprCount = apprMatch ? parseInt(apprMatch[1], 10) : 0;
                     if (apprCount !== window.__museLastApprovals && window.MuseContainerBridge && window.MuseContainerBridge.onApprovalsUpdated) {
@@ -876,7 +893,7 @@ class MuseWebViewManager {
                     if (count > window.__museLastAssistantCount) {
                       window.__museLastAssistantCount = count;
                       var last = msgs[count - 1];
-                      var preview = last && last.innerText ? last.innerText.trim().slice(0, 140) : 'Pesan baru dari Muse';
+                      var preview = last && last.textContent ? last.textContent.trim().slice(0, 140) : 'Pesan baru dari Muse';
                       if (window.MuseContainerBridge && window.MuseContainerBridge.onIncomingMessage) {
                         window.MuseContainerBridge.onIncomingMessage(preview);
                       }
@@ -915,7 +932,7 @@ class MuseWebViewManager {
                     detectIdentity();
                     detectPanelState();
                     detectIncomingAssistant();
-                  }, 600);
+                  }, 2000);
                 });
                 if (document.body) {
                   extObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
