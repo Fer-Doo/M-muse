@@ -243,37 +243,88 @@ class MainActivity : ComponentActivity() {
     // Sebelumnya tiap broadcast parse ulang SEMUA pesan dan mengganti
     // seluruh daftar dengan objek baru.
     private var reloadMessagesJob: Job? = null
+    // v1.9.181: reload yang ditunda selama WebView akun terbuka —
+    // diterapkan begitu kembali ke layar utama (lihat LaunchedEffect
+    // activeAccountId). Pesan tetap tersimpan service + notifikasi
+    // tetap masuk; yang ditunda hanya refresh UI-nya.
+    private var pendingReloadGroupMessages = false
     private fun scheduleReloadGroupMessages() {
+        // v1.9.181: WebView akun sedang terbuka — jangan ganggu main
+        // thread/render WebView dengan merge + recompose layar utama
+        // yang tidak terlihat. Chat grup yang sedang dibuka berada di
+        // layar utama (activeAccountId null), jadi tetap realtime.
+        if (activeAccountId != null) {
+            pendingReloadGroupMessages = true
+            return
+        }
         reloadMessagesJob?.cancel()
         reloadMessagesJob = lifecycleScope.launch {
-            delay(120L)
+            delay(250L)
+            // Snapshot referensi state saat ini; merge di background
+            // memakai snapshot ini, main thread hanya menerapkan hasil.
+            val messagesSnapshot = groupMessages
+            val groupsSnapshot = groups
+            val accountsSnapshot = accounts
             val loaded = withContext(Dispatchers.IO) { groupRepository.loadMessages() }
             // v1.9.173: service bisa membuat ruang chat pribadi baru.
             val loadedGroups = withContext(Dispatchers.IO) { groupRepository.loadGroups() }
-            if (loadedGroups != groups) {
-                val localOnlyGroups = groups.filter { local ->
-                    loadedGroups.none { it.id == local.id }
-                }
-                groups = loadedGroups + localOnlyGroups
-            }
-            val existingById = groupMessages.associateBy { it.id }
-            val loadedIds = loaded.mapTo(HashSet()) { it.id }
-            val merged = loaded.map { existingById[it.id] ?: it }
-            val localOnly = groupMessages.filter { it.id !in loadedIds }
-            val next = if (localOnly.isEmpty()) merged else merged + localOnly
             // v1.9.174: foto profil dari marker Bridge ditulis service ke
             // penyimpanan akun — muat ulang supaya daftar Chat pribadi
             // langsung menampilkan foto baru tanpa restart app.
             val loadedAccounts = withContext(Dispatchers.IO) { accountRepository.loadAccounts() }
-            if (loadedAccounts.map { it.id to it.avatarUri } != accounts.map { it.id to it.avatarUri }) {
-                accounts = accounts.map { current ->
-                    loadedAccounts.firstOrNull { it.id == current.id }
-                        ?.let { current.copy(avatarUri = it.avatarUri) } ?: current
+            // v1.9.181: seluruh merge + perbandingan daftar (sebelumnya
+            // di main thread, ikut berebut dengan render WebView saat
+            // notifikasi Bridge masuk) sekarang di Default.
+            val result = withContext(Dispatchers.Default) {
+                val nextGroups = if (loadedGroups != groupsSnapshot) {
+                    val localOnlyGroups = groupsSnapshot.filter { local ->
+                        loadedGroups.none { it.id == local.id }
+                    }
+                    loadedGroups + localOnlyGroups
+                } else {
+                    null
                 }
+                val existingById = messagesSnapshot.associateBy { it.id }
+                val loadedIds = loaded.mapTo(HashSet()) { it.id }
+                val merged = loaded.map { existingById[it.id] ?: it }
+                val localOnly = messagesSnapshot.filter { it.id !in loadedIds }
+                val next = if (localOnly.isEmpty()) merged else merged + localOnly
+                val nextAccounts =
+                    if (loadedAccounts.map { it.id to it.avatarUri } !=
+                        accountsSnapshot.map { it.id to it.avatarUri }
+                    ) {
+                        accountsSnapshot.map { current ->
+                            loadedAccounts.firstOrNull { it.id == current.id }
+                                ?.let { current.copy(avatarUri = it.avatarUri) } ?: current
+                        }
+                    } else {
+                        null
+                    }
+                // v1.9.165: isi sama (instance sama per id) jangan ganti
+                // daftar — penggantian memicu recompose chat (berkedip).
+                Triple(
+                    nextGroups,
+                    nextAccounts,
+                    if (next != messagesSnapshot) next else null
+                )
             }
-            // v1.9.165: isi sama (instance sama per id) jangan ganti
-            // daftar — penggantian memicu recompose chat (berkedip).
-            if (next != groupMessages) groupMessages = next
+            // WebView akun dibuka di tengah proses — tunda penerapan.
+            if (activeAccountId != null) {
+                pendingReloadGroupMessages = true
+                return@launch
+            }
+            // State berubah selama merge (mis. pesan lokal baru) —
+            // jangan timpa dengan hasil snapshot lama; jadwalkan ulang.
+            if (groupMessages !== messagesSnapshot ||
+                groups !== groupsSnapshot ||
+                accounts !== accountsSnapshot
+            ) {
+                scheduleReloadGroupMessages()
+                return@launch
+            }
+            result.first?.let { groups = it }
+            result.second?.let { accounts = it }
+            result.third?.let { groupMessages = it }
         }
     }
 
@@ -459,6 +510,12 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(activeAccountId, selectedHomeTab) {
                     configureSystemBars(isHome = activeAccountId == null)
                     if (activeAccountId == null) {
+                        // v1.9.181: terapkan reload pesan yang ditunda
+                        // selama WebView akun terbuka.
+                        if (pendingReloadGroupMessages) {
+                            pendingReloadGroupMessages = false
+                            scheduleReloadGroupMessages()
+                        }
                         val isTelemetryTab = selectedHomeTab != HomeTab.ACCOUNTS
                         refreshTelemetry(probeNetwork = telemetry.museOnline == null, checkCookies = true)
                         if (isTelemetryTab) {
