@@ -418,6 +418,9 @@ class MainActivity : ComponentActivity() {
                             GroupChatNavigation.pendingOpenGroupId = target.id
                             selectedHomeTab = HomeTab.GROUPS
                         },
+                        onOpenPrivateSender = { senderName, account ->
+                            openPrivateSender(senderName, account)
+                        },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
                         onSetAccountTitle = { target, title -> setAccountTitle(target, title) },
@@ -750,6 +753,25 @@ class MainActivity : ComponentActivity() {
             groupRepository.saveGroups(groups)
         }
         GroupChatNavigation.pendingOpenGroupId = privateId
+        selectedHomeTab = HomeTab.GROUPS
+    }
+
+    /** v1.9.173: tombol Message di popup profil — buka chat pribadi
+     *  pengirim (akun lokal bila ada, selain itu ruang Bridge). */
+    private fun openPrivateSender(senderName: String, account: MuseAccount?) {
+        if (account != null) {
+            openPrivateChat(account)
+            return
+        }
+        val group = PrivateBridge.ensurePrivateGroup(this, senderName)
+        val loadedGroups = groupRepository.loadGroups()
+        if (loadedGroups != groups) {
+            val localOnlyGroups = groups.filter { local ->
+                loadedGroups.none { it.id == local.id }
+            }
+            groups = loadedGroups + localOnlyGroups
+        }
+        GroupChatNavigation.pendingOpenGroupId = group.id
         selectedHomeTab = HomeTab.GROUPS
     }
 

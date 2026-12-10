@@ -138,6 +138,7 @@ fun AccountSwitcherScreen(
     onOpenAccount: (MuseAccount) -> Unit,
     onOpenPrivateChat: (MuseAccount) -> Unit,
     onOpenPrivateGroup: (LocalGroup) -> Unit,
+    onOpenPrivateSender: (String, MuseAccount?) -> Unit,
     onAddAccountClick: () -> Unit,
     onRenameAccount: (MuseAccount, String) -> Unit,
     onSetAccountTitle: (MuseAccount, String) -> Unit,
@@ -264,7 +265,8 @@ fun AccountSwitcherScreen(
                         onDownloadGroupTranscript = onDownloadGroupTranscript,
                         onShareGroupTranscript = onShareGroupTranscript,
                         onDownloadTechLog = onDownloadTechLog,
-                        onShareTechLog = onShareTechLog
+                        onShareTechLog = onShareTechLog,
+                        onOpenPrivateSender = onOpenPrivateSender
                     ) }
 
                     HomeTab.MONITOR -> MonitorPage(

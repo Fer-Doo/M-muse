@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
@@ -165,6 +166,7 @@ fun GroupsPage(
     onShareGroupTranscript: (LocalGroup) -> Unit,
     onDownloadTechLog: () -> Unit,
     onShareTechLog: () -> Unit,
+    onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var openGroupId by remember { mutableStateOf(groups.firstOrNull { it.pinned && it.privateAccountId == null }?.id) }
@@ -230,6 +232,8 @@ fun GroupsPage(
             onShareTranscript = { onShareGroupTranscript(openGroup) },
             onDownloadTechLog = onDownloadTechLog,
             onShareTechLog = onShareTechLog,
+            allGroups = groups,
+            onOpenPrivateSender = onOpenPrivateSender,
             modifier = modifier
         )
     } else {
@@ -699,6 +703,8 @@ private fun GroupChatView(
     onShareTranscript: () -> Unit,
     onDownloadTechLog: () -> Unit,
     onShareTechLog: () -> Unit,
+    allGroups: List<LocalGroup> = emptyList(),
+    onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     // v1.9.138: memo — jangan hitung ulang tiap recompose (lag balasan grup).
@@ -1732,7 +1738,15 @@ private fun GroupChatView(
                         teamTick++
                     },
                     onQuoteClick = bubbleOnQuoteClick,
-                    profileMessages = profileMessages
+                    profileMessages = profileMessages,
+                    sharedGroups = allGroups.filter { grp ->
+                        grp.privateAccountId == null && (
+                            grp.id == group.id ||
+                                memberById[message.senderId]?.id in grp.memberIds ||
+                                memberByName[message.senderLabel.lowercase()]?.id in grp.memberIds
+                            )
+                    },
+                    onOpenPrivateSender = onOpenPrivateSender
                 )
             }
             items(groupPolls.distinctBy { it.id }, key = { "poll_" + it.id }) { poll ->
@@ -2550,7 +2564,9 @@ private fun MessageBubble(
     onEdit: (LocalGroupMessage) -> Unit,
     onPin: (LocalGroupMessage) -> Unit = {},
     onQuoteClick: (LocalGroupMessage, String, String) -> Unit = { _, _, _ -> },
-    profileMessages: () -> List<LocalGroupMessage> = { emptyList() }
+    profileMessages: () -> List<LocalGroupMessage> = { emptyList() },
+    sharedGroups: List<LocalGroup> = emptyList(),
+    onOpenPrivateSender: (String, MuseAccount?) -> Unit = { _, _ -> }
 ) {
     var showProfile by remember(message.id) { mutableStateOf(false) }
     var menuExpanded by remember(message.id) { mutableStateOf(false) }
@@ -2723,7 +2739,15 @@ private fun MessageBubble(
         )
         }
         if (showProfile) {
-            MemberProfileDialog(message = message, member = member, allMessages = profileMessages()) { showProfile = false }
+            MemberProfileDialog(
+                message = message, member = member,
+                allMessages = profileMessages(),
+                sharedGroups = sharedGroups,
+                onMessage = {
+                    showProfile = false
+                    onOpenPrivateSender(message.senderLabel, member)
+                }
+            ) { showProfile = false }
         }
         return
     }
@@ -2813,6 +2837,8 @@ private fun MemberProfileDialog(
     message: LocalGroupMessage,
     member: MuseAccount?,
     allMessages: List<LocalGroupMessage>,
+    sharedGroups: List<LocalGroup> = emptyList(),
+    onMessage: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2844,22 +2870,127 @@ private fun MemberProfileDialog(
     val expertise = sc?.expertise?.takeIf { it.isNotBlank() }
         ?: member?.title?.takeIf { it.isNotBlank() }
         ?: if (count7 > 0) "Aktif di grup ini ($count7 pesan 7 hari)" else "Belum dilaporkan"
+    // v1.9.173: popup profil gaya Telegram — avatar besar, nama,
+    // terakhir aktif, icon chat + info, skill/info/aktivitas, grup bersama.
+    var showInfo by remember(message.id) { mutableStateOf(true) }
+    val username = member?.detectedName?.takeIf { it.isNotBlank() }
+        ?: member?.label ?: message.senderLabel
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(message.senderLabel) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                member?.title?.takeIf { it.isNotBlank() }?.let {
-                    Text("Titel: $it", color = MuseColors.TextPrimary, fontSize = 13.sp)
+        title = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(96.dp).clip(CircleShape)
+                        .border(3.dp, member?.accentColor ?: MuseColors.Teal, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_muse_logo),
+                        contentDescription = message.senderLabel,
+                        modifier = Modifier.fillMaxSize().padding(8.dp),
+                        contentScale = ContentScale.Fit
+                    )
                 }
-                Text("Pesan 7 hari: $count7", color = MuseColors.TextPrimary, fontSize = 13.sp)
-                Text("Terakhir aktif: $lastText", color = MuseColors.TextPrimary, fontSize = 13.sp)
                 Text(
-                    "Jumlah skills: " + (sc?.count?.toString() ?: "belum dilaporkan") +
-                        if (sc != null) " (basis: " + sc.basis.ifBlank { "tidak disebut" } + ")" else "",
-                    color = MuseColors.TextPrimary, fontSize = 13.sp
+                    message.senderLabel,
+                    color = MuseColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Text("Paling ahli: $expertise", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                Text(
+                    "terakhir aktif $lastText",
+                    color = MuseColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Surface(
+                            onClick = onMessage,
+                            shape = CircleShape,
+                            color = MuseColors.Teal,
+                            modifier = Modifier.size(52.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Forum,
+                                    contentDescription = "Chat pribadi",
+                                    tint = MuseColors.OnTeal,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+                        Text("Message", color = MuseColors.TealInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Surface(
+                            onClick = { showInfo = !showInfo },
+                            shape = CircleShape,
+                            color = MuseColors.SurfaceWhite,
+                            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                            modifier = Modifier.size(52.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = "Info",
+                                    tint = MuseColors.Teal,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+                        Text("Info", color = MuseColors.TealInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (showInfo) {
+                    Text("Info", color = MuseColors.TealInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("@$username", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                    member?.title?.takeIf { it.isNotBlank() }?.let {
+                        Text("Titel: $it", color = Color(0xFFF6B531), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        "Jumlah skills: " + (sc?.count?.toString() ?: "belum dilaporkan") +
+                            if (sc != null) " (basis: " + sc.basis.ifBlank { "tidak disebut" } + ")" else "",
+                        color = MuseColors.TextPrimary, fontSize = 13.sp
+                    )
+                    Text("Paling ahli: $expertise", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                    Text("Aktivitas", color = MuseColors.TealInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Pesan 7 hari: $count7", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                    Text("Total pesan di grup ini: ${mine.size}", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                    Text("Terakhir aktif: $lastText", color = MuseColors.TextPrimary, fontSize = 13.sp)
+                }
+                if (sharedGroups.isNotEmpty()) {
+                    Text("Grup bersama", color = MuseColors.TealInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    sharedGroups.forEach { grp ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Groups,
+                                contentDescription = grp.name,
+                                tint = MuseColors.Teal,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(grp.name, color = MuseColors.TextPrimary, fontSize = 13.sp)
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
