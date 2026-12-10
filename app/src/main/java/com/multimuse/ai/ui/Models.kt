@@ -10,9 +10,9 @@ enum class AccountStatus(val label: String) {
 }
 
 enum class AccountFilter(val label: String) {
-    ALL("Semua"),
     PRIVATE_CHAT("Chat pribadi"),
-    PROJECT("Project")
+    PROJECT("Project"),
+    ALL("Semua")
 }
 
 enum class HomeTab(val label: String) {
