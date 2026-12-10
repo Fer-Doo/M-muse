@@ -2,6 +2,11 @@ package com.multimuse.ai.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
+import android.widget.ImageView
+import java.nio.ByteBuffer
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
@@ -111,6 +116,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -2486,6 +2492,30 @@ private fun downloadAttachment(context: Context, uriString: String, fileName: St
     }.start()
 }
 
+
+@Composable
+private fun AnimatedAttachment(uriString: String, modifier: Modifier = Modifier) {
+    var bytes by remember(uriString) { mutableStateOf<ByteArray?>(null) }
+    LaunchedEffect(uriString) {
+        if (uriString.startsWith("http")) {
+            bytes = withContext(Dispatchers.IO) { runCatching { URL(uriString).openStream().use { it.readBytes() } }.getOrNull() }
+        }
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && (!uriString.startsWith("http") || bytes != null)) {
+        AndroidView(factory = { ctx ->
+            ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        }, update = { view ->
+            runCatching {
+                val source = if (uriString.startsWith("http")) ImageDecoder.createSource(ByteBuffer.wrap(bytes!!))
+                    else ImageDecoder.createSource(view.context.contentResolver, Uri.parse(uriString))
+                val drawable = ImageDecoder.decodeDrawable(source)
+                view.setImageDrawable(drawable)
+                (drawable as? AnimatedImageDrawable)?.start()
+            }
+        }, modifier = modifier)
+    }
+}
+
 @Composable
 private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String) -> Unit) {
     val atts = message.effectiveAttachments()
@@ -2506,7 +2536,9 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
                             border = BorderStroke(1.5.dp, MuseColors.Teal),
                             color = MuseColors.SurfaceSand
                         ) {
-                            if (bitmap != null) {
+                            if ((att.mime ?: "").contains("gif", true) || att.uri.contains(".gif", true)) {
+                                AnimatedAttachment(att.uri, Modifier.fillMaxWidth().height(if (images.size == 1) 240.dp else 140.dp))
+                            } else if (bitmap != null) {
                                 Image(
                                     bitmap = bitmap,
                                     contentDescription = att.name,
