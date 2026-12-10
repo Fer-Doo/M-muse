@@ -507,7 +507,24 @@ internal fun GroupCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            MemberAvatarStack(members = members)
+            // v1.9.186: foto grup gaya Telegram; belum ada foto = stack anggota.
+            val groupPhotoContext = androidx.compose.ui.platform.LocalContext.current
+            val groupPhotoRevision = com.multimuse.ai.ProfilePhotoStore.revision
+            val groupPhotoUri = remember(groupPhotoRevision, group.id) {
+                com.multimuse.ai.ProfilePhotoStore.get(groupPhotoContext, "grup-${group.id}")
+            }
+            if (groupPhotoUri != null) {
+                AccountAvatar(
+                    account = null,
+                    label = "grup-${group.id}",
+                    size = 48.dp,
+                    ringColor = MuseColors.Teal,
+                    uriOverride = groupPhotoUri,
+                    showRing = false
+                )
+            } else {
+                MemberAvatarStack(members = members)
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (group.pinned) {
@@ -760,6 +777,25 @@ private fun GroupChatView(
     var editText by remember { mutableStateOf("") }
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    // v1.9.186: ganti foto grup gaya Telegram dari header grup.
+    val groupPhotoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val savedUri = runCatching {
+                val dir = File(context.filesDir, "avatars").apply { mkdirs() }
+                val out = File(dir, "group_${group.id}_${System.currentTimeMillis()}.img")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    out.outputStream().use { input.copyTo(it) }
+                } ?: error("foto tidak terbaca")
+                Uri.fromFile(out).toString()
+            }.getOrNull()
+            if (savedUri != null) {
+                com.multimuse.ai.ProfilePhotoStore.set(context, "grup-${group.id}", savedUri)
+                Toast.makeText(context, "Foto grup diganti", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     fun messageCopyText(message: LocalGroupMessage): String =
         BridgeQuote.displayText(message.text).ifBlank { message.attachmentUri ?: message.attachmentName ?: "Lampiran" }
     fun copyMessages(toCopy: List<LocalGroupMessage>) {
@@ -957,6 +993,23 @@ private fun GroupChatView(
                     tint = MuseColors.Teal
                 )
             }
+            if (group.privateAccountId == null) {
+                AccountAvatar(
+                    account = null,
+                    label = "grup-${group.id}",
+                    size = 42.dp,
+                    ringColor = MuseColors.Teal,
+                    showRing = false,
+                    onClick = {
+                        groupPhotoPicker.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    }
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Box(modifier = Modifier.weight(1f)) {
             Column(
                 modifier = Modifier
@@ -1016,6 +1069,20 @@ private fun GroupChatView(
                 onDismissRequest = { groupTitleMenu = false },
                 containerColor = MuseColors.CanvasBg
             ) {
+                DropdownMenuItem(
+                    text = { Text("Ganti foto grup") },
+                    onClick = {
+                        groupTitleMenu = false
+                        groupPhotoPicker.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = MuseColors.TextSecondary)
+                    }
+                )
                 DropdownMenuItem(
                     text = { Text("Edit") },
                     onClick = { groupTitleMenu = false; editGroupInfo = true },
