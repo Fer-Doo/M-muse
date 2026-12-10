@@ -993,6 +993,15 @@ private fun GroupChatView(
                     tint = MuseColors.Teal
                 )
             }
+            // v1.9.188: format tengah — foto + nama + info grup di tengah header.
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
             if (group.privateAccountId == null) {
                 AccountAvatar(
                     account = null,
@@ -1010,10 +1019,9 @@ private fun GroupChatView(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
             }
-            Box(modifier = Modifier.weight(1f)) {
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .combinedClickable(
                         onClick = {},
                         onLongClick = {
@@ -1031,7 +1039,7 @@ private fun GroupChatView(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                 ) {
                     Text(
                         text = if (group.privateAccountId != null) "chat pribadi"
@@ -1063,6 +1071,7 @@ private fun GroupChatView(
                         )
                     }
                 }
+            }
             }
             DropdownMenu(
                 expanded = groupTitleMenu,
