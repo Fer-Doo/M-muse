@@ -54,6 +54,7 @@ class BridgePollingService : Service() {
         // notifikasinya; service + polling 12 detik tetap jalan
         // sebagai started service START_STICKY tanpa notifikasi
         // menunggu. Notifikasi pesan grup asli channel terpisah.
+        runCatching { ensureChannel() }
         runCatching { startForeground(NOTIF_ID, buildNotification()) }
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         runCatching {
@@ -63,9 +64,10 @@ class BridgePollingService : Service() {
         if (pollingJob?.isActive != true) {
             pollingJob = serviceScope.launch {
                 while (isActive) {
-                    val active = pollOnce()
+                    // v1.9.169: exception polling tidak boleh crash app.
+                    val active = runCatching { pollOnce() }.getOrDefault(true)
                     if (!active) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                         stopSelf()
                         break
                     }
@@ -157,14 +159,14 @@ class BridgePollingService : Service() {
                         localCreated.filter {
                             MuseNotificationHelper.mentionsBos(it.text)
                         }.forEach { local ->
-                            MuseNotificationHelper.showMention(
+                            runCatching { MuseNotificationHelper.showMention(
                                 context = applicationContext,
                                 groupId = group.id,
                                 groupName = group.name,
                                 sender = local.senderLabel,
                                 text = local.text,
                                 localMessageId = local.id
-                            )
+                            ) }
                         }
                     }
                     if (
@@ -207,9 +209,26 @@ class BridgePollingService : Service() {
         // (HIGH/PUBLIC di MuseNotificationHelper), tetap muncul.
         runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         runCatching { manager.deleteNotificationChannel(PREV_CHANNEL_ID) }
-        runCatching { manager.deleteNotificationChannel(CHANNEL_ID) }
-        runCatching { manager.cancel(NOTIF_ID) }
-        // Channel polling tidak dibuat lagi; notifikasi dilepas di onStartCommand.
+        runCatching { manager.deleteNotificationChannel(OLD_CHANNEL_ID) }
+        // v1.9.169: channel notifikasi startForeground WAJIB ada.
+        // v1.9.166 menghapus CHANNEL_ID di sini lalu buildNotification
+        // memakainya -> "Bad notification for startForeground"
+        // RemoteServiceException dari sistem, FC pas app dibuka dan
+        // tidak tertangkap runCatching. Buat channel MIN/SECRET baru,
+        // notifikasi tetap dilepas di onStartCommand.
+        runCatching {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Chat Bridge",
+                    NotificationManager.IMPORTANCE_MIN
+                ).apply {
+                    description = "Menjaga chat grup Bridge di latar belakang"
+                    setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_SECRET
+                }
+            )
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -244,16 +263,18 @@ class BridgePollingService : Service() {
         const val ACTION_BRIDGE_MESSAGES = "com.multimuse.ai.ACTION_BRIDGE_MESSAGES"
         const val EXTRA_GROUP_ID = "bridge_group_id"
 
-        private const val CHANNEL_ID = "bridge_polling_hidden_v2"
+        private const val CHANNEL_ID = "bridge_polling_hidden_v3"
+        private const val OLD_CHANNEL_ID = "bridge_polling_hidden_v2"
         private const val PREV_CHANNEL_ID = "bridge_polling_min"
         private const val LEGACY_CHANNEL_ID = "bridge_polling"
         private const val NOTIF_ID = 9102
         private const val POLL_INTERVAL_MS = 12_000L
 
         fun startIfNeeded(context: Context) {
-            val settings = BridgeSettingsStore.load(context)
-            val hasBridgeGroup = GroupRepository(context).loadGroups()
-                .any { it.transportMode == "bridge" }
+            val settings = runCatching { BridgeSettingsStore.load(context) }.getOrNull() ?: return
+            val hasBridgeGroup = runCatching {
+                GroupRepository(context).loadGroups().any { it.transportMode == "bridge" }
+            }.getOrDefault(false)
             if (!settings.isConfigured || !hasBridgeGroup) return
             runCatching {
                 ContextCompat.startForegroundService(

@@ -184,7 +184,7 @@ object TeamStore {
         val isNew = (0 until arr.length()).none { arr.optJSONObject(it)?.optString("id") == id }
         val out = JSONArray()
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
+            val o = arr.optJSONObject(i) ?: continue
             if (o.optString("id") != id) out.put(o)
         }
         if (!item.optBoolean("deleted", false)) out.put(item)
@@ -286,7 +286,7 @@ object TeamStore {
         val arr = loadArray(context, "polls")
         val result = mutableListOf<TeamPoll>()
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
+            val o = arr.optJSONObject(i) ?: continue
             val gn = o.optString("groupName")
             val local = o.optString("groupId").isNotBlank() && o.optString("groupId") == groupId
             if (!local && gn.isNotBlank() && gn != groupName) continue
@@ -296,7 +296,7 @@ object TeamStore {
             val eventCounts = IntArray(opts.length())
             val votesArr = loadArray(context, "pollVotes")
             for (v in 0 until votesArr.length()) {
-                val vo = votesArr.getJSONObject(v)
+                val vo = votesArr.optJSONObject(v) ?: continue
                 if (vo.optString("pollId") == o.optString("id")) {
                     val idx = vo.optInt("optionIndex", -1)
                     if (idx in eventCounts.indices) eventCounts[idx]++
@@ -306,8 +306,8 @@ object TeamStore {
                 TeamPoll(
                     o.optString("id"), groupId, o.optString("question"),
                     List(opts.length()) { j ->
-                        val oo = opts.getJSONObject(j)
-                        PollOption(oo.optString("text"), oo.optInt("votes") + eventCounts[j])
+                        val oo = opts.optJSONObject(j)
+                        PollOption(oo?.optString("text") ?: "", ((oo?.optInt("votes") ?: 0) + eventCounts[j]).coerceAtLeast(0))
                     }
                 )
             )
@@ -375,7 +375,7 @@ object TeamStore {
         val arr = loadArray(context, "pins")
         var found: PinnedMessage? = null
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
+            val o = arr.optJSONObject(i) ?: continue
             val gn = o.optString("groupName")
             val local = o.optString("groupId").isNotBlank() && o.optString("groupId") == groupId
             if (!local && gn.isNotBlank() && gn != groupName) continue

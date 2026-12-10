@@ -1672,7 +1672,7 @@ private fun GroupChatView(
                     profileMessages = profileMessages
                 )
             }
-            items(groupPolls, key = { "poll_" + it.id }) { poll ->
+            items(groupPolls.distinctBy { it.id }, key = { "poll_" + it.id }) { poll ->
                 PollBubble(poll = poll, onVote = { index ->
                     TeamStore.sendMarker(context, TeamStore.votePoll(context, poll.id, index, group.name))
                     teamTick++
@@ -3008,7 +3008,7 @@ private fun PollBubble(poll: com.multimuse.ai.TeamPoll, onVote: (Int) -> Unit) {
             Text("📊 Polling", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MuseColors.Teal)
             Text(poll.question, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MuseColors.TextPrimary)
             poll.options.forEachIndexed { index, option ->
-                val percent = if (total == 0) 0 else option.votes * 100 / total
+                val percent = if (total <= 0) 0 else (option.votes.coerceAtLeast(0) * 100 / total).coerceIn(0, 100)
                 Surface(
                     onClick = { onVote(index) },
                     shape = RoundedCornerShape(10.dp),

@@ -132,6 +132,17 @@ object MuseNotificationHelper {
         broadcastId: String,
         groupName: String = ""
     ) {
+        runCatching { showMentionInternal(context, groupId, groupName, sender, text, localMessageId) }
+    }
+
+    private fun showMentionInternal(
+        context: Context,
+        groupId: String,
+        groupName: String,
+        sender: String,
+        text: String,
+        localMessageId: String
+    ) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
         // v1.9.154: broadcast dari grup tertentu membuka ruangan grup itu.
@@ -321,9 +332,10 @@ object MuseNotificationHelper {
     }
 
     /** v1.9.166: @bos/@all (case-insensitive) di teks pesan. */
-    fun mentionsBos(text: String): Boolean =
+    fun mentionsBos(text: String): Boolean = runCatching {
         Regex("(?i)(?<![A-Za-z0-9_.-])@(bos|all)(?![A-Za-z0-9_.-])")
-            .containsMatchIn(text)
+            .containsMatchIn(text.take(4000))
+    }.getOrDefault(false)
 
     /** Notifikasi mention khusus; ketuk membuka grup + pesan mention. */
     fun showMention(

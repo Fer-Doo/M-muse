@@ -295,12 +295,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         // v1.9.52: terapkan tema tersimpan sebelum UI pertama digambar.
-        ThemeState.loadAndApply(this)
-        // v1.9.65: terapkan warna pil tersimpan (ikut tema / pilihan Yagi).
-        PillState.loadAndApply(this)
-        // v1.9.143: terapkan card style tersimpan (default Card 2).
-        CardStyleState.loadAndApply(this)
-        ProxyManager.applySaved(this)
+        // v1.9.169: startup defensif — data lama rusak tidak boleh FC.
+        runCatching { ThemeState.loadAndApply(this) }
+        runCatching { PillState.loadAndApply(this) }
+        runCatching { CardStyleState.loadAndApply(this) }
+        runCatching { ProxyManager.applySaved(this) }
 
         enableHighRefreshRate()
         configureSystemBars(isHome = true)
@@ -308,8 +307,8 @@ class MainActivity : ComponentActivity() {
         accountRepository = AccountRepository(this)
         groupRepository = GroupRepository(this)
         RelayLog.init(this)
-        groups = groupRepository.loadGroups()
-        groupMessages = groupRepository.loadMessages()
+        groups = runCatching { groupRepository.loadGroups() }.getOrDefault(emptyList())
+        groupMessages = runCatching { groupRepository.loadMessages() }.getOrDefault(emptyList())
         // v1.9.36: hapus gelembung info "Grup dibuat/diubah" yang
         // sudah tersimpan (Yagi: "Ini APUS") — gelembung sistem lain
         // (Rotasi dimulai/selesai, Mode Otomatis) tetap dipertahankan.
@@ -323,12 +322,12 @@ class MainActivity : ComponentActivity() {
             groups.forEach { saveTranscriptFile(it) }
         }
         telemetryCollector = TelemetryCollector(this)
-        BridgePollingService.startIfNeeded(this)
-        accounts = accountRepository.loadAccounts()
-        dailyActivity = accountRepository.loadRecentDailyActivity()
-        MuseNotificationHelper.ensureChannels(this)
+        runCatching { BridgePollingService.startIfNeeded(this) }
+        accounts = runCatching { accountRepository.loadAccounts() }.getOrDefault(emptyList())
+        dailyActivity = runCatching { accountRepository.loadRecentDailyActivity() }.getOrDefault(emptyList())
+        runCatching { MuseNotificationHelper.ensureChannels(this) }
         requestNotificationPermissionIfNeeded()
-        handleNotificationIntent(intent)
+        runCatching { handleNotificationIntent(intent) }
         ContextCompat.registerReceiver(
             this,
             stopAutoReceiver,
@@ -353,7 +352,7 @@ class MainActivity : ComponentActivity() {
         )
         // v1.9.82: bila ada lari service yang aktif (mis. Activity dibuka
         // lagi setelah di-swipe), pulihkan cermin statusnya dari penyimpanan.
-        RelayRunStore.load(this)?.let { activeRun ->
+        runCatching { RelayRunStore.load(this) }.getOrNull()?.let { activeRun ->
             if (activeRun.isAuto) autoRunningGroupId = activeRun.groupId
             else relayRunningGroupId = activeRun.groupId
         }
