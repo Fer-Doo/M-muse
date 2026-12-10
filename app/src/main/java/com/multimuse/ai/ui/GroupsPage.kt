@@ -770,7 +770,7 @@ private fun GroupChatView(
     var confirmDelete by remember { mutableStateOf(false) }
     // v1.9.179: klik tahan nama grup di pojok atas -> Edit / Hapus.
     var groupTitleMenu by remember { mutableStateOf(false) }
-    var editGroupInfo by remember { mutableStateOf(false) }
+    var editGroupMode by remember { mutableStateOf<String?>(null) }
     var replyTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var editTarget by remember { mutableStateOf<LocalGroupMessage?>(null) }
@@ -1014,7 +1014,8 @@ private fun GroupChatView(
                                 ActivityResultContracts.PickVisualMedia.ImageOnly
                             )
                         )
-                    }
+                    },
+                    onLongClick = { groupTitleMenu = true }
                 )
                 Spacer(modifier = Modifier.height(4.dp))
             }
@@ -1078,28 +1079,21 @@ private fun GroupChatView(
                 containerColor = MuseColors.CanvasBg
             ) {
                 DropdownMenuItem(
-                    text = { Text("Ganti foto grup") },
-                    onClick = {
-                        groupTitleMenu = false
-                        groupPhotoPicker.launch(
-                            PickVisualMediaRequest(
-                                ActivityResultContracts.PickVisualMedia.ImageOnly
-                            )
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = MuseColors.TextSecondary)
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Edit") },
-                    onClick = { groupTitleMenu = false; editGroupInfo = true },
+                    text = { Text("Edit nama") },
+                    onClick = { groupTitleMenu = false; editGroupMode = "nama" },
                     leadingIcon = {
                         Icon(Icons.Rounded.Edit, contentDescription = null, tint = MuseColors.TextSecondary)
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Hapus") },
+                    text = { Text("Anggota") },
+                    onClick = { groupTitleMenu = false; editGroupMode = "anggota" },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Groups, contentDescription = null, tint = MuseColors.TextSecondary)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Hapus grup") },
                     onClick = { groupTitleMenu = false; confirmDelete = true },
                     leadingIcon = {
                         Icon(Icons.Rounded.Close, contentDescription = null, tint = MuseColors.DangerRed)
@@ -2182,18 +2176,20 @@ private fun GroupChatView(
         )
     }
 
-    if (editGroupInfo) {
+    if (editGroupMode != null) {
         CreateGroupDialog(
             accounts = accounts,
-            onDismiss = { editGroupInfo = false },
+            onDismiss = { editGroupMode = null },
             onCreate = { name, memberIds ->
                 onUpdateGroup(group, name, memberIds)
-                editGroupInfo = false
+                editGroupMode = null
             },
             initialName = group.name,
             initialSelectedIds = group.memberIds.toSet(),
-            dialogTitle = "Edit Grup",
-            confirmLabel = "Simpan"
+            dialogTitle = if (editGroupMode == "nama") "Edit nama" else "Anggota",
+            confirmLabel = "Simpan",
+            showName = editGroupMode == "nama",
+            showMembers = editGroupMode == "anggota"
         )
     }
 
@@ -3226,7 +3222,9 @@ internal fun CreateGroupDialog(
     initialName: String = "",
     initialSelectedIds: Set<String> = emptySet(),
     dialogTitle: String = "Buat Grup Lokal",
-    confirmLabel: String = "Buat Grup"
+    confirmLabel: String = "Buat Grup",
+    showName: Boolean = true,
+    showMembers: Boolean = true
 ) {
     var name by remember { mutableStateOf(initialName) }
     var selectedIds by remember { mutableStateOf(initialSelectedIds) }
@@ -3242,13 +3240,14 @@ internal fun CreateGroupDialog(
         title = { Text(dialogTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                if (showName) OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nama grup") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (showMembers) {
                 Text(
                     text = "Pilih anggota:",
                     fontWeight = FontWeight.Bold,
@@ -3357,12 +3356,14 @@ internal fun CreateGroupDialog(
                         }
                     }
                 }
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onCreate(name.trim(), selectedIds.toList()) },
-                enabled = name.isNotBlank() && selectedIds.isNotEmpty()
+                enabled = (!showName || name.isNotBlank()) &&
+                    (!showMembers || selectedIds.isNotEmpty())
             ) {
                 Text(confirmLabel)
             }
