@@ -1580,6 +1580,46 @@ private fun GroupChatView(
             else selectedMessageIds + m.id
         } }
         val bubbleOnEdit = remember { { m: LocalGroupMessage -> editTarget = m; editText = m.text } }
+        // v1.9.170: ketuk kotak kutipan -> lompat + highlight pesan asli
+        // (cocokkan nama pengirim + isi; cari terdekat sebelum pesan ini).
+        val bubbleOnQuoteClick = { from: LocalGroupMessage, label: String, quoted: String ->
+            runCatching {
+                fun norm(t: String) = t.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+                val q = norm(quoted)
+                if (q.isNotEmpty()) {
+                    val fromIndex = visibleMessages.indexOfFirst { it.id == from.id }
+                    val candidates = visibleMessages.withIndex().filter { (i, m) ->
+                        m.id != from.id && m.senderId != "system" &&
+                            (m.senderLabel.equals(label, ignoreCase = true) ||
+                                (label.equals("Bos", ignoreCase = true) && m.senderId == "user") ||
+                                m.senderId.removePrefix("bridge:").equals(label, ignoreCase = true))
+                    }
+                    fun body(m: LocalGroupMessage) = norm(BridgeQuote.displayText(m.text))
+                    val exact = candidates.filter { body(it.value) == q }
+                    val prefix = candidates.filter {
+                        val b = body(it.value); b.startsWith(q) || q.startsWith(b)
+                    }
+                    val pool = exact.ifEmpty { prefix }
+                    val target = pool.filter { fromIndex < 0 || it.index < fromIndex }
+                        .maxByOrNull { it.index } ?: pool.minByOrNull { it.index }
+                    if (target != null) {
+                        val needed = visibleMessages.size - target.index
+                        if (needed > showCount) showCount = needed + 20
+                        highlightedMessageId = target.value.id
+                        chatScope.launch {
+                            delay(350)
+                            val shown = visibleMessages.takeLast(showCount)
+                            val displayIndex = shown.indexOfFirst { it.id == target.value.id }
+                            if (displayIndex >= 0) {
+                                val loadOlder = if (shown.size < visibleMessages.size) 1 else 0
+                                listState.scrollToItem(loadOlder + displayIndex)
+                            }
+                        }
+                    }
+                }
+            }
+            Unit
+        }
         if (pinnedMessage != null) {
             Surface(
                 onClick = {
@@ -1669,6 +1709,7 @@ private fun GroupChatView(
                             "📌 Pesan dipin oleh Bos: ${m.senderLabel}: ${BridgeQuote.displayText(m.text).take(200)}")
                         teamTick++
                     },
+                    onQuoteClick = bubbleOnQuoteClick,
                     profileMessages = profileMessages
                 )
             }
@@ -2336,10 +2377,11 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
 }
 
 @Composable
-private fun QuoteBlock(label: String, text: String) {
+private fun QuoteBlock(label: String, text: String, onClick: () -> Unit = {}) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onClick() }
             .padding(bottom = 4.dp)
             .background(MuseColors.SurfaceSand, RoundedCornerShape(8.dp))
             .border(1.dp, MuseColors.Teal, RoundedCornerShape(8.dp))
@@ -2485,6 +2527,7 @@ private fun MessageBubble(
     onToggleSelect: (LocalGroupMessage) -> Unit,
     onEdit: (LocalGroupMessage) -> Unit,
     onPin: (LocalGroupMessage) -> Unit = {},
+    onQuoteClick: (LocalGroupMessage, String, String) -> Unit = { _, _, _ -> },
     profileMessages: () -> List<LocalGroupMessage> = { emptyList() }
 ) {
     var showProfile by remember(message.id) { mutableStateOf(false) }
@@ -2586,7 +2629,8 @@ private fun MessageBubble(
                 if (quoteText != null) {
                     QuoteBlock(
                         label = quoteLabel ?: "",
-                        text = quoteText
+                        text = quoteText,
+                        onClick = { onQuoteClick(message, quoteLabel ?: "", quoteText) }
                     )
                 }
                 if (displayText.isNotBlank()) {
@@ -2670,7 +2714,8 @@ private fun MessageBubble(
             if (quoteText != null) {
                 QuoteBlock(
                     label = quoteLabel ?: "",
-                    text = quoteText
+                    text = quoteText,
+                    onClick = { onQuoteClick(message, quoteLabel ?: "", quoteText) }
                 )
             }
             if (displayText.isNotBlank()) {
