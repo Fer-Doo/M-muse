@@ -208,20 +208,13 @@ fun SessionsPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(account.accentColor.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_muse_logo),
-                                contentDescription = account.label,
-                                modifier = Modifier.fillMaxSize().padding(4.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
+                        AccountAvatar(
+                            account = account,
+                            label = account.label,
+                            size = 38.dp,
+                            ringColor = account.accentColor,
+                            shape = RoundedCornerShape(12.dp)
+                        )
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

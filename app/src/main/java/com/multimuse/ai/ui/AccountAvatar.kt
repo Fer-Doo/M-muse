@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,11 +37,24 @@ fun AccountAvatar(
     uriOverride: String? = null,
     // v1.9.175: avatar di chat tanpa border ring (permintaan Bos);
     // daftar/kartu/popup profil tetap memakai ring.
-    showRing: Boolean = true
+    showRing: Boolean = true,
+    shape: Shape = CircleShape
 ) {
     val context = LocalContext.current
-    val bitmap = remember(account?.avatarUri, uriOverride) {
-        val uriString = uriOverride ?: account?.avatarUri ?: return@remember null
+    // v1.9.177: baca revision state supaya avatar recompose begitu
+    // marker [foto-profil] diterapkan, dan ambil foto tersimpan
+    // langsung di sini (uriOverride dari parent bisa basi karena
+    // parent tidak recompose saat foto berubah di latar belakang).
+    val photoRevision = com.multimuse.ai.ProfilePhotoStore.revision
+    val storedUri = remember(photoRevision, label, account?.detectedName) {
+        com.multimuse.ai.ProfilePhotoStore.get(context, label)
+            ?: account?.detectedName?.let {
+                com.multimuse.ai.ProfilePhotoStore.get(context, it)
+            }
+    }
+    val bitmap = remember(account?.avatarUri, uriOverride, storedUri) {
+        val uriString = storedUri ?: uriOverride ?: account?.avatarUri
+            ?: return@remember null
         // v1.9.174: decode tersampel maks ~256px — foto profil ukuran
         // penuh di-decode di thread utama bisa bikin jank/OOM (app
         // terasa restart sendiri).
@@ -62,8 +76,8 @@ fun AccountAvatar(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .then(if (showRing) Modifier.border(2.dp, ringColor, CircleShape) else Modifier)
+            .clip(shape)
+            .then(if (showRing) Modifier.border(2.dp, ringColor, shape) else Modifier)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center
     ) {

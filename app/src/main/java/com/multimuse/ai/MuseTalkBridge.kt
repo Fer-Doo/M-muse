@@ -81,7 +81,12 @@ data class BridgeIncomingMessage(
 
 data class BridgeSyncResult(
     val messages: List<BridgeIncomingMessage>,
-    val cursor: Long
+    val cursor: Long,
+    // v1.9.177: marker [foto-profil] terakhir per pengirim dari
+    // seluruh dokumen, tanpa peduli cursor — marker yang sudah
+    // terlewat cursor (unduhan gagal / app versi lama) tetap
+    // diterapkan sekali, dijaga id marker di ProfilePhotoStore.
+    val profileMarkers: List<BridgeIncomingMessage> = emptyList()
 )
 
 object MuseTalkBridgeClient {
@@ -207,9 +212,36 @@ object MuseTalkBridgeClient {
                 }
             }
         }.sortedBy { it.id }
+        val profileMarkers = buildList {
+            for (i in 0 until messages.length()) {
+                val item = messages.optJSONObject(i) ?: continue
+                val from = item.optString("from")
+                val to = item.optString("to")
+                if (
+                    item.optString("kind", "chat") == "chat" &&
+                    item.optString("room", "umum") == "umum" &&
+                    (to == "semua" || to == settings.memberName) &&
+                    from != settings.memberName &&
+                    !item.optBoolean("deleted", false)
+                ) {
+                    val text = item.optString("text")
+                    if (ProfilePhotoStore.parseMarkerUrl(text) != null) {
+                        add(
+                            BridgeIncomingMessage(
+                                id = item.optLong("id", 0L),
+                                from = from.ifBlank { "Bridge" },
+                                text = text
+                            )
+                        )
+                    }
+                }
+            }
+        }.groupBy { PrivateBridge.normalize(it.from) }
+            .values.mapNotNull { it.maxByOrNull { marker -> marker.id } }
         return BridgeSyncResult(
             messages = incoming,
-            cursor = maxOf(cursor, incoming.maxOfOrNull { it.id } ?: cursor)
+            cursor = maxOf(cursor, incoming.maxOfOrNull { it.id } ?: cursor),
+            profileMarkers = profileMarkers
         )
     }
 

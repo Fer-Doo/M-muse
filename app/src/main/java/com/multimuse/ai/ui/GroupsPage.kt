@@ -641,20 +641,15 @@ private fun MemberAvatarStack(members: List<MuseAccount>) {
             }
         } else {
             members.take(visibleCount).forEach { member ->
-                Box(
-                    modifier = Modifier
-                        .size(avatarSize)
-                        .clip(CircleShape)
-                        .background(member.accentColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = member.initials,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = letterSize
-                    )
-                }
+                // v1.9.177: stack avatar grup memakai foto profil,
+                // bukan inisial.
+                AccountAvatar(
+                    account = member,
+                    label = member.label,
+                    size = avatarSize,
+                    ringColor = member.accentColor,
+                    showRing = false
+                )
             }
             if (members.size > visibleCount) {
                 Box(
@@ -2108,19 +2103,13 @@ private fun TypingIndicator(member: MuseAccount) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(R.drawable.ic_muse_logo),
-                contentDescription = member.label,
-                modifier = Modifier.fillMaxSize().padding(2.dp),
-                contentScale = ContentScale.Fit
-            )
-        }
+        AccountAvatar(
+            account = member,
+            label = member.label,
+            size = 30.dp,
+            ringColor = member.accentColor,
+            showRing = false
+        )
         Column(modifier = Modifier.weight(1f)) {
             Surface(
                 shape = RoundedCornerShape(
@@ -3164,11 +3153,12 @@ private fun CreateGroupDialog(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         } else {
-                                            Image(
-                                                painter = painterResource(R.drawable.ic_muse_logo),
-                                                contentDescription = account.label,
-                                                modifier = Modifier.fillMaxSize().padding(2.dp),
-                                                contentScale = ContentScale.Fit
+                                            AccountAvatar(
+                                                account = account,
+                                                label = account.label,
+                                                size = 28.dp,
+                                                ringColor = account.accentColor,
+                                                showRing = false
                                             )
                                         }
                                     }

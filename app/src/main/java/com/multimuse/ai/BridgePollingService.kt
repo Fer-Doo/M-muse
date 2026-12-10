@@ -161,10 +161,14 @@ class BridgePollingService : Service() {
                         }
                     }
                 }
-                // v1.9.173: marker [foto-profil: URL] dari anggota.
-                nonTeamMessages.forEach { message ->
-                    if (ProfilePhotoStore.parseMarkerUrl(message.text) != null) {
-                        ProfilePhotoStore.applyMarker(this, message.from, message.text)
+                // v1.9.177: marker [foto-profil: URL] terakhir per
+                // pengirim (termasuk yang sudah terlewat cursor);
+                // id marker menjaga agar tidak diterapkan berulang.
+                result.profileMarkers.forEach { message ->
+                    if (ProfilePhotoStore.applyMarker(
+                            this, message.from, message.text, message.id
+                        )
+                    ) {
                         anyVisible = true
                     }
                 }

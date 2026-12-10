@@ -1089,12 +1089,11 @@ class MainActivity : ComponentActivity() {
                         }
                 }
                 withContext(Dispatchers.IO) {
-                    nonTeamMessages.forEach { message ->
-                        if (ProfilePhotoStore.parseMarkerUrl(message.text) != null) {
-                            ProfilePhotoStore.applyMarker(
-                                this@MainActivity, message.from, message.text
-                            )
-                        }
+                    result.profileMarkers.forEach { message ->
+                        ProfilePhotoStore.applyMarker(
+                            this@MainActivity, message.from, message.text,
+                            message.id
+                        )
                     }
                 }
                 // v1.9.174: segarkan avatar di memori setelah marker foto.
