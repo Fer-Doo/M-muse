@@ -462,7 +462,7 @@ private fun AccountsPage(
     val filteredAccounts = remember(accounts, selectedFilter) {
         when (selectedFilter) {
             AccountFilter.ALL -> accounts
-            AccountFilter.ACTIVE -> accounts.filter { it.status == AccountStatus.ACTIVE }
+            AccountFilter.PRIVATE_CHAT -> accounts.filter { it.status == AccountStatus.ACTIVE }
             AccountFilter.NEW -> accounts.filter { it.status == AccountStatus.NEW }
         }
     }
@@ -1026,7 +1026,7 @@ private fun DarkPillFilterDock(
                 val selected = filter == selectedFilter
                 val count = when (filter) {
                     AccountFilter.ALL -> allCount
-                    AccountFilter.ACTIVE -> activeCount
+                    AccountFilter.PRIVATE_CHAT -> activeCount
                     AccountFilter.NEW -> newCount
                 }
 
