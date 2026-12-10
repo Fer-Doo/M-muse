@@ -969,7 +969,8 @@ private fun GroupChatView(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "${members.size} anggota • " +
+                        text = if (group.privateAccountId != null) "chat pribadi"
+                            else "${members.size} anggota • " +
                             (if (group.transportMode == "bridge") "bridge" else if (group.relayEnabled) "rotasi" else "grup lokal"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TealInk

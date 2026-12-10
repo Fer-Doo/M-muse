@@ -194,6 +194,12 @@ class MainActivity : ComponentActivity() {
     // hanya menyimpan cermin status untuk UI, diperbarui lewat broadcast
     // progres service) ---
     private var relayRunningGroupId by mutableStateOf<String?>(null)
+    // v1.9.174: pesan chat pribadi yang dikirim saat balasan sebelumnya
+    // masih berjalan — dulu dibuang diam-diam (balasan terasa lama/tidak
+    // datang), sekarang diantre dan dikirim begitu giliran selesai.
+    private val pendingPrivateTriggers = mutableMapOf<String, MutableList<String>>()
+    private val suppressedQueueGroups = mutableSetOf<String>()
+    private var relayStartedAtMs: Long = 0L
     private var relayStatusText by mutableStateOf("")
     private var relayStageAccountId by mutableStateOf<String?>(null)
 
@@ -277,6 +283,22 @@ class MainActivity : ComponentActivity() {
                 if (autoRunningGroupId == groupId) autoRunningGroupId = null
                 relayStatusText = ""
                 relayStageAccountId = null
+                // v1.9.174: kirim antrean chat pribadi berikutnya — kecuali
+                // lari dihentikan pengguna (siaran berhenti datang saat
+                // lari tersimpan masih ada; siaran selesai berikutnya
+                // membuang antrean, bukan menjalankannya).
+                if (RelayRunStore.load(this@MainActivity) != null) {
+                    suppressedQueueGroups.add(groupId)
+                } else if (suppressedQueueGroups.remove(groupId)) {
+                    pendingPrivateTriggers.remove(groupId)
+                }
+                val queued = if (groupId in suppressedQueueGroups) null
+                    else pendingPrivateTriggers.remove(groupId)
+                if (!queued.isNullOrEmpty()) {
+                    groups.firstOrNull { it.id == groupId }?.let { target ->
+                        startRelay(target, queued.joinToString("\n"))
+                    }
+                }
             }
             // Pesan baru dari service — muat ulang di IO (v1.9.138),
             // gabung per id agar append lokal belum tersimpan tidak hilang.
@@ -320,9 +342,12 @@ class MainActivity : ComponentActivity() {
         // v1.9.36: hapus gelembung info "Grup dibuat/diubah" yang
         // sudah tersimpan (Yagi: "Ini APUS") — gelembung sistem lain
         // (Rotasi dimulai/selesai, Mode Otomatis) tetap dipertahankan.
+        val privateGroupIds = groups.filter { it.privateAccountId != null }.mapTo(HashSet()) { it.id }
         val purgedMessages = groupMessages.filterNot {
             it.senderId == "system" &&
-                (it.text.startsWith("Grup dibuat") || it.text.startsWith("Grup diubah"))
+                (it.text.startsWith("Grup dibuat") || it.text.startsWith("Grup diubah") ||
+                    // v1.9.174: gelembung sistem rotasi lama di chat pribadi dibuang.
+                    (it.groupId in privateGroupIds && it.text.startsWith("Rotasi")))
         }
         if (purgedMessages.size != groupMessages.size) {
             groupMessages = purgedMessages
@@ -887,14 +912,25 @@ class MainActivity : ComponentActivity() {
             sendBridgeMessage(group, bridgeText, attachment)
             return
         }
-        if ((group.relayEnabled || group.privateAccountId != null) && relayRunningGroupId != group.id) {
+        if (group.relayEnabled || group.privateAccountId != null) {
             val quotePrefix = replyTo?.let {
                 "[membalas ${it.senderLabel}: ${BridgeQuote.displayText(it.text).take(200)}] "
             } ?: ""
             val triggerText = if (attachment != null) {
                 (if (clean.isEmpty()) "" else "$clean\n") + "[lampiran: ${attachment.name}]"
             } else clean
-            startRelay(group, quotePrefix + triggerText, attachment?.uri)
+            clearStaleRelayState()
+            if (relayRunningGroupId == null && autoRunningGroupId == null) {
+                startRelay(group, quotePrefix + triggerText, attachment?.uri)
+            } else if (group.privateAccountId != null) {
+                // v1.9.174: jangan buang — antre, dikirim setelah balasan
+                // yang sedang berjalan selesai.
+                pendingPrivateTriggers.getOrPut(group.id) { mutableListOf() }
+                    .add(quotePrefix + triggerText)
+                RelayLog.add("ROTASI", "chat pribadi \"${group.name}\": pesan diantre (balasan sebelumnya masih jalan)")
+            } else {
+                startRelay(group, quotePrefix + triggerText, attachment?.uri)
+            }
         }
     }
 
@@ -1376,7 +1412,10 @@ class MainActivity : ComponentActivity() {
     // Rotasi grup: pesan diteruskan bergiliran ke sesi muse.ai tiap akun.
     // ------------------------------------------------------------------
 
-    private fun setGroupRelay(group: LocalGroup, enabled: Boolean, rounds: Int) {
+    private fun setGroupRelay(group: LocalGroup, enabledIn: Boolean, rounds: Int) {
+        // v1.9.174: chat pribadi selalu meneruskan pesan (itu jalurnya
+        // membalas) dan tanpa gelembung sistem "Rotasi dimatikan/aktif".
+        val enabled = if (group.privateAccountId != null) true else enabledIn
         RelayLog.add("ROTASI", "mode ${if (enabled) "AKTIF" else "MATI"} untuk grup \"${group.name}\" • $rounds putaran")
         val updated = groups.map { item ->
             if (item.id == group.id) {
@@ -1388,10 +1427,12 @@ class MainActivity : ComponentActivity() {
         groups = updated
         groupRepository.saveGroups(updated)
         val fresh = updated.firstOrNull { it.id == group.id } ?: return
-        if (enabled) {
-            appendGroupMessage(fresh, "Sistem", "Rotasi aktif • ${fresh.relayRounds} putaran.")
-        } else {
-            appendGroupMessage(fresh, "Sistem", "Rotasi dimatikan.")
+        if (group.privateAccountId == null) {
+            if (enabled) {
+                appendGroupMessage(fresh, "Sistem", "Rotasi aktif • ${fresh.relayRounds} putaran.")
+            } else {
+                appendGroupMessage(fresh, "Sistem", "Rotasi dimatikan.")
+            }
         }
     }
 
@@ -1407,12 +1448,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopRelay() {
+        relayRunningGroupId?.let { pendingPrivateTriggers.remove(it) }
         if (relayRunningGroupId != null) {
             relayStatusText = ""
             relayRunningGroupId = null
             relayStageAccountId = null
             RelayRunStore.clear(this)
             AutoRelayService.requestStop(this)
+        }
+    }
+
+    /** v1.9.174: cermin status bisa basi bila service mati tanpa siaran
+     *  selesai — pesan berikutnya lalu tidak pernah terkirim. Bila sudah
+     *  >10 dtk dan tidak ada lari tersimpan, anggap tidak berjalan. */
+    private fun clearStaleRelayState() {
+        if (relayRunningGroupId != null &&
+            System.currentTimeMillis() - relayStartedAtMs > 10_000L &&
+            RelayRunStore.load(this) == null
+        ) {
+            relayRunningGroupId = null
+            relayStatusText = ""
+            relayStageAccountId = null
         }
     }
 
@@ -1426,15 +1482,20 @@ class MainActivity : ComponentActivity() {
             appendGroupMessage(group, "Sistem", "Rotasi tidak bisa dimulai saat Mode Otomatis sedang berjalan.")
             return
         }
+        clearStaleRelayState()
         if (relayRunningGroupId != null) return
         // v1.9.82: lari diserahkan ke service (loop tidak lagi di Activity).
         // Pesan "Rotasi dimulai" ditulis service supaya tetap muncul walau
         // Activity sudah mati.
-        maybeRequestBatteryExemption {
+        // v1.9.174: chat pribadi langsung jalan, tanpa dialog baterai
+        // yang menahan kiriman pertama.
+        val launch = {
             relayRunningGroupId = group.id
-            relayStatusText = "Memulai rotasi…"
+            relayStartedAtMs = System.currentTimeMillis()
+            relayStatusText = if (group.privateAccountId != null) "Menunggu balasan…" else "Memulai rotasi…"
             AutoRelayService.startRun(this, group, RelayRun.MODE_RELAY, triggerText, triggerAttachmentUri)
         }
+        if (group.privateAccountId != null) launch() else maybeRequestBatteryExemption(launch)
     }
 
     /**

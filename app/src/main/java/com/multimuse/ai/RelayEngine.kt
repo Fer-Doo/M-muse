@@ -175,7 +175,7 @@ class RelayEngine(
                     // v1.9.3: anggota yang akunnya tidak konek dilewati saja,
                     // lari lanjut ke anggota berikutnya (bukan berhenti total).
                     val result = try {
-                        runRelayTurn(member, prompt, attachmentForTurn)
+                        runRelayTurn(member, prompt, attachmentForTurn, fastPrivate = group.privateAccountId != null)
                     } catch (e: MemberOfflineException) {
                         RelayLog.add("ROTASI", "LEWATI ${member.label}: ${e.message}")
                         callbacks.onMessage(
@@ -210,11 +210,15 @@ class RelayEngine(
             return RelayOutcome.Failed(e.message ?: "gangguan tak terduga")
         } catch (e: CancellationException) {
             RelayLog.add("ROTASI", "TERPUTUS: proses rotasi dibatalkan sistem (aplikasi menyegarkan tampilannya)")
-            callbacks.onMessage(
-                group, "Sistem",
-                "Rotasi terputus di tengah jalan (aplikasi menyegarkan tampilannya). Kirim pesan lagi untuk mengulang.",
-                "system", null
-            )
+            // v1.9.174: chat pribadi tidak diganggu gelembung sistem rotasi
+            // (Bos sendiri yang mematikan/menghentikan — bukan error).
+            if (group.privateAccountId == null) {
+                callbacks.onMessage(
+                    group, "Sistem",
+                    "Rotasi terputus di tengah jalan (aplikasi menyegarkan tampilannya). Kirim pesan lagi untuk mengulang.",
+                    "system", null
+                )
+            }
             throw e
         } catch (e: Exception) {
             RelayLog.add("ROTASI", "BERHENTI (error): ${e.message}")
@@ -410,8 +414,12 @@ class RelayEngine(
     private suspend fun runRelayTurn(
         account: MuseAccount,
         prompt: String,
-        attachmentUri: Uri? = null
+        attachmentUri: Uri? = null,
+        fastPrivate: Boolean = false
     ): RelayTurnResult {
+        // v1.9.174: chat pribadi jalur cepat — poll 400ms (bukan 1 dtk
+        // berlapis) dan jeda tetap dipotong; grup tidak berubah.
+        val pollMs = if (fastPrivate) 400L else 1_000L
         val tag = "ROTASI"
         val webView = obtainRelayWebView(account)
         stage.attach(webView)
@@ -443,7 +451,7 @@ class RelayEngine(
                     "akun ${account.label} belum login di muse.ai. Buka akunnya di tab Akun, login dulu, lalu coba lagi."
                 )
             }
-            delay(1_000L)
+            delay(pollMs)
         }
         if (composerState != "ready") {
             RelayLog.add(tag, "composer tidak siap: ${describeProbe(GroupRelay.probeState(webView))}")
@@ -451,7 +459,7 @@ class RelayEngine(
                 "kolom chat muse.ai untuk akun ${account.label} tidak ditemukan (halaman belum siap / tampilan berubah)."
             )
         }
-        delay(800L)
+        if (!fastPrivate) delay(800L)
         // v1.9.45: halaman harus mengira dirinya terlihat — kalau aplikasi
         // diminimize, Chromium menandai halaman tersembunyi dan muse.ai
         // bisa menahan balasan. Dipanggil tiap giliran setelah halaman
@@ -459,7 +467,7 @@ class RelayEngine(
         keepPageVisible(webView)
 
         // v1.9.12: bangunkan sesi cara hantu — tanpa keyboard.
-        val wakeHow = wakeRelayWebView(webView)
+        val wakeHow = wakeRelayWebView(webView, settleMs = if (fastPrivate) 250L else 700L)
         RelayLog.add(tag, "bangunkan sesi ${account.label} (ghost: $wakeHow)")
 
         // v1.9.7: pastikan masih di halaman chat setelah ketukan — bila halaman
@@ -498,7 +506,7 @@ class RelayEngine(
         // v1.9.38: jeda penyelesaian 1 detik DIHAPUS (Yagi: "potong jeda") —
         // pengaman kirim yang ketat (prompt harus tampak di halaman, sampai
         // 3 percobaan + kirim ulang) sudah cukup; hemat ~1 dtk/giliran.
-        RelayLog.add(tag, "sensus DOM ${account.label}: " + GroupRelay.domCensus(webView).take(900))
+        if (!fastPrivate) RelayLog.add(tag, "sensus DOM ${account.label}: " + GroupRelay.domCensus(webView).take(900))
 
         // Lampiran balasan yang sudah ada di halaman (acuan untuk mendeteksi
         // lampiran baru yang dibagikan akun ini di balasannya).
@@ -645,7 +653,7 @@ class RelayEngine(
                     delay(1_000L)
                     continue
                 }
-                delay(700L)
+                delay(if (fastPrivate) 250L else 700L)
                 val afterFill = GroupRelay.probeState(webView)
                 RelayLog.add(tag, "percobaan #$attempt setelah isi: ${describeProbe(afterFill)}")
                 val snippet = afterFill?.composerSnippet?.trim().orEmpty()
@@ -667,7 +675,7 @@ class RelayEngine(
             var genEmptyStreak = 0
             while (System.currentTimeMillis() - watchStart < 12_000L) {
                 if (callbacks.isStopRequested()) throw RelayException("dihentikan pengguna.")
-                delay(1_000L)
+                delay(pollMs)
                 val p = GroupRelay.probeState(webView)
                 RelayLog.add(tag, "percobaan #$attempt verifikasi: ${describeProbe(p)}")
                 val occNow = occOf(GroupRelay.pageText(webView))
@@ -713,7 +721,7 @@ class RelayEngine(
         var idleStreak = 0
         while (System.currentTimeMillis() < deadline) {
             if (callbacks.isStopRequested()) throw RelayException("dihentikan pengguna.")
-            delay(1_000L)
+            delay(pollMs)
             pollNo++
             val poll = GroupRelay.probeState(webView)
             val pageTxt = GroupRelay.pageText(webView)
@@ -752,7 +760,7 @@ class RelayEngine(
                 // pernah tercatat baru keluar teks di detik ke-65, log #9).
                 if (pageTxt.contains("tidak ada aktivitas", ignoreCase = true)) {
                     idleStreak++
-                    val limit = if (poll?.generating == true) 120 else 30
+                    val limit = ((if (poll?.generating == true) 120 else 30) * 1_000L / pollMs).toInt()
                     if (idleStreak >= limit) {
                         RelayLog.add(tag, "akun ${account.label} TIDAK KONEK (Tidak ada aktivitas, $idleStreak detik tanpa teks, generating=${poll?.generating}) — giliran dilewati")
                         throw MemberOfflineException(
@@ -924,7 +932,7 @@ internal suspend fun keepPageVisible(webView: WebView) {
  *  bila kotak tidak terbaca, jatuh ke seperempat atas layar. Tetap tanpa
  *  focus() dan dengan jaring pengaman sembunyikan keyboard 700ms setelah
  *  ketuk. Mengembalikan cara bangunkan, untuk log teknis. */
-internal suspend fun wakeRelayWebView(webView: WebView): String {
+internal suspend fun wakeRelayWebView(webView: WebView, settleMs: Long = 700L): String {
     val rect = GroupRelay.composerRect(webView)
     val tapped = withContext(Dispatchers.Main) {
         val w = webView.width
@@ -951,7 +959,7 @@ internal suspend fun wakeRelayWebView(webView: WebView): String {
         )
         if (rect != null) "atas-composer" else "fallback-atas"
     }
-    delay(700L)
+    delay(settleMs)
     withContext(Dispatchers.Main) {
         val imm = webView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(webView.windowToken, 0)
