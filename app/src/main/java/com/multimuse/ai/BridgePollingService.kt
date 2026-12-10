@@ -198,6 +198,7 @@ class BridgePollingService : Service() {
                                 attachmentName = message.attachmentName,
                                 attachmentMime = message.attachmentMime,
                                 attachmentSize = message.attachmentSize,
+                                attachments = message.attachments,
                                 replyToLabel = quote?.label,
                                 replyToText = quote?.quotedText
                             )

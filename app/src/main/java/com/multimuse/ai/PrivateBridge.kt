@@ -97,7 +97,8 @@ object PrivateBridge {
             attachmentUri = message.attachmentUri,
             attachmentName = message.attachmentName,
             attachmentMime = message.attachmentMime,
-            attachmentSize = message.attachmentSize
+            attachmentSize = message.attachmentSize,
+            attachments = message.attachments
         )
         return group to local
     }

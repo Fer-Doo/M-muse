@@ -19,9 +19,10 @@ data class RelayRun(
     val mode: String,
     val qaMode: Boolean,
     val triggerText: String,
-    /** URI lampiran pemicu sebagai string; setelah proses mati izin baca
-     *  URI ikut mati, jadi lari lanjutan jalan teks saja (dicatat di log). */
-    val triggerAttachmentUri: String?,
+    /** URI lampiran pemicu sebagai string (v1.9.178: bisa banyak);
+     *  setelah proses mati izin baca URI ikut mati, jadi lari lanjutan
+     *  jalan teks saja (dicatat di log). */
+    val triggerAttachmentUris: List<String> = emptyList(),
     /** Jumlah putaran (mode relay; qaMode selalu 1). */
     val rounds: Int,
     /** Batas giliran (mode auto). */
@@ -64,7 +65,7 @@ object RelayRunStore {
             .put("mode", run.mode)
             .put("qaMode", run.qaMode)
             .put("triggerText", run.triggerText)
-            .put("triggerAttachmentUri", run.triggerAttachmentUri)
+            .put("triggerAttachmentUris", JSONArray(run.triggerAttachmentUris))
             .put("rounds", run.rounds)
             .put("maxTurns", run.maxTurns)
             .put("delaySec", run.delaySec)
@@ -113,7 +114,20 @@ object RelayRunStore {
                 mode = obj.optString("mode", RelayRun.MODE_RELAY),
                 qaMode = obj.optBoolean("qaMode", false),
                 triggerText = obj.optString("triggerText", ""),
-                triggerAttachmentUri = obj.optString("triggerAttachmentUri").takeIf { it.isNotEmpty() },
+                triggerAttachmentUris = run {
+                    val arr = obj.optJSONArray("triggerAttachmentUris")
+                    if (arr != null) {
+                        buildList(arr.length()) {
+                            for (i in 0 until arr.length()) {
+                                arr.optString(i).takeIf { it.isNotEmpty() }?.let { add(it) }
+                            }
+                        }
+                    } else {
+                        listOfNotNull(
+                            obj.optString("triggerAttachmentUri").takeIf { it.isNotEmpty() }
+                        )
+                    }
+                },
                 rounds = obj.optInt("rounds", 1),
                 maxTurns = obj.optInt("maxTurns", 50),
                 delaySec = obj.optInt("delaySec", 15),

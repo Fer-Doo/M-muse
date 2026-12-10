@@ -80,6 +80,7 @@ import com.multimuse.ai.ui.AccountSwitcherScreen
 import com.multimuse.ai.ui.AddAccountSheet
 import com.multimuse.ai.ui.DailyActivityPoint
 import com.multimuse.ai.ui.GroupAttachment
+import com.multimuse.ai.ui.MessageAttachment
 import com.multimuse.ai.ui.HomeTab
 import com.multimuse.ai.ui.LocalGroup
 import com.multimuse.ai.ui.LocalGroupMessage
@@ -107,6 +108,9 @@ import java.util.UUID
 private val FILE_PROVIDER_AUTHORITY = BuildConfig.APPLICATION_ID + ".fileprovider"
 private const val MAX_ATTACHMENT_BYTES = 50L * 1024L * 1024L
 
+/** v1.9.178: batas total lampiran sekali kirim (foto + file). */
+private const val MAX_PENDING_ATTACHMENTS = 12
+
 class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
     private lateinit var groupRepository: GroupRepository
@@ -131,17 +135,19 @@ class MainActivity : ComponentActivity() {
         callback.onReceiveValue(uris)
     }
 
+    // v1.9.178: Foto bisa memilih banyak sekaligus (maks 12 total lampiran).
     private val photoPickerLauncher = registerForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri -> uri?.let { handlePickedAttachment(it) } }
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_PENDING_ATTACHMENTS)
+    ) { uris -> handlePickedAttachments(uris) }
 
     private val videoPickerLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri -> uri?.let { handlePickedAttachment(it) } }
 
+    // v1.9.178: File bisa memilih banyak sekaligus.
     private val filePickerLauncher = registerForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri -> uri?.let { handlePickedAttachment(it) } }
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris -> handlePickedAttachments(uris) }
 
     // v1.9.82: pemilih audio untuk lampiran grup (menu "Audio").
     private val audioPickerLauncher = registerForActivityResult(
@@ -167,11 +173,15 @@ class MainActivity : ComponentActivity() {
         val file = pendingCameraFile
         pendingCameraFile = null
         if (ok && file != null && file.exists()) {
-            pendingGroupAttachment = GroupAttachment(
-                uri = FileProvider.getUriForFile(this, FILE_PROVIDER_AUTHORITY, file),
-                name = file.name.substringAfter("_", file.name),
-                mime = "image/jpeg",
-                size = file.length()
+            addPendingAttachments(
+                listOf(
+                    GroupAttachment(
+                        uri = FileProvider.getUriForFile(this, FILE_PROVIDER_AUTHORITY, file),
+                        name = file.name.substringAfter("_", file.name),
+                        mime = "image/jpeg",
+                        size = file.length()
+                    )
+                )
             )
         }
     }
@@ -325,7 +335,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // --- Lampiran grup (foto/video/file, dua arah) ---
-    private var pendingGroupAttachment by mutableStateOf<GroupAttachment?>(null)
+    private var pendingGroupAttachments by mutableStateOf<List<GroupAttachment>>(emptyList())
     private var relayPendingAttachmentUri: Uri? = null
     @Volatile
     private var relayAttachmentDelivered = false
@@ -498,7 +508,7 @@ class MainActivity : ComponentActivity() {
                         onEditGroupMessage = { target, message, text ->
                             editGroupMessage(target, message, text)
                         },
-                        pendingGroupAttachment = pendingGroupAttachment,
+                        pendingGroupAttachments = pendingGroupAttachments,
                         onPickPhoto = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -514,7 +524,7 @@ class MainActivity : ComponentActivity() {
                         onTakePhoto = {
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         },
-                        onClearPendingAttachment = { pendingGroupAttachment = null },
+                        onRemovePendingAttachment = { att -> pendingGroupAttachments = pendingGroupAttachments - att },
                         onOpenAttachment = { uriString -> openAttachment(uriString) },
                         relayRunningGroupId = relayRunningGroupId,
                         relayStatusText = relayStatusText,
@@ -927,39 +937,40 @@ class MainActivity : ComponentActivity() {
     private fun sendGroupMessage(
         group: LocalGroup,
         text: String,
-        attachment: GroupAttachment? = null,
+        attachments: List<GroupAttachment> = emptyList(),
         replyTo: LocalGroupMessage? = null
     ) {
         val clean = text.trim()
-        if (clean.isBlank() && attachment == null) return
+        if (clean.isBlank() && attachments.isEmpty()) return
         appendGroupMessage(
-            group, "Kamu", clean, attachment = attachment,
+            group, "Kamu", clean, attachments = attachments,
             replyToLabel = replyTo?.senderLabel, replyToText = replyTo?.let { BridgeQuote.displayText(it.text) }
         )
-        pendingGroupAttachment = null
+        pendingGroupAttachments = emptyList()
         // v1.9.173: ruang pribadi anggota Bridge (tanpa akun lokal) —
         // balasan Bos dikirim lewat Bridge dengan marker pribadi.
         if (group.privateAccountId?.startsWith("bridge:") == true) {
-            sendBridgeMessage(group, PrivateBridge.encode(group.name, clean), attachment)
+            sendBridgeMessage(group, PrivateBridge.encode(group.name, clean), attachments)
             return
         }
         if (group.transportMode == "bridge") {
             val bridgeText = replyTo?.let {
                 BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
             } ?: clean
-            sendBridgeMessage(group, bridgeText, attachment)
+            sendBridgeMessage(group, bridgeText, attachments)
             return
         }
         if (group.relayEnabled || group.privateAccountId != null) {
             val quotePrefix = replyTo?.let {
                 "[membalas ${it.senderLabel}: ${BridgeQuote.displayText(it.text).take(200)}] "
             } ?: ""
-            val triggerText = if (attachment != null) {
-                (if (clean.isEmpty()) "" else "$clean\n") + "[lampiran: ${attachment.name}]"
+            val triggerText = if (attachments.isNotEmpty()) {
+                (if (clean.isEmpty()) "" else "$clean\n") +
+                    attachments.joinToString("\n") { "[lampiran: ${it.name}]" }
             } else clean
             clearStaleRelayState()
             if (relayRunningGroupId == null && autoRunningGroupId == null) {
-                startRelay(group, quotePrefix + triggerText, attachment?.uri)
+                startRelay(group, quotePrefix + triggerText, attachments.map { it.uri })
             } else if (group.privateAccountId != null) {
                 // v1.9.174: jangan buang — antre, dikirim setelah balasan
                 // yang sedang berjalan selesai.
@@ -967,7 +978,7 @@ class MainActivity : ComponentActivity() {
                     .add(quotePrefix + triggerText)
                 RelayLog.add("ROTASI", "chat pribadi \"${group.name}\": pesan diantre (balasan sebelumnya masih jalan)")
             } else {
-                startRelay(group, quotePrefix + triggerText, attachment?.uri)
+                startRelay(group, quotePrefix + triggerText, attachments.map { it.uri })
             }
         }
     }
@@ -1001,10 +1012,10 @@ class MainActivity : ComponentActivity() {
     private fun sendBridgeMessage(
         group: LocalGroup,
         text: String,
-        attachment: GroupAttachment? = null
+        attachments: List<GroupAttachment> = emptyList()
     ) {
         lifecycleScope.launch {
-            syncBridgeGroup(group, text, reportError = true, attachment = attachment)
+            syncBridgeGroup(group, text, reportError = true, attachments = attachments)
         }
     }
 
@@ -1012,7 +1023,7 @@ class MainActivity : ComponentActivity() {
         group: LocalGroup,
         outgoingText: String?,
         reportError: Boolean,
-        attachment: GroupAttachment? = null
+        attachments: List<GroupAttachment> = emptyList()
     ) {
         val settings = BridgeSettingsStore.load(this)
         if (!settings.isConfigured) {
@@ -1027,13 +1038,14 @@ class MainActivity : ComponentActivity() {
         BridgeSyncLock.mutex.withLock {
             val cursorBefore = BridgeSettingsStore.cursor(this, group.id)
             runCatching {
-                val marker = attachment?.let {
+                // v1.9.178: unggah semua lampiran, marker semuanya dalam
+                // satu pesan Bridge (album).
+                val markers = attachments.map {
                     MuseTalkBridgeClient.uploadAttachment(this, settings, it)
                 }
-                val combinedText = listOfNotNull(
-                    outgoingText?.takeIf { it.isNotBlank() },
-                    marker
-                ).joinToString("\n").takeIf { it.isNotBlank() }
+                val combinedText = (listOfNotNull(
+                    outgoingText?.takeIf { it.isNotBlank() }
+                ) + markers).joinToString("\n").takeIf { it.isNotBlank() }
                 MuseTalkBridgeClient.sync(
                     settings = settings,
                     cursor = cursorBefore,
@@ -1127,6 +1139,7 @@ class MainActivity : ComponentActivity() {
                         attachmentName = message.attachmentName,
                         attachmentMime = message.attachmentMime,
                         attachmentSize = message.attachmentSize,
+                        attachments = message.attachments,
                         replyToLabel = quote?.label,
                         replyToText = quote?.quotedText
                     )
@@ -1183,7 +1196,7 @@ class MainActivity : ComponentActivity() {
             "Sistem" -> "system"
             else -> "user"
         },
-        attachment: GroupAttachment? = null,
+        attachments: List<GroupAttachment> = emptyList(),
         replyToLabel: String? = null,
         replyToText: String? = null
     ) {
@@ -1193,7 +1206,7 @@ class MainActivity : ComponentActivity() {
         if (relayRunningGroupId != null || autoRunningGroupId != null) {
             groupMessages = groupRepository.loadMessages()
         }
-        if (text.isBlank() && attachment == null) return
+        if (text.isBlank() && attachments.isEmpty()) return
         val message = LocalGroupMessage(
             id = groupRepository.newMessageId(),
             groupId = group.id,
@@ -1201,10 +1214,13 @@ class MainActivity : ComponentActivity() {
             text = text,
             epochMs = System.currentTimeMillis(),
             senderId = senderId,
-            attachmentUri = attachment?.uri?.toString(),
-            attachmentName = attachment?.name,
-            attachmentMime = attachment?.mime,
-            attachmentSize = attachment?.size ?: 0L,
+            attachmentUri = attachments.firstOrNull()?.uri?.toString(),
+            attachmentName = attachments.firstOrNull()?.name,
+            attachmentMime = attachments.firstOrNull()?.mime,
+            attachmentSize = attachments.firstOrNull()?.size ?: 0L,
+            attachments = attachments.map {
+                MessageAttachment(it.uri.toString(), it.name, it.mime, it.size)
+            },
             replyToLabel = replyToLabel,
             replyToText = replyToText
         )
@@ -1381,23 +1397,65 @@ class MainActivity : ComponentActivity() {
         }.getOrNull()
     }
 
-    private fun handlePickedAttachment(sourceUri: Uri) {
-        val (name, mime, _) = queryAttachmentInfo(sourceUri)
-        val copied = copyAttachmentToStorage(sourceUri, name)
-        if (copied == null) {
+    private fun handlePickedAttachment(sourceUri: Uri) =
+        handlePickedAttachments(listOf(sourceUri))
+
+    /** v1.9.178: salin semua pilihan ke penyimpanan app, tambahkan ke
+     *  daftar pending (maks [MAX_PENDING_ATTACHMENTS] total). Yang gagal
+     *  dibaca/terlalu besar dilaporkan, tidak hilang diam-diam. */
+    private fun handlePickedAttachments(sourceUris: List<Uri>) {
+        if (sourceUris.isEmpty()) return
+        val room = MAX_PENDING_ATTACHMENTS - pendingGroupAttachments.size
+        if (room <= 0) {
             Toast.makeText(
                 this,
-                "Lampiran gagal dibaca atau terlalu besar (maks 50 MB).",
+                "Maksimal $MAX_PENDING_ATTACHMENTS lampiran sekali kirim.",
                 Toast.LENGTH_LONG
             ).show()
             return
         }
-        pendingGroupAttachment = GroupAttachment(
-            uri = FileProvider.getUriForFile(this, FILE_PROVIDER_AUTHORITY, copied),
-            name = name,
-            mime = mime,
-            size = copied.length()
-        )
+        val picked = mutableListOf<GroupAttachment>()
+        var failed = 0
+        sourceUris.take(room).forEach { sourceUri ->
+            val (name, mime, _) = queryAttachmentInfo(sourceUri)
+            val copied = copyAttachmentToStorage(sourceUri, name)
+            if (copied == null) {
+                failed++
+            } else {
+                picked += GroupAttachment(
+                    uri = FileProvider.getUriForFile(this, FILE_PROVIDER_AUTHORITY, copied),
+                    name = name,
+                    mime = mime,
+                    size = copied.length()
+                )
+            }
+        }
+        addPendingAttachments(picked)
+        val skipped = sourceUris.size - minOf(sourceUris.size, room)
+        if (failed > 0 || skipped > 0) {
+            Toast.makeText(
+                this,
+                buildString {
+                    if (failed > 0) append("$failed lampiran gagal dibaca/terlalu besar (maks 50 MB). ")
+                    if (skipped > 0) append("$skipped dilewati, maksimal $MAX_PENDING_ATTACHMENTS lampiran.")
+                }.trim(),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun addPendingAttachments(newOnes: List<GroupAttachment>) {
+        if (newOnes.isEmpty()) return
+        val merged = (pendingGroupAttachments + newOnes)
+            .distinctBy { it.uri.toString() }
+        if (merged.size > MAX_PENDING_ATTACHMENTS) {
+            Toast.makeText(
+                this,
+                "Maksimal $MAX_PENDING_ATTACHMENTS lampiran sekali kirim.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        pendingGroupAttachments = merged.take(MAX_PENDING_ATTACHMENTS)
     }
 
     private fun launchCamera() {
@@ -1517,7 +1575,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startRelay(group: LocalGroup, triggerText: String, triggerAttachmentUri: Uri? = null) {
+    private fun startRelay(group: LocalGroup, triggerText: String, triggerAttachmentUris: List<Uri> = emptyList()) {
         val members = group.memberIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
         if (members.isEmpty() || (group.privateAccountId == null && members.size < 2)) {
             appendGroupMessage(group, "Sistem", "Rotasi butuh minimal 2 akun anggota di grup ini.")
@@ -1538,7 +1596,7 @@ class MainActivity : ComponentActivity() {
             relayRunningGroupId = group.id
             relayStartedAtMs = System.currentTimeMillis()
             relayStatusText = if (group.privateAccountId != null) "Menunggu balasan…" else "Memulai rotasi…"
-            AutoRelayService.startRun(this, group, RelayRun.MODE_RELAY, triggerText, triggerAttachmentUri)
+            AutoRelayService.startRun(this, group, RelayRun.MODE_RELAY, triggerText, triggerAttachmentUris)
         }
         if (group.privateAccountId != null) launch() else maybeRequestBatteryExemption(launch)
     }
@@ -1611,7 +1669,7 @@ class MainActivity : ComponentActivity() {
         maybeRequestBatteryExemption {
             autoRunningGroupId = group.id
             relayStatusText = "Memulai Mode Otomatis…"
-            AutoRelayService.startRun(this, group, RelayRun.MODE_AUTO, "Lanjutkan diskusi.", null)
+            AutoRelayService.startRun(this, group, RelayRun.MODE_AUTO, "Lanjutkan diskusi.", emptyList())
         }
     }
 

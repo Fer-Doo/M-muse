@@ -142,17 +142,17 @@ fun GroupsPage(
     onDeleteGroup: (LocalGroup) -> Unit,
     onToggleGroupPin: (LocalGroup) -> Unit,
     onUpdateGroup: (LocalGroup, String, List<String>) -> Unit,
-    onSendMessage: (LocalGroup, String, GroupAttachment?, LocalGroupMessage?) -> Unit,
+    onSendMessage: (LocalGroup, String, List<GroupAttachment>, LocalGroupMessage?) -> Unit,
     onEditMessage: (LocalGroup, LocalGroupMessage, String) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onBackToMain: () -> Unit,
-    pendingGroupAttachment: GroupAttachment?,
+    pendingGroupAttachments: List<GroupAttachment>,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onTakePhoto: () -> Unit,
-    onClearPendingAttachment: () -> Unit,
+    onRemovePendingAttachment: (GroupAttachment) -> Unit,
     onOpenAttachment: (String) -> Unit,
     relayRunningGroupId: String?,
     relayStatusText: String,
@@ -212,13 +212,13 @@ fun GroupsPage(
             onSend = { text, attachment, replyTo -> onSendMessage(openGroup, text, attachment, replyTo) },
             onEdit = { message, text -> onEditMessage(openGroup, message, text) },
             onOpenAccount = onOpenAccount,
-            pendingAttachment = pendingGroupAttachment,
+            pendingAttachments = pendingGroupAttachments,
             onPickPhoto = onPickPhoto,
             onPickVideo = onPickVideo,
             onPickAudio = onPickAudio,
             onPickFile = onPickFile,
             onTakePhoto = onTakePhoto,
-            onClearPendingAttachment = onClearPendingAttachment,
+            onRemovePendingAttachment = onRemovePendingAttachment,
             onOpenAttachment = onOpenAttachment,
             relayRunning = relayRunningGroupId == openGroup.id,
             relayStatusText = relayStatusText,
@@ -679,16 +679,16 @@ private fun GroupChatView(
     messages: List<LocalGroupMessage>,
     onBack: () -> Unit,
     onDelete: () -> Unit,
-    onSend: (String, GroupAttachment?, LocalGroupMessage?) -> Unit,
+    onSend: (String, List<GroupAttachment>, LocalGroupMessage?) -> Unit,
     onEdit: (LocalGroupMessage, String) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
-    pendingAttachment: GroupAttachment?,
+    pendingAttachments: List<GroupAttachment>,
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onTakePhoto: () -> Unit,
-    onClearPendingAttachment: () -> Unit,
+    onRemovePendingAttachment: (GroupAttachment) -> Unit,
     onOpenAttachment: (String) -> Unit,
     relayRunning: Boolean,
     relayStatusText: String,
@@ -1800,12 +1800,18 @@ private fun GroupChatView(
             }
         }
 
-        if (pendingAttachment != null) {
-            PendingAttachmentChip(
-                attachment = pendingAttachment,
-                onRemove = onClearPendingAttachment,
-                modifier = Modifier.padding(horizontal = 12.dp)
-            )
+        if (pendingAttachments.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(pendingAttachments, key = { it.uri.toString() }) { att ->
+                    PendingAttachmentChip(
+                        attachment = att,
+                        onRemove = { onRemovePendingAttachment(att) }
+                    )
+                }
+            }
         }
 
         if (replyTarget != null) {
@@ -1861,9 +1867,9 @@ private fun GroupChatView(
         GroupComposer(
             members = members,
             telegram = telegram,
-            hasPendingAttachment = pendingAttachment != null,
+            hasPendingAttachment = pendingAttachments.isNotEmpty(),
             onSendText = { text ->
-                onSend(text, pendingAttachment, replyTarget)
+                onSend(text, pendingAttachments, replyTarget)
                 replyTarget = null
             },
             onTakePhoto = onTakePhoto,
@@ -1971,7 +1977,7 @@ private fun GroupChatView(
                                 onClick = {
                                     taskMenuFor = null
                                     showTaskDialog = false
-                                    onSend("@${message.senderLabel} udah nyampe mana prosesnya", null, null)
+                                    onSend("@${message.senderLabel} udah nyampe mana prosesnya", emptyList(), null)
                                 }
                             )
                         }
@@ -2216,7 +2222,7 @@ private fun PendingAttachmentChip(
     val context = LocalContext.current
     val isImage = (attachment.mime ?: "").startsWith("image/")
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.width(220.dp),
         shape = RoundedCornerShape(14.dp),
         color = MuseColors.SurfaceSand,
         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
@@ -2322,37 +2328,112 @@ private fun downloadAttachment(context: Context, uriString: String, fileName: St
 
 @Composable
 private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String) -> Unit) {
-    val uriString = message.attachmentUri ?: return
-    val mime = message.attachmentMime ?: ""
-    val isImage = mime.startsWith("image/")
-    val isVideo = mime.startsWith("video/")
+    val atts = message.effectiveAttachments()
+    if (atts.isEmpty()) return
     val context = LocalContext.current
+    val images = atts.filter { (it.mime ?: "").startsWith("image/") }
+    val files = atts.filterNot { (it.mime ?: "").startsWith("image/") }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (isImage) {
-            val bitmap = attachmentBitmap(context, uriString)
-            if (bitmap != null) {
-                Box {
-                    Surface(
-                        onClick = { onOpenAttachment(uriString) },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.5.dp, MuseColors.Teal)
-                    ) {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = message.attachmentName,
+        // v1.9.178: album foto — grid 2 kolom (1 foto tampil lebar).
+        images.chunked(2).forEach { rowImages ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowImages.forEach { att ->
+                    Box(modifier = Modifier.weight(1f)) {
+                        val bitmap = attachmentBitmap(context, att.uri)
+                        Surface(
+                            onClick = { onOpenAttachment(att.uri) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.5.dp, MuseColors.Teal),
+                            color = MuseColors.SurfaceSand
+                        ) {
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap,
+                                    contentDescription = att.name,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(if (images.size == 1) 240.dp else 140.dp),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(if (images.size == 1) 240.dp else 140.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = att.name ?: "Foto",
+                                        fontSize = 12.sp,
+                                        color = MuseColors.TextSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(8.dp)
+                                    )
+                                }
+                            }
+                        }
+                        IconButton(
+                            onClick = { downloadAttachment(context, att.uri, att.name) },
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 240.dp),
-                            contentScale = ContentScale.Crop
+                                .align(Alignment.BottomEnd)
+                                .padding(6.dp)
+                                .size(36.dp)
+                                .background(MuseColors.SurfaceWhite, CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = "Unduh",
+                                tint = MuseColors.Teal,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+                if (rowImages.size == 1 && images.size > 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        files.forEach { att ->
+            val isVideo = (att.mime ?: "").startsWith("video/")
+            Surface(
+                onClick = { onOpenAttachment(att.uri) },
+                shape = RoundedCornerShape(12.dp),
+                color = MuseColors.SurfaceSand,
+                border = BorderStroke(1.5.dp, MuseColors.Teal)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isVideo) Icons.Rounded.PlayArrow else Icons.Rounded.Description,
+                        contentDescription = null,
+                        tint = MuseColors.Teal,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            text = att.name ?: "Lampiran",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MuseColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        if (att.size > 0) {
+                            Text(
+                                text = formatSize(att.size),
+                                fontSize = 11.sp,
+                                color = MuseColors.TextSecondary
+                            )
+                        }
                     }
                     IconButton(
-                        onClick = { downloadAttachment(context, uriString, message.attachmentName) },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(6.dp)
-                            .size(36.dp)
-                            .background(MuseColors.SurfaceWhite, CircleShape)
+                        onClick = { downloadAttachment(context, att.uri, att.name) },
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Download,
@@ -2361,53 +2442,6 @@ private fun AttachmentView(message: LocalGroupMessage, onOpenAttachment: (String
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                }
-            }
-        }
-        Surface(
-            onClick = { onOpenAttachment(uriString) },
-            shape = RoundedCornerShape(12.dp),
-            color = MuseColors.SurfaceSand,
-            border = BorderStroke(1.5.dp, MuseColors.Teal)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = if (isVideo) Icons.Rounded.PlayArrow else Icons.Rounded.Description,
-                    contentDescription = null,
-                    tint = MuseColors.Teal,
-                    modifier = Modifier.size(20.dp)
-                )
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    Text(
-                        text = message.attachmentName ?: "Lampiran",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MuseColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (message.attachmentSize > 0) {
-                        Text(
-                            text = formatSize(message.attachmentSize),
-                            fontSize = 11.sp,
-                            color = MuseColors.TextSecondary
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = { downloadAttachment(context, uriString, message.attachmentName) },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = "Unduh",
-                        tint = MuseColors.Teal,
-                        modifier = Modifier.size(20.dp)
-                    )
                 }
             }
         }
@@ -2723,7 +2757,7 @@ private fun MessageBubble(
                         }
                     }
                 }
-                if (message.attachmentUri != null) {
+                if (message.effectiveAttachments().isNotEmpty()) {
                     AttachmentView(message = message, onOpenAttachment = onOpenAttachment)
                 }
             }
@@ -2807,7 +2841,7 @@ private fun MessageBubble(
                     }
                 }
             }
-            if (message.attachmentUri != null) {
+            if (message.effectiveAttachments().isNotEmpty()) {
                 AttachmentView(message = message, onOpenAttachment = onOpenAttachment)
             }
             if (!telegram) Row(
