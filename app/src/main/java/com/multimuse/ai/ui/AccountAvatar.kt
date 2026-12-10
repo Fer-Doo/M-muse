@@ -33,7 +33,10 @@ fun AccountAvatar(
     ringColor: Color,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    uriOverride: String? = null
+    uriOverride: String? = null,
+    // v1.9.175: avatar di chat tanpa border ring (permintaan Bos);
+    // daftar/kartu/popup profil tetap memakai ring.
+    showRing: Boolean = true
 ) {
     val context = LocalContext.current
     val bitmap = remember(account?.avatarUri, uriOverride) {
@@ -60,7 +63,7 @@ fun AccountAvatar(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .border(2.dp, ringColor, CircleShape)
+            .then(if (showRing) Modifier.border(2.dp, ringColor, CircleShape) else Modifier)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center
     ) {

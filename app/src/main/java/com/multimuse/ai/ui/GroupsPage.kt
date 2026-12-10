@@ -1672,7 +1672,8 @@ private fun GroupChatView(
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = MuseColors.TealBg,
+                // v1.9.175: background teks pin transparan (permintaan Bos).
+                color = Color.Transparent,
                 border = BorderStroke(1.dp, MuseColors.Teal)
             ) {
                 Row(
@@ -2109,8 +2110,7 @@ private fun TypingIndicator(member: MuseAccount) {
         Box(
             modifier = Modifier
                 .size(30.dp)
-                .clip(CircleShape)
-                .border(2.dp, member.accentColor, CircleShape),
+                .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -2643,7 +2643,8 @@ private fun MessageBubble(
                 onClick = { showProfile = true },
                 uriOverride = com.multimuse.ai.ProfilePhotoStore.get(
                     LocalContext.current, message.senderLabel
-                )
+                ),
+                showRing = false
             )
             Column(modifier = Modifier.weight(1f)) {
                 if (!telegram) {
