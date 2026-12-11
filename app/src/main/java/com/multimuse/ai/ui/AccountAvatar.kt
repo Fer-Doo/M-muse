@@ -17,7 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,26 +66,20 @@ fun AccountAvatar(
                 com.multimuse.ai.ProfilePhotoStore.get(context, it)
             }
     }
-    val bitmap = remember(account?.avatarUri, uriOverride, storedUri) {
-        val uriString = storedUri ?: uriOverride ?: account?.avatarUri
-            ?: return@remember null
-        // v1.9.174: decode tersampel maks ~256px — foto profil ukuran
-        // penuh di-decode di thread utama bisa bikin jank/OOM (app
-        // terasa restart sendiri).
-        runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(Uri.parse(uriString))?.use {
-                BitmapFactory.decodeStream(it, null, bounds)
+    // v1.9.210: decode avatar di IO + cache per URI. Sebelumnya decode
+    // jalan di main thread saat komposisi dan AndroidView update
+    // men-decode ulang drawable penuh tiap recompose — sumber skipped
+    // frames + GC besar saat scroll.
+    val uriForBitmap = storedUri ?: uriOverride ?: account?.avatarUri
+    val bitmap by produceState<android.graphics.Bitmap?>(
+        initialValue = AvatarBitmapCache.get(uriForBitmap),
+        uriForBitmap
+    ) {
+        if (value == null && uriForBitmap != null) {
+            value = withContext(Dispatchers.IO) {
+                AvatarBitmapCache.load(context, uriForBitmap)
             }
-            var sample = 1
-            while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) {
-                sample *= 2
-            }
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            context.contentResolver.openInputStream(Uri.parse(uriString))?.use {
-                BitmapFactory.decodeStream(it, null, opts)
-            }
-        }.getOrNull()
+        }
     }
     Box(
         modifier = modifier
@@ -97,33 +95,10 @@ fun AccountAvatar(
             ),
         contentAlignment = Alignment.Center
     ) {
-        val uriString = storedUri ?: uriOverride ?: account?.avatarUri
-        if (uriString != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            AndroidView(
-                factory = { ctx ->
-                    ImageView(ctx).apply {
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        runCatching {
-                            val source = ImageDecoder.createSource(ctx.contentResolver, Uri.parse(uriString))
-                            val drawable = ImageDecoder.decodeDrawable(source)
-                            setImageDrawable(drawable)
-                            (drawable as? AnimatedImageDrawable)?.start()
-                        }.onFailure { bitmap?.let { setImageBitmap(it) } }
-                    }
-                },
-                update = { view ->
-                    runCatching {
-                        val source = ImageDecoder.createSource(view.context.contentResolver, Uri.parse(uriString))
-                        val drawable = ImageDecoder.decodeDrawable(source)
-                        view.setImageDrawable(drawable)
-                        (drawable as? AnimatedImageDrawable)?.start()
-                    }.onFailure { bitmap?.let { view.setImageBitmap(it) } }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-        } else if (bitmap != null) {
+        val bmp = bitmap
+        if (bmp != null) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = bmp.asImageBitmap(),
                 contentDescription = label,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
@@ -136,5 +111,35 @@ fun AccountAvatar(
                 contentScale = ContentScale.Fit
             )
         }
+    }
+}
+
+private object AvatarBitmapCache {
+    private val cache = android.util.LruCache<String, android.graphics.Bitmap>(64)
+
+    fun get(uri: String?): android.graphics.Bitmap? =
+        uri?.let { synchronized(cache) { cache.get(it) } }
+
+    fun load(
+        context: android.content.Context,
+        uriString: String
+    ): android.graphics.Bitmap? {
+        get(uriString)?.let { return it }
+        val decoded = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(Uri.parse(uriString))?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+            var sample = 1
+            while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            context.contentResolver.openInputStream(Uri.parse(uriString))?.use {
+                BitmapFactory.decodeStream(it, null, opts)
+            }
+        }.getOrNull()
+        if (decoded != null) synchronized(cache) { cache.put(uriString, decoded) }
+        return decoded
     }
 }
