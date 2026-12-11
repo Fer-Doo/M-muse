@@ -18,6 +18,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -928,6 +931,42 @@ fun MuseVaultTheme(
     )
 }
 
+
+// v1.9.208: background Velix digambar sekali ke bitmap 270x540
+// (gradasi wallpaper + cahaya lembut ber-blur mask), di-cache per
+// wallpaper/blur. Slider Blur mengatur radius cahaya di bitmap ini.
+private fun saltStyleBackground(
+    wallpaper: GlassWallpaper,
+    blurDp: Float
+): androidx.compose.ui.graphics.ImageBitmap {
+    val w = 270
+    val h = 540
+    val bitmap = android.graphics.Bitmap.createBitmap(
+        w, h, android.graphics.Bitmap.Config.ARGB_8888
+    )
+    val canvas = android.graphics.Canvas(bitmap)
+    val colors = wallpaper.gradient
+    val gradientPaint = android.graphics.Paint().apply {
+        shader = android.graphics.LinearGradient(
+            0f, 0f, w.toFloat(), h.toFloat(),
+            colors.map { it.toArgb() }.toIntArray(), null,
+            android.graphics.Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), gradientPaint)
+    val glowRadius = (blurDp.coerceIn(0f, 36f) * 4f).coerceAtLeast(1f)
+    val glowPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.WHITE
+        alpha = if (wallpaper.isDark) 56 else 92
+        maskFilter = android.graphics.BlurMaskFilter(
+            glowRadius, android.graphics.BlurMaskFilter.Blur.NORMAL
+        )
+    }
+    canvas.drawCircle(w * 0.78f, h * 0.16f, w * 0.42f, glowPaint)
+    canvas.drawCircle(w * 0.12f, h * 0.82f, w * 0.36f, glowPaint)
+    return bitmap.asImageBitmap()
+}
+
 @Composable
 fun MonitorCanvasBackground(
     modifier: Modifier = Modifier,
@@ -949,29 +988,16 @@ fun MonitorCanvasBackground(
             ),
         content = {
             if (isVelixGlass) {
-                // Cahaya lembut di belakang kaca; slider Blur mengaburkan
-                // lapisan dekoratif ini sehingga perubahan materialnya
-                // langsung terlihat tanpa mengaburkan teks/konten.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(GlassLabState.blurDp.dp)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.42f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
+                // v1.9.208: bg gaya Salt Player — digambar sekali ke bitmap
+                // kecil (Canvas 2D) lalu di-cache; tidak ada lagi blur
+                // full-screen tiap frame yang bikin skipped frames + GC.
+                val bgBitmap = remember(wallpaper, GlassLabState.blurDp) {
+                    saltStyleBackground(wallpaper, GlassLabState.blurDp)
+                }
                 Image(
-                    painter = painterResource(R.drawable.header_motif_vertical),
+                    bitmap = bgBitmap,
                     contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(if (wallpaper.isDark) 0.20f else 0.13f)
-                        .blur((GlassLabState.blurDp * 0.45f).dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
             } else {
