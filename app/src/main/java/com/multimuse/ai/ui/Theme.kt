@@ -601,8 +601,9 @@ object GlassLabState {
         val wp = wallpaper
         MuseColors.CanvasBg = wp.gradient[1]
         val glassBase = if (wp.isDark) Color(0xFF1E2A34) else Color.White
-        MuseColors.SurfaceWhite = glassBase.copy(alpha = clarity)
-        MuseColors.SurfaceSand = glassBase.copy(alpha = (clarity * 0.72f).coerceIn(0.10f, 0.75f))
+        // v1.9.212: kaca lebih tembus — wallpaper terlihat menembus kartu.
+        MuseColors.SurfaceWhite = glassBase.copy(alpha = clarity * 0.58f)
+        MuseColors.SurfaceSand = glassBase.copy(alpha = (clarity * 0.40f).coerceIn(0.05f, 0.45f))
         MuseColors.Ink = wp.ink
         MuseColors.TextPrimary = wp.ink
         MuseColors.TextSecondary = wp.textSecondary
