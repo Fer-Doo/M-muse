@@ -256,6 +256,35 @@ fun GlassLabPanel(modifier: Modifier = Modifier) {
                 lineHeight = 15.sp,
                 color = MuseColors.TextSecondary
             )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (GlassLabState.followSystem) MuseColors.Pill
+                        else Color.Transparent
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (GlassLabState.followSystem) MuseColors.Pill
+                        else MuseColors.BorderSubtle,
+                        shape = RoundedCornerShape(50)
+                    )
+                    .clickable {
+                        ensureVelixGlass()
+                        GlassLabState.setFollowSystem(
+                            context, !GlassLabState.followSystem
+                        )
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "Dynamic",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (GlassLabState.followSystem) MuseColors.OnPill
+                    else MuseColors.Ink
+                )
+            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
