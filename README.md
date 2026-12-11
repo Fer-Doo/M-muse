@@ -42,10 +42,14 @@ jadi tidak perlu memasang Gradle sendiri:
 ./gradlew assembleRelease
 ```
 
-Hasilnya ada dua flavor:
+Hasilnya ada empat flavor:
 
 - `app/build/outputs/apk/muse/release/` — Muse Multi (`com.multimuse.ai`)
 - `app/build/outputs/apk/pandora/release/` — Pandora (`com.pandora.multi`)
+- `app/build/outputs/apk/mus/release/` — M US (`com.mus.multi`)
+- `app/build/outputs/apk/velix/release/` — M-muse Velix (`com.ferdo.muse.velix`),
+  package terpisah untuk dipasang berdampingan; CI juga membuat
+  `assembleVelixDebug` yang bertanda tangan debug dan siap pasang.
 
 Tanpa berkas `keystore.properties`, APK rilis dibuat unsigned (sama seperti
 artefak CI di GitHub Actions) dan perlu ditandatangani sebelum dipasang.
