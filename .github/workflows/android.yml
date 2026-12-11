@@ -14,7 +14,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - run: gradle assembleRelease --no-daemon
+      # assembleVelixDebug menghasilkan APK bertanda tangan debug
+      # dengan package com.ferdo.muse.velix, siap pasang berdampingan.
+      - run: gradle assembleRelease assembleVelixDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: muse-multi-release-unsigned
@@ -22,3 +24,8 @@ jobs:
             app/build/outputs/apk/muse/release/app-muse-release-unsigned.apk
             app/build/outputs/apk/pandora/release/app-pandora-release-unsigned.apk
             app/build/outputs/apk/mus/release/app-mus-release-unsigned.apk
+            app/build/outputs/apk/velix/release/app-velix-release-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m-muse-velix-debug
+          path: app/build/outputs/apk/velix/debug/app-velix-debug.apk
