@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.widget.ImageView
 import java.nio.ByteBuffer
@@ -103,6 +104,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -291,11 +293,21 @@ private fun GroupListView(
     var editGroup by remember { mutableStateOf<LocalGroup?>(null) }
     var groupQuery by remember { mutableStateOf("") }
     var showGroupSearch by remember { mutableStateOf(false) }
-    val visibleGroups = groups.filter { it.privateAccountId == null }.filter { group ->
-        val query = groupQuery.trim()
-        query.isEmpty() || group.name.contains(query, ignoreCase = true) ||
-            accounts.any { it.id in group.memberIds && it.label.contains(query, ignoreCase = true) } ||
-            messages.lastOrNull { it.groupId == group.id }?.text?.contains(query, ignoreCase = true) == true
+    // v1.9.206 (P9): teks pesan terakhir per grup di-precompute sekali
+    // per perubahan messages — sebelumnya tiap grup memindai SELURUH
+    // daftar pesan (lastOrNull per grup) tiap kali query/komposisi berubah.
+    val lastMessageTextByGroupId = remember(messages) {
+        val map = mutableMapOf<String, String>()
+        messages.forEach { map[it.groupId] = it.text }
+        map
+    }
+    val visibleGroups = remember(groups, groupQuery, accounts, lastMessageTextByGroupId) {
+        groups.filter { it.privateAccountId == null }.filter { group ->
+            val query = groupQuery.trim()
+            query.isEmpty() || group.name.contains(query, ignoreCase = true) ||
+                accounts.any { it.id in group.memberIds && it.label.contains(query, ignoreCase = true) } ||
+                lastMessageTextByGroupId[group.id]?.contains(query, ignoreCase = true) == true
+        }
     }
     LazyColumn(
         modifier = modifier
@@ -916,6 +928,27 @@ private fun GroupChatView(
         } else visibleMessages
     }
     val listState = rememberLazyListState()
+    // v1.9.206 (P11): posisi dekat-bawah — auto-scroll hanya bila user
+    // sudah di bawah; kalau sedang baca history di atas, pesan baru
+    // tidak lagi menarik daftar paksa ke bawah (pil "pesan baru" yang
+    // muncul sebagai gantinya, ala Telegram).
+    val isNearBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val total = info.totalItemsCount
+            if (total == 0) true
+            else {
+                val lastVisible = info.visibleItemsInfo.lastOrNull()
+                lastVisible != null && lastVisible.index >= total - 2
+            }
+        }
+    }
+    var showNewMessagesPill by remember(group.id) { mutableStateOf(false) }
+    var scrolledToBottomOnce by remember(group.id) { mutableStateOf(false) }
+    var lastSeenMessageId by remember(group.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(isNearBottom) {
+        if (isNearBottom) showNewMessagesPill = false
+    }
     // v1.9.165: cukup boolean keyboard tampil; membaca nilai inset
     // mentah di komposisi membuat layar recompose tiap frame animasi
     // keyboard/suggestion bar (tampilan berkedip saat mengetik).
@@ -946,10 +979,16 @@ private fun GroupChatView(
     var highlightedMessageId by remember(group.id) { mutableStateOf<String?>(null) }
     var teamTick by remember(group.id) { mutableStateOf(0) }
     val chatScope = androidx.compose.runtime.rememberCoroutineScope()
-    val pinnedMessage = remember(teamTick, messages.size) {
+    // v1.9.206 (P9): pin/poll dibaca ulang hanya bila jumlah marker tim
+    // berubah (atau teamTick dari aksi lokal) — sebelumnya tiap pesan
+    // baru (messages.size) mem-parse ulang JSON TeamStore di composition.
+    val teamMarkerCount = remember(messages) {
+        messages.count { TeamStore.isTeamMarker(it.text) }
+    }
+    val pinnedMessage = remember(teamTick, teamMarkerCount) {
         runCatching { TeamStore.pinned(context, group.id, group.name) }.getOrNull()
     }
-    val groupPolls = remember(teamTick, messages.size) {
+    val groupPolls = remember(teamTick, teamMarkerCount) {
         runCatching { TeamStore.polls(context, group.id, group.name) }.getOrDefault(emptyList())
     }
     val pendingMentionId = GroupChatNavigation.pendingMentionMessageId
@@ -973,12 +1012,26 @@ private fun GroupChatView(
     // Pesan baru (termasuk yang baru dikirim/enter) langsung kelihatan:
     // kunci id pesan terakhir, bukan ukuran daftar — daftar dibatasi
     // showCount jadi ukurannya tetap saat pesan baru masuk.
+    // v1.9.206 (P11): auto-scroll HANYA bila sudah dekat bawah. Buka
+    // chat pertama kali tetap langsung ke bawah; sesudahnya, bila user
+    // sedang baca history di atas, tampilkan pil "pesan baru" saja.
     LaunchedEffect(displayMessages.lastOrNull()?.id, relayStageAccount?.id, relayRunning, autoRunning) {
         val lastIndex = lastListIndex()
         if (lastIndex >= 0 && displayMessages.isNotEmpty()) {
-            // v1.9.165: langsung ke pesan terakhir tanpa animasi;
-            // animateScrollToItem membuat daftar terlihat melompat.
-            listState.scrollToItem(lastIndex, Int.MAX_VALUE)
+            val lastId = displayMessages.lastOrNull()?.id
+            val isNewMessage = lastId != null && lastId != lastSeenMessageId
+            lastSeenMessageId = lastId
+            if (!scrolledToBottomOnce) {
+                scrolledToBottomOnce = true
+                listState.scrollToItem(lastIndex, Int.MAX_VALUE)
+            } else if (isNearBottom) {
+                // v1.9.165: langsung ke pesan terakhir tanpa animasi;
+                // animateScrollToItem membuat daftar terlihat melompat.
+                listState.scrollToItem(lastIndex, Int.MAX_VALUE)
+                showNewMessagesPill = false
+            } else if (isNewMessage) {
+                showNewMessagesPill = true
+            }
         }
     }
 
@@ -1855,11 +1908,14 @@ private fun GroupChatView(
                 }
             }
         }
-        LazyColumn(
-            state = listState,
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+        ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1932,6 +1988,32 @@ private fun GroupChatView(
                     TypingIndicator(member = relayStageAccount)
                 }
             }
+        }
+
+        // v1.9.206 (P11): pil "pesan baru" ala Telegram — muncul bila
+        // pesan baru masuk saat user sedang baca history di atas.
+        if (showNewMessagesPill) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp),
+                shape = RoundedCornerShape(999.dp),
+                color = MuseColors.Teal,
+                shadowElevation = 4.dp,
+                onClick = {
+                    showNewMessagesPill = false
+                    chatScope.launch { listState.scrollToItem(lastListIndex(), Int.MAX_VALUE) }
+                }
+            ) {
+                Text(
+                    text = "↓ Pesan baru",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
         }
 
         if (selectedMessageIds.isNotEmpty()) {
@@ -2353,7 +2435,10 @@ private fun attachmentBitmap(context: Context, uriString: String): ImageBitmap? 
         if (uriString.startsWith("http://") || uriString.startsWith("https://")) {
             remoteBitmap = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = URL(uriString).openStream().use { it.readBytes() }
+                    // v1.9.206 (P7): baca dibatasi 10 MB — dulu readBytes()
+                    // tanpa batas, seluruh file masuk RAM.
+                    val bytes = readCappedBytes(URL(uriString).openStream(), 10 * 1024 * 1024)
+                        ?: return@runCatching null
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     var sample = 1
@@ -2368,22 +2453,64 @@ private fun attachmentBitmap(context: Context, uriString: String): ImageBitmap? 
     if (uriString.startsWith("http://") || uriString.startsWith("https://")) {
         return remoteBitmap
     }
-    return remember(uriString) {
-        runCatching {
-            val uri = Uri.parse(uriString)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, bounds)
-            }
-            var sample = 1
-            val largest = maxOf(bounds.outWidth, bounds.outHeight)
-            while (largest / sample > 1024) sample *= 2
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, opts)
-            }?.asImageBitmap()
-        }.getOrNull()
+    // v1.9.206 (P7): decode lokal di IO (produceState) + cache memori,
+    // bukan sinkron di remember saat composition.
+    val localBitmap by produceState<ImageBitmap?>(initialValue = null, uriString) {
+        value = withContext(Dispatchers.IO) {
+            AttachmentBitmapCache.get(uriString)?.let { return@withContext it }
+            runCatching {
+                val uri = Uri.parse(uriString)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+                var sample = 1
+                val largest = maxOf(bounds.outWidth, bounds.outHeight)
+                while (largest / sample > 1024) sample *= 2
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, opts)
+                }?.asImageBitmap()?.also { AttachmentBitmapCache.put(uriString, it) }
+            }.getOrNull()
+        }
     }
+    return localBitmap
+}
+
+/** v1.9.206 (P7): cache bitmap lampiran di memori (per URI, maks 32). */
+private object AttachmentBitmapCache {
+    private val map = object : LinkedHashMap<String, ImageBitmap>(40, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, ImageBitmap>
+        ): Boolean = size > 32
+    }
+
+    @Synchronized
+    fun get(key: String): ImageBitmap? = map[key]
+
+    @Synchronized
+    fun put(key: String, bitmap: ImageBitmap) {
+        map[key] = bitmap
+    }
+}
+
+/** Baca stream sampai [maxBytes]; null bila gagal / melebihi batas. */
+private fun readCappedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray? {
+    return runCatching {
+        input.use {
+            val buf = ByteArray(32 * 1024)
+            val out = java.io.ByteArrayOutputStream()
+            var total = 0
+            while (true) {
+                val n = it.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) return null
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+    }.getOrNull()
 }
 
 private fun formatSize(bytes: Long): String = when {
@@ -2509,20 +2636,55 @@ private fun downloadAttachment(context: Context, uriString: String, fileName: St
 
 @Composable
 private fun AnimatedAttachment(uriString: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     var bytes by remember(uriString) { mutableStateOf<ByteArray?>(null) }
     LaunchedEffect(uriString) {
         if (uriString.startsWith("http")) {
-            bytes = withContext(Dispatchers.IO) { runCatching { URL(uriString).openStream().use { it.readBytes() } }.getOrNull() }
+            // v1.9.206 (P7): baca dibatasi 10 MB, bukan readBytes() tanpa batas.
+            bytes = withContext(Dispatchers.IO) {
+                runCatching { readCappedBytes(URL(uriString).openStream(), 10 * 1024 * 1024) }.getOrNull()
+            }
+        }
+    }
+    // v1.9.207: decode GIF di IO (produceState) + sampling maks 1024px,
+    // bukan di update() AndroidView yang jalan di main thread full-res.
+    // Jalur ini yang bikin chat grup berat saat ada GIF/sticker.
+    val drawable by produceState<Drawable?>(initialValue = null, uriString, bytes?.size ?: -1) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val sourceBytes = if (uriString.startsWith("http")) {
+                    bytes ?: return@runCatching null
+                } else {
+                    context.contentResolver.openInputStream(Uri.parse(uriString))?.let {
+                        readCappedBytes(it, 10 * 1024 * 1024)
+                    } ?: return@runCatching null
+                }
+                val source = ImageDecoder.createSource(ByteBuffer.wrap(sourceBytes))
+                ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+                    val w = info.size.width
+                    val h = info.size.height
+                    val scale = minOf(1f, 1024f / maxOf(w, h))
+                    if (scale < 1f) {
+                        decoder.setTargetSize(
+                            maxOf(1, (w * scale).toInt()),
+                            maxOf(1, (h * scale).toInt())
+                        )
+                    }
+                }
+            }.getOrNull()
         }
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && (!uriString.startsWith("http") || bytes != null)) {
         AndroidView(factory = { ctx ->
-            ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
         }, update = { view ->
-            runCatching {
-                val source = if (uriString.startsWith("http")) ImageDecoder.createSource(ByteBuffer.wrap(bytes!!))
-                    else ImageDecoder.createSource(view.context.contentResolver, Uri.parse(uriString))
-                val drawable = ImageDecoder.decodeDrawable(source)
+            // update() hanya memasang drawable — tidak ada decode di sini.
+            val key = uriString to (bytes?.size ?: -1)
+            if (view.tag != key) {
+                (view.drawable as? AnimatedImageDrawable)?.stop()
+                view.tag = key
                 view.setImageDrawable(drawable)
                 (drawable as? AnimatedImageDrawable)?.start()
             }
