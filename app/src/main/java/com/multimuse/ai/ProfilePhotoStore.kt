@@ -93,6 +93,13 @@ object ProfilePhotoStore {
      * Pikachu dari raw.githubusercontent tidak pernah tampil).
      * Marker yang sudah pernah diterapkan (id sama/lebih lama)
      * dilewati supaya pemindaian ulang tidak menimpa foto manual Bos.
+     *
+     * v1.9.206 (P10): nama file dari hash URL (bukan timestamp) —
+     * URL yang sama dipakai ulang tanpa unduh lagi; timeout
+     * dipendekkan (10/20 detik); direktori avatars dipangkas
+     * (maks 40 file, hapus yang >30 hari) supaya tidak tumbuh
+     * tanpa batas. JANGAN panggil dari dalam mutex poll — unduhan
+     * lambat menahan seluruh poll Bridge/realtime.
      */
     fun applyMarker(
         context: Context,
@@ -106,34 +113,45 @@ object ProfilePhotoStore {
         }
         val result = runCatching {
             val dir = File(context.filesDir, "avatars").apply { mkdirs() }
+            val urlHash = url.hashCode().toString(16)
             val out = File(
                 dir,
-                "bridge_${PrivateBridge.normalize(senderName)}_${System.currentTimeMillis()}.img"
+                "bridge_${PrivateBridge.normalize(senderName)}_$urlHash.img"
             )
-            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
-                setRequestProperty(
-                    "User-Agent",
-                    "Mozilla/5.0 (Linux; Android) MuseMulti"
-                )
-                setRequestProperty("Accept", "image/*")
+            // URL sama sudah pernah diunduh + valid: pakai ulang file.
+            val reused = if (out.exists() && out.length() > 0L) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(out.absolutePath, bounds)
+                bounds.outWidth > 0 && bounds.outHeight > 0
+            } else {
+                false
             }
-            try {
-                val code = connection.responseCode
-                check(code in 200..299) { "HTTP $code" }
-                connection.inputStream.use { input ->
-                    out.outputStream().use { input.copyTo(it) }
+            if (!reused) {
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10_000
+                    readTimeout = 20_000
+                    instanceFollowRedirects = true
+                    setRequestProperty(
+                        "User-Agent",
+                        "Mozilla/5.0 (Linux; Android) MuseMulti"
+                    )
+                    setRequestProperty("Accept", "image/*")
                 }
-            } finally {
-                connection.disconnect()
-            }
-            check(out.length() > 0L) { "gambar kosong" }
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(out.absolutePath, bounds)
-            check(bounds.outWidth > 0 && bounds.outHeight > 0) {
-                "bukan gambar valid"
+                try {
+                    val code = connection.responseCode
+                    check(code in 200..299) { "HTTP $code" }
+                    connection.inputStream.use { input ->
+                        out.outputStream().use { input.copyTo(it) }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+                check(out.length() > 0L) { "gambar kosong" }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(out.absolutePath, bounds)
+                check(bounds.outWidth > 0 && bounds.outHeight > 0) {
+                    "bukan gambar valid"
+                }
             }
             val uriString = Uri.fromFile(out).toString()
             set(context, senderName, uriString)
@@ -152,6 +170,7 @@ object ProfilePhotoStore {
                     }
                 )
             }
+            pruneAvatars(dir)
             RelayLog.add("FOTO", "foto profil $senderName diganti dari marker Bridge")
         }
         result.onFailure { error ->
@@ -162,5 +181,19 @@ object ProfilePhotoStore {
             )
         }
         return result.isSuccess
+    }
+
+    /** Pangkas direktori avatars: maks 40 file, buang yang >30 hari. */
+    private fun pruneAvatars(dir: File) {
+        runCatching {
+            val files = dir.listFiles()?.filter { it.isFile } ?: return
+            val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+            files.filter { it.lastModified() < cutoff }.forEach { it.delete() }
+            val remaining = dir.listFiles()?.filter { it.isFile }
+                ?.sortedBy { it.lastModified() } ?: return
+            if (remaining.size > 40) {
+                remaining.take(remaining.size - 40).forEach { it.delete() }
+            }
+        }
     }
 }

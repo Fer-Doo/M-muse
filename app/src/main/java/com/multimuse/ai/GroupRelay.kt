@@ -179,6 +179,36 @@ object GroupRelay {
         }.getOrNull()
     }
 
+    /** v1.9.206 (P1): probe + teks halaman dalam SATU evaluateJavascript.
+     *  Sebelumnya tiap poll loop tunggu balasan memanggil probeState DAN
+     *  pageText terpisah (2 round-trip JS + 2× layout/serialisasi DOM).
+     *  innerText tetap dipakai (selector pesan assistant tidak stabil —
+     *  hitungan pesan 0 di log — jadi jangkar teks halaman masih satu-
+     *  satunya verifikasi kirim/tangkap balasan yang terbukti jalan),
+     *  tapi kini sekali per poll, bukan dua kali. */
+    data class ProbePageResult(val probe: ProbeState, val pageText: String)
+
+    suspend fun probePage(webView: WebView): ProbePageResult? {
+        val raw = evalJs(webView, PROBE_PAGE_JS) ?: return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            ProbePageResult(
+                probe = ProbeState(
+                    url = obj.optString("url", ""),
+                    title = obj.optString("title", ""),
+                    composerFound = obj.optBoolean("composerFound", false),
+                    composerLen = obj.optInt("composerLen", 0),
+                    composerSnippet = obj.optString("composerSnippet", ""),
+                    userCount = obj.optInt("userCount", 0),
+                    assistantCount = obj.optInt("assistantCount", 0),
+                    generating = obj.optBoolean("generating", false),
+                    lastAssistantText = obj.optString("lastText", "")
+                ),
+                pageText = obj.optString("pageText", "")
+            )
+        }.getOrNull()
+    }
+
     /** Menekan Enter di composer (cadangan bila tombol kirim tidak merespons). */
     suspend fun pressEnter(webView: WebView): String =
         evalJs(webView, ENTER_JS) ?: "no-composer"
@@ -547,6 +577,48 @@ object GroupRelay {
     """.trimIndent()
 
     private val PAGE_TEXT_JS = "(function(){try{return (document.body?document.body.innerText:'')||''}catch(e){return ''}})()"
+
+    /** v1.9.206 (P1): PROBE_JS + teks halaman sekaligus — satu eval per poll. */
+    private val PROBE_PAGE_JS = """
+        (function() {
+        $FIND_COMPOSER_FN
+          var c = relayFindComposer();
+          var ctext = '';
+          if (c) {
+            ctext = (c.tagName === 'TEXTAREA' ? (c.value || '') : (c.innerText || c.textContent || '')) || '';
+          }
+          var ASEL = '[aria-label*="Assistant message" i], [data-testid*="assistant-message" i]';
+          var USEL = '[aria-label*="Your message" i], [aria-label*="User message" i], [data-testid*="user-message" i]';
+          var amsgs = document.querySelectorAll(ASEL);
+          var last = amsgs.length ? (amsgs[amsgs.length - 1].innerText || '') : '';
+          var generating = false;
+          var scope = c;
+          for (var d = 0; d < 6 && scope; d++) { scope = scope.parentElement; }
+          var root = scope || document.body;
+          var btns = root.querySelectorAll('button, [role="button"]');
+          for (var i = 0; i < btns.length; i++) {
+            var t = (
+              (btns[i].getAttribute('aria-label') || '') + ' ' +
+              (btns[i].getAttribute('data-testid') || '')
+            ).toLowerCase();
+            if (t.indexOf('stop') !== -1 && relayVis(btns[i])) { generating = true; break; }
+          }
+          var pageText = '';
+          try { pageText = document.body ? (document.body.innerText || '') : ''; } catch (e) {}
+          return JSON.stringify({
+            url: location.href,
+            title: document.title || '',
+            composerFound: !!c,
+            composerLen: ctext.length,
+            composerSnippet: ctext.slice(0, 60),
+            userCount: document.querySelectorAll(USEL).length,
+            assistantCount: amsgs.length,
+            generating: generating,
+            lastText: last.slice(0, 9000),
+            pageText: pageText
+          });
+        })()
+    """.trimIndent()
 
     private val CENSUS_JS = """
         (function () {

@@ -127,25 +127,47 @@ class BridgePollingService : Service() {
             )
         }
 
-        // v1.9.139: satu kunci + satu fetch dokumen ruangan untuk
-        // semua grup Bridge, satu load + satu save semua pesan, satu
-        // broadcast. Sebelumnya per grup: fetch+parse dokumen besar,
-        // load+save semua pesan, broadcast (Activity parse ulang
-        // semua pesan) — berlipat sebanyak grup Bridge.
-        BridgeSyncLock.mutex.withLock {
-            val cursors = bridgeGroups.associate { it.id to BridgeSettingsStore.cursor(this, it.id) }
-            val results = runCatching {
-                MuseTalkBridgeClient.syncCursors(settings = settings, cursors = cursors)
-            }.onFailure { error ->
-                RelayLog.add(
-                    "BRIDGE",
-                    "cek latar gagal: ${error.message ?: error.javaClass.simpleName}"
-                )
-            }.getOrNull() ?: return@withLock
+        // v1.9.139: satu fetch dokumen ruangan untuk semua grup Bridge
+        // sekaligus, satu load + satu save semua pesan, satu broadcast.
+        // Sebelumnya per grup: fetch+parse dokumen besar, load+save
+        // semua pesan, broadcast (Activity parse ulang semua pesan) —
+        // berlipat sebanyak grup Bridge.
+        // v1.9.206 (P8/P10): fetch dokumen + parse DI LUAR mutex —
+        // sebelumnya unduh + parse dokumen besar, bangun notifikasi,
+        // dan unduh avatar (s.d. 45 detik) semua menahan kunci yang
+        // juga dipakai jalur realtime. Kunci kini hanya untuk
+        // load-modify-save pesan + cursor. Notifikasi + marker foto
+        // dikumpulkan di dalam kunci, dijalankan sesudah kunci lepas.
+        val cursors = bridgeGroups.associate { it.id to BridgeSettingsStore.cursor(this, it.id) }
+        val results = runCatching {
+            MuseTalkBridgeClient.syncCursors(settings = settings, cursors = cursors)
+        }.onFailure { error ->
+            RelayLog.add(
+                "BRIDGE",
+                "cek latar gagal: ${error.message ?: error.javaClass.simpleName}"
+            )
+        }.getOrNull() ?: return true
 
+        val pendingNotifies = mutableListOf<() -> Unit>()
+        val pendingMarkers = mutableListOf<BridgeIncomingMessage>()
+        var anyVisible = false
+        BridgeSyncLock.mutex.withLock {
             val notifiedMessageIds = mutableSetOf<Long>()
             var allMessages: MutableList<LocalGroupMessage>? = null
-            var anyVisible = false
+            var messageIds: MutableSet<String>? = null
+            // v1.9.206 (P9): HashSet id pesan — sebelumnya
+            // messages.none { it.id == ... } (scan O(n)) per pesan masuk.
+            fun messages(): MutableList<LocalGroupMessage> {
+                if (allMessages == null) {
+                    allMessages = groupRepository.loadMessages().toMutableList()
+                    messageIds = allMessages!!.mapTo(HashSet()) { it.id }
+                }
+                return allMessages!!
+            }
+            fun ids(): MutableSet<String> {
+                messages()
+                return messageIds!!
+            }
             bridgeGroups.forEach { group ->
                 val result = results[group.id] ?: return@forEach
                 val cursor = cursors[group.id] ?: 0L
@@ -161,26 +183,31 @@ class BridgePollingService : Service() {
                     PrivateBridge.toLocalMessage(this, message, settings.memberName)
                 }
                 if (privateIncoming.isNotEmpty()) {
-                    val messages = allMessages
-                        ?: groupRepository.loadMessages().toMutableList().also { allMessages = it }
+                    val list = messages()
+                    val idSet = ids()
                     val created = privateIncoming.filter { (_, local) ->
-                        messages.none { it.id == local.id }
+                        local.id !in idSet
                     }
                     if (created.isNotEmpty()) {
                         anyVisible = true
-                        created.forEach { (_, local) -> messages.add(local) }
+                        created.forEach { (_, local) ->
+                            list.add(local)
+                            idSet.add(local.id)
+                        }
                         if (cursor != 0L) {
                             created.forEach { (privateGroup, local) ->
                                 if (!(GroupChatNavigation.appInForeground &&
                                         GroupChatNavigation.openGroupId == privateGroup.id)
                                 ) {
-                                    runCatching {
-                                        MuseNotificationHelper.showBridgeMessages(
-                                            context = applicationContext,
-                                            groupId = privateGroup.id,
-                                            groupName = privateGroup.name,
-                                            messages = listOf(local.senderLabel to local.text)
-                                        )
+                                    pendingNotifies.add {
+                                        runCatching {
+                                            MuseNotificationHelper.showBridgeMessages(
+                                                context = applicationContext,
+                                                groupId = privateGroup.id,
+                                                groupName = privateGroup.name,
+                                                messages = listOf(local.senderLabel to local.text)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -190,14 +217,9 @@ class BridgePollingService : Service() {
                 // v1.9.177: marker [foto-profil: URL] terakhir per
                 // pengirim (termasuk yang sudah terlewat cursor);
                 // id marker menjaga agar tidak diterapkan berulang.
-                result.profileMarkers.forEach { message ->
-                    if (ProfilePhotoStore.applyMarker(
-                            this, message.from, message.text, message.id
-                        )
-                    ) {
-                        anyVisible = true
-                    }
-                }
+                // v1.9.206 (P10): unduhan avatar jalan SESUDAH kunci
+                // lepas — di dalam kunci bisa menahan poll s.d. 45 detik.
+                pendingMarkers.addAll(result.profileMarkers)
                 val visibleMessages = if (group.id == "__private__") {
                     emptyList()
                 } else {
@@ -208,8 +230,8 @@ class BridgePollingService : Service() {
                 }
                 if (visibleMessages.isNotEmpty()) {
                     anyVisible = true
-                    val messages = allMessages
-                        ?: groupRepository.loadMessages().toMutableList().also { allMessages = it }
+                    val list = messages()
+                    val idSet = ids()
                     val localCreated = mutableListOf<LocalGroupMessage>()
                     visibleMessages.forEach { message ->
                         val quote = BridgeQuote.parse(message.text)
@@ -229,7 +251,8 @@ class BridgePollingService : Service() {
                                 replyToText = quote?.quotedText
                             )
                         localCreated.add(local)
-                        messages.add(local)
+                        list.add(local)
+                        idSet.add(local.id)
                         if (message.text.contains("skill-count", ignoreCase = true)) {
                             runCatching { TeamStore.importEmbeddedSkillCounts(this, message.text) }
                         }
@@ -247,14 +270,18 @@ class BridgePollingService : Service() {
                         localCreated.filter {
                             MuseNotificationHelper.mentionsBos(it.text)
                         }.forEach { local ->
-                            runCatching { MuseNotificationHelper.showMention(
-                                context = applicationContext,
-                                groupId = group.id,
-                                groupName = group.name,
-                                sender = local.senderLabel,
-                                text = local.text,
-                                localMessageId = local.id
-                            ) }
+                            pendingNotifies.add {
+                                runCatching {
+                                    MuseNotificationHelper.showMention(
+                                        context = applicationContext,
+                                        groupId = group.id,
+                                        groupName = group.name,
+                                        sender = local.senderLabel,
+                                        text = local.text,
+                                        localMessageId = local.id
+                                    )
+                                }
+                            }
                         }
                     }
                     if (
@@ -262,14 +289,17 @@ class BridgePollingService : Service() {
                         !(GroupChatNavigation.appInForeground &&
                             GroupChatNavigation.openGroupId == group.id)
                     ) {
-                        val notificationStart = SystemClock.elapsedRealtime()
-                        MuseNotificationHelper.showBridgeMessages(
-                            context = applicationContext,
-                            groupId = group.id,
-                            groupName = group.name,
-                            messages = fresh.map { it.from to it.text }
-                        )
-                        lastNotificationMs = SystemClock.elapsedRealtime() - notificationStart
+                        val freshPairs = fresh.map { it.from to it.text }
+                        pendingNotifies.add {
+                            val notificationStart = SystemClock.elapsedRealtime()
+                            MuseNotificationHelper.showBridgeMessages(
+                                context = applicationContext,
+                                groupId = group.id,
+                                groupName = group.name,
+                                messages = freshPairs
+                            )
+                            lastNotificationMs = SystemClock.elapsedRealtime() - notificationStart
+                        }
                     }
                 }
                 if (result.cursor != cursor) {
@@ -278,13 +308,25 @@ class BridgePollingService : Service() {
             }
             if (anyVisible) {
                 allMessages?.let { groupRepository.saveMessages(it) }
-                sendBroadcast(
-                    Intent(ACTION_BRIDGE_MESSAGES).apply {
-                        setPackage(packageName)
-                        putExtra(EXTRA_NOTIFICATION_MS, lastNotificationMs)
-                    }
-                )
             }
+        }
+        // v1.9.206 (P10): notifikasi + foto profil di luar mutex —
+        // bangun notifikasi (load akun, render avatar) dan unduh
+        // avatar tidak lagi menahan poll/realtime berikutnya.
+        pendingNotifies.forEach { it() }
+        var markersApplied = false
+        pendingMarkers.forEach { marker ->
+            if (ProfilePhotoStore.applyMarker(this, marker.from, marker.text, marker.id)) {
+                markersApplied = true
+            }
+        }
+        if (anyVisible || markersApplied) {
+            sendBroadcast(
+                Intent(ACTION_BRIDGE_MESSAGES).apply {
+                    setPackage(packageName)
+                    putExtra(EXTRA_NOTIFICATION_MS, lastNotificationMs)
+                }
+            )
         }
         return true
     }
@@ -435,15 +477,29 @@ class BridgePollingService : Service() {
         val groupRepository = GroupRepository(this)
         // Kunci sama dengan polling Bridge: keduanya load-modify-save
         // daftar pesan yang sama, tidak boleh balapan.
+        // v1.9.206 (P8/P10): kunci hanya untuk load-modify-save +
+        // cursor; notifikasi + unduh avatar jalan sesudah kunci lepas.
+        val pendingNotifies = mutableListOf<() -> Unit>()
+        val pendingMarkers = mutableListOf<RealtimeRow>()
+        var anyVisible = false
         BridgeSyncLock.mutex.withLock {
             val cursors = groups.associate {
                 it.id to BridgeSettingsStore.realtimeCursor(this, it.id)
             }
             var allMessages: MutableList<LocalGroupMessage>? = null
+            var messageIds: MutableSet<String>? = null
             fun messages(): MutableList<LocalGroupMessage> =
                 allMessages ?: groupRepository.loadMessages().toMutableList()
-                    .also { allMessages = it }
-            var anyVisible = false
+                    .also {
+                        allMessages = it
+                        // v1.9.206 (P9): HashSet id pesan, bukan scan
+                        // list.any { it.id == ... } per baris masuk.
+                        messageIds = it.mapTo(HashSet()) { msg -> msg.id }
+                    }
+            fun ids(): MutableSet<String> {
+                messages()
+                return messageIds!!
+            }
             val notifiedRowIds = mutableSetOf<Long>()
 
             rows.sortedBy { it.id }.forEach { row ->
@@ -464,10 +520,9 @@ class BridgePollingService : Service() {
                 }
                 // Foto profil: markerId 0 karena ruang id realtime beda
                 // dari Bridge; baris hanya diproses sekali berkat cursor.
+                // v1.9.206 (P10): unduhan avatar sesudah kunci lepas.
                 if (ProfilePhotoStore.parseMarkerUrl(row.text) != null) {
-                    if (ProfilePhotoStore.applyMarker(this, row.sender, row.text, 0L)) {
-                        anyVisible = true
-                    }
+                    pendingMarkers.add(row)
                     return@forEach
                 }
                 // Pesan pribadi untuk Bos: ke ruang Chat pribadi pengirim.
@@ -489,21 +544,25 @@ class BridgePollingService : Service() {
                 if (privatePair != null) {
                     val (privateGroup, local) = privatePair
                     val list = messages()
-                    if (list.none { it.id == local.id }) {
+                    val idSet = ids()
+                    if (local.id !in idSet) {
                         list.add(local)
+                        idSet.add(local.id)
                         anyVisible = true
                         val isInitial = matchingGroups.all { it.id in initialGroupIds }
                         if (!isInitial &&
                             !(GroupChatNavigation.appInForeground &&
                                 GroupChatNavigation.openGroupId == privateGroup.id)
                         ) {
-                            runCatching {
-                                MuseNotificationHelper.showBridgeMessages(
-                                    context = applicationContext,
-                                    groupId = privateGroup.id,
-                                    groupName = privateGroup.name,
-                                    messages = listOf(local.senderLabel to local.text)
-                                )
+                            pendingNotifies.add {
+                                runCatching {
+                                    MuseNotificationHelper.showBridgeMessages(
+                                        context = applicationContext,
+                                        groupId = privateGroup.id,
+                                        groupName = privateGroup.name,
+                                        messages = listOf(local.senderLabel to local.text)
+                                    )
+                                }
                             }
                         }
                     }
@@ -515,7 +574,8 @@ class BridgePollingService : Service() {
                     if (row.id <= (cursors[group.id] ?: 0L)) return@forEach
                     val localId = "rt_msg_${group.id}_${row.id}"
                     val list = messages()
-                    if (list.any { it.id == localId }) return@forEach
+                    val idSet = ids()
+                    if (localId in idSet) return@forEach
                     val quote = BridgeQuote.parse(row.text)
                     val local = LocalGroupMessage(
                         id = localId,
@@ -533,6 +593,7 @@ class BridgePollingService : Service() {
                         replyToText = quote?.quotedText
                     )
                     list.add(local)
+                    idSet.add(local.id)
                     anyVisible = true
                     if (row.text.contains("skill-count", ignoreCase = true)) {
                         runCatching {
@@ -541,30 +602,34 @@ class BridgePollingService : Service() {
                     }
                     if (group.id !in initialGroupIds) {
                         if (MuseNotificationHelper.mentionsBos(local.text)) {
-                            runCatching {
-                                MuseNotificationHelper.showMention(
-                                    context = applicationContext,
-                                    groupId = group.id,
-                                    groupName = group.name,
-                                    sender = local.senderLabel,
-                                    text = local.text,
-                                    localMessageId = local.id
-                                )
+                            pendingNotifies.add {
+                                runCatching {
+                                    MuseNotificationHelper.showMention(
+                                        context = applicationContext,
+                                        groupId = group.id,
+                                        groupName = group.name,
+                                        sender = local.senderLabel,
+                                        text = local.text,
+                                        localMessageId = local.id
+                                    )
+                                }
                             }
                         }
                         if (notifiedRowIds.add(row.id) &&
                             !(GroupChatNavigation.appInForeground &&
                                 GroupChatNavigation.openGroupId == group.id)
                         ) {
-                            runCatching {
-                                val notificationStart = SystemClock.elapsedRealtime()
-                                MuseNotificationHelper.showBridgeMessages(
-                                    context = applicationContext,
-                                    groupId = group.id,
-                                    groupName = group.name,
-                                    messages = listOf(row.sender to row.text)
-                                )
-                                lastNotificationMs = SystemClock.elapsedRealtime() - notificationStart
+                            pendingNotifies.add {
+                                runCatching {
+                                    val notificationStart = SystemClock.elapsedRealtime()
+                                    MuseNotificationHelper.showBridgeMessages(
+                                        context = applicationContext,
+                                        groupId = group.id,
+                                        groupName = group.name,
+                                        messages = listOf(row.sender to row.text)
+                                    )
+                                    lastNotificationMs = SystemClock.elapsedRealtime() - notificationStart
+                                }
                             }
                         }
                     }
@@ -582,13 +647,23 @@ class BridgePollingService : Service() {
             }
             if (anyVisible) {
                 allMessages?.let { groupRepository.saveMessages(it) }
-                sendBroadcast(
-                    Intent(ACTION_BRIDGE_MESSAGES).apply {
-                        setPackage(packageName)
-                        putExtra(EXTRA_NOTIFICATION_MS, lastNotificationMs)
-                    }
-                )
             }
+        }
+        // v1.9.206 (P10): notifikasi + foto profil di luar mutex.
+        pendingNotifies.forEach { it() }
+        var markersApplied = false
+        pendingMarkers.forEach { row ->
+            if (ProfilePhotoStore.applyMarker(this, row.sender, row.text, 0L)) {
+                markersApplied = true
+            }
+        }
+        if (anyVisible || markersApplied) {
+            sendBroadcast(
+                Intent(ACTION_BRIDGE_MESSAGES).apply {
+                    setPackage(packageName)
+                    putExtra(EXTRA_NOTIFICATION_MS, lastNotificationMs)
+                }
+            )
         }
     }
 

@@ -229,7 +229,9 @@ class RelayEngine(
             callbacks.onStageAccount(null)
             callbacks.onStatus("")
             pendingAttachmentUris.clear()
-            webViewManager.pauseAllWebViews()
+            // v1.9.206 (P1): loop jalan di Default — WebView hanya
+            // boleh disentuh dari Main.
+            withContext(Dispatchers.Main) { webViewManager.pauseAllWebViews() }
         }
     }
 
@@ -425,7 +427,8 @@ class RelayEngine(
         val tag = "ROTASI"
         val webView = obtainRelayWebView(account)
         stage.attach(webView)
-        webViewManager.resumeActiveWebView(account.id)
+        // v1.9.206 (P1): loop jalan di Default — resume WebView dari Main.
+        withContext(Dispatchers.Main) { webViewManager.resumeActiveWebView(account.id) }
         RelayLog.add(tag, "--- giliran ${account.label} ---")
         RelayLog.add(tag, "prompt (${prompt.length} char): " + prompt.replace("\n", " ⏎ ").take(500))
 
@@ -679,9 +682,11 @@ class RelayEngine(
             while (System.currentTimeMillis() - watchStart < 12_000L) {
                 if (callbacks.isStopRequested()) throw RelayException("dihentikan pengguna.")
                 delay(pollMs)
-                val p = GroupRelay.probeState(webView)
+                // v1.9.206 (P1): probe + teks halaman sekali jalan.
+                val combined = GroupRelay.probePage(webView)
+                val p = combined?.probe
                 RelayLog.add(tag, "percobaan #$attempt verifikasi: ${describeProbe(p)}")
-                val occNow = occOf(GroupRelay.pageText(webView))
+                val occNow = occOf(combined?.pageText.orEmpty())
                 if (occNow > baseOcc) {
                     RelayLog.add(tag, "percobaan #$attempt prompt TAMPAK di halaman (kemunculan $occNow > baseline $baseOcc)")
                     sent = true
@@ -726,8 +731,10 @@ class RelayEngine(
             if (callbacks.isStopRequested()) throw RelayException("dihentikan pengguna.")
             delay(pollMs)
             pollNo++
-            val poll = GroupRelay.probeState(webView)
-            val pageTxt = GroupRelay.pageText(webView)
+            // v1.9.206 (P1): probe + teks halaman sekali jalan.
+            val combined = GroupRelay.probePage(webView)
+            val poll = combined?.probe
+            val pageTxt = combined?.pageText.orEmpty()
             val occNow = occOf(pageTxt)
             val replyNow = extractReply(pageTxt, baseOcc)
             val summary = "kemunculan=$occNow gen=${poll?.generating} balasan=${replyNow.length}char"

@@ -419,6 +419,26 @@ class MuseWebViewManager {
     private inner class MuseUsageBridge(
         private val accountId: String
     ) {
+        // v1.9.206 (P5): cache action-id subscription di SharedPreferences
+        // (per versi app — key ikut dihapus saat data app dibersihkan).
+        // Sebelumnya tiap page load mengunduh SEMUA chunk /_next/static/*.js
+        // (teks multi-MB) dan me-regex-scan semuanya untuk menemukan id ini.
+        private fun usagePrefs() = cachedWebViews[accountId]?.context
+            ?.applicationContext
+            ?.getSharedPreferences("muse_multi_usage", Context.MODE_PRIVATE)
+
+        @JavascriptInterface
+        fun getCachedActionId(): String =
+            runCatching { usagePrefs()?.getString("sub_action_id", "") ?: "" }
+                .getOrDefault("")
+
+        @JavascriptInterface
+        fun setCachedActionId(id: String) {
+            runCatching {
+                usagePrefs()?.edit()?.putString("sub_action_id", id)?.apply()
+            }
+        }
+
         @JavascriptInterface
         fun onUsageParsed(jsonPayload: String, isManual: Boolean) {
             val parsed = runCatching {
@@ -699,6 +719,18 @@ class MuseWebViewManager {
 
               async function resolveSubscriptionActionId() {
                 if (window.__museSubActionId) return window.__museSubActionId;
+                // v1.9.206 (P5): pakai cache SharedPreferences dulu —
+                // unduh + scan semua chunk JS hanya bila belum ada cache.
+                try {
+                  var bridge = window.MuseContainerBridge;
+                  if (bridge && bridge.getCachedActionId) {
+                    var cached = bridge.getCachedActionId() || '';
+                    if (/^[0-9a-f]{40,42}$/.test(cached)) {
+                      window.__museSubActionId = cached;
+                      return cached;
+                    }
+                  }
+                } catch (e) {}
                 try {
                   var scripts = document.querySelectorAll('script[src*="/_next/static/"]');
                   for (var i = 0; i < scripts.length; i++) {
@@ -710,6 +742,11 @@ class MuseWebViewManager {
                       var m = txt.match(/["']([0-9a-f]{40,42})["'][^;\n]{0,120}"fetchSubscriptionAction"/);
                       if (m && m[1]) {
                         window.__museSubActionId = m[1];
+                        try {
+                          if (window.MuseContainerBridge && window.MuseContainerBridge.setCachedActionId) {
+                            window.MuseContainerBridge.setCachedActionId(m[1]);
+                          }
+                        } catch (e) {}
                         return m[1];
                       }
                     } catch (e) {}
@@ -737,9 +774,19 @@ class MuseWebViewManager {
                     var txt = await res.text();
                     var parsed = parseRscText(txt);
                     if (parsed) {
+                      window.__museLastQuotaSyncMs = Date.now();
                       return emitQuota(parsed, isManual);
                     }
                   }
+                  // v1.9.206 (P5): POST gagal / tidak ada subscription —
+                  // action-id cache mungkin basi (muse.ai deploy baru):
+                  // hapus supaya sync berikut menemukan id baru.
+                  window.__museSubActionId = null;
+                  try {
+                    if (window.MuseContainerBridge && window.MuseContainerBridge.setCachedActionId) {
+                      window.MuseContainerBridge.setCachedActionId('');
+                    }
+                  } catch (e) {}
                 } catch (e) {
                 } finally {
                   window.__museQuotaFetching = false;
@@ -748,6 +795,13 @@ class MuseWebViewManager {
               }
 
               window.__museSyncUsageNow = async function(isManual) {
+                // v1.9.206 (P5): sync otomatis maks 1×/60 detik — timer
+                // pasca-chat tidak lagi menembak POST tiap balasan masuk.
+                // Sync manual (pengguna mengetuk) selalu jalan.
+                if (!isManual && window.__museLastQuotaSyncMs &&
+                    Date.now() - window.__museLastQuotaSyncMs < 60000) {
+                  return false;
+                }
                 var ok = await fetchQuotaDirect(isManual);
                 if (!ok) {
                   var domParsed = extractDomUsage();
@@ -786,18 +840,12 @@ class MuseWebViewManager {
                         window.MuseContainerBridge.onSessionStatus('', '', true);
                       }
                     }
-                    // v1.9.180: dulu SEMUA response muse.ai di-clone+ dibaca
-                    // teksnya (berat saat streaming). Kuota RSC hanya dari
-                    // POST '/', sisanya cukup jadwalkan sync setelah chat.
-                    var pathname = '';
-                    try { pathname = new URL(url, location.href).pathname; } catch (e) {}
-                    if (pathname === '/') {
-                      var clone = res.clone();
-                      clone.text().then(function(txt) {
-                        var subParsed = parseRscText(txt);
-                        if (subParsed) emitQuota(subParsed, false);
-                      }).catch(function() {});
-                    } else if (/\/api\/hatch\/.*(chat|message|run|agent|stream)/i.test(url)) {
+                    // v1.9.206 (P5): JANGAN clone + parse tiap respons RSC
+                    // POST '/' — kuota hanya dari __museSyncUsageNow
+                    // eksplisit (throttle 1×/60 detik, lihat atas). Clone
+                    // teks respons streaming tiap chat adalah biaya yang
+                    // dibayar renderer di tengah balasan masuk.
+                    if (/\/api\/hatch\/.*(chat|message|run|agent|stream)/i.test(url)) {
                       if (window.__musePostChatTimer) clearTimeout(window.__musePostChatTimer);
                       window.__musePostChatTimer = setTimeout(function() {
                         window.__museSyncUsageNow(false);
@@ -808,15 +856,25 @@ class MuseWebViewManager {
                 };
               }
 
+              // v1.9.206 (P4): SATU MutationObserver saja. Sebelumnya ada
+              // dua observer full-subtree (kuota + extended) yang sama-
+              // sama memindai DOM tiap jeda 2 detik; observer kuota
+              // menjalankan extractDomUsage (innerText seluruh halaman
+              // chat panjang) tiap jeda. Kini kuota hanya dari jalur
+              // fetch RSC eksplisit (P5); observer tunggal ini hanya
+              // mendeteksi identitas/panel/pesan masuk, debounce 5 detik,
+              // dan diam saat halaman tersembunyi / tidak terlihat.
               if (!window.__museUsageObserverInstalled) {
                 window.__museUsageObserverInstalled = true;
                 var timer = null;
                 var observer = new MutationObserver(function() {
+                  if (document.hidden) return;
                   if (timer) clearTimeout(timer);
                   timer = setTimeout(function() {
-                    var domParsed = extractDomUsage();
-                    if (domParsed) emitQuota(domParsed, false);
-                  }, 2000);
+                    detectIdentity();
+                    detectPanelState();
+                    detectIncomingAssistant();
+                  }, 5000);
                 });
                 if (document.body) {
                   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -925,18 +983,10 @@ class MuseWebViewManager {
                   window.__museLastAssistantCount = msgs.length;
                 }, 2500);
 
-                var extTimer = null;
-                var extObserver = new MutationObserver(function() {
-                  if (extTimer) clearTimeout(extTimer);
-                  extTimer = setTimeout(function() {
-                    detectIdentity();
-                    detectPanelState();
-                    detectIncomingAssistant();
-                  }, 2000);
-                });
-                if (document.body) {
-                  extObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-                }
+                // v1.9.206 (P4): observer kedua DIHAPUS — satu observer
+                // di atas (debounce 5 detik) sudah memanggil ketiga
+                // deteksi ini. Dua observer full-subtree = dua kali
+                // pemindaian DOM tiap jeda tenang.
               }
 
               // Auto-sync once shortly after page load without needing to open General
