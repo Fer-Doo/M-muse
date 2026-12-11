@@ -1024,7 +1024,10 @@ fun BentoCard(
     } else {
         borderColor
     }
-    val effectiveShadow = if (isVelixGlass) 8.dp else shadowElevation
+    // v1.9.206: tanpa shadow elevation di Velix Glass — bayangan
+    // elevasi terlihat menembus permukaan tembus cahaya dan tampak
+    // sebagai background kotak di dalam kartu.
+    val effectiveShadow = if (isVelixGlass) 0.dp else shadowElevation
     val glassContent: @Composable () -> Unit = {
         Box(modifier = Modifier.clip(effectiveShape)) {
             content()
@@ -1123,7 +1126,7 @@ fun GlassSurface(
             shape = effectiveShape,
             color = color,
             border = border,
-            shadowElevation = shadowElevation,
+            shadowElevation = if (isVelixGlass) 0.dp else shadowElevation,
             content = glassContent
         )
     } else {
@@ -1132,7 +1135,7 @@ fun GlassSurface(
             shape = effectiveShape,
             color = color,
             border = border,
-            shadowElevation = shadowElevation,
+            shadowElevation = if (isVelixGlass) 0.dp else shadowElevation,
             content = glassContent
         )
     }
