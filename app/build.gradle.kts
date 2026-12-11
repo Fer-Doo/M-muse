@@ -21,8 +21,8 @@ android {
         applicationId = "com.multimuse.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 241
-        versionName = "1.9.202"
+        versionCode = 242
+        versionName = "1.9.203"
     }
 
     signingConfigs {
@@ -78,6 +78,14 @@ android {
             dimension = "app"
             applicationId = "com.pandora.multi"
             resValue("string", "app_name", "Pandora")
+        }
+        // v1.9.203: flavor Velix dengan package sendiri supaya bisa
+        // dipasang berdampingan dengan Muse Multi/Pandora/M US yang
+        // sudah ada, tanpa bentrok package/signature.
+        create("velix") {
+            dimension = "app"
+            applicationId = "com.ferdo.muse.velix"
+            resValue("string", "app_name", "M-muse Velix")
         }
     }
 
