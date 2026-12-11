@@ -641,11 +641,13 @@ object GlassLabState {
             MuseColors.TextPrimary = systemOnSurface
             MuseColors.TextSecondary = systemOnSurfaceVariant
             MuseColors.TextMuted = systemOnSurfaceVariant.copy(alpha = 0.75f)
+            MuseColors.TealInk = systemOnSurface
         } else {
             MuseColors.Ink = wp.ink
             MuseColors.TextPrimary = wp.ink
             MuseColors.TextSecondary = wp.textSecondary
             MuseColors.TextMuted = wp.textMuted
+            MuseColors.TealInk = wp.ink
         }
         MuseColors.BorderSubtle = if (followSystem) {
             systemAccent.copy(alpha = 0.35f + shine * 0.55f)
@@ -672,6 +674,12 @@ object GlassLabState {
             MuseColors.LavenderDeep = Color(0xFFD9D2FF)
             MuseColors.OrangeInk = Color(0xFFFFC79B)
             MuseColors.DangerInk = Color(0xFFFFB3C7)
+        } else {
+            MuseColors.YellowInk = Color(0xFF7A5200)
+            MuseColors.PinkDeep = Color(0xFF9C2B4A)
+            MuseColors.LavenderDeep = Color(0xFF5142A8)
+            MuseColors.OrangeInk = Color(0xFF8A4B12)
+            MuseColors.DangerInk = Color(0xFF8E1F3A)
         }
         MuseColors.BorderStrong = if (followSystem) {
             systemAccent.copy(alpha = 0.55f + shine * 0.45f)
