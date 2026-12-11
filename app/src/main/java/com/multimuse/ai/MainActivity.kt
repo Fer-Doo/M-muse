@@ -90,6 +90,8 @@ import com.multimuse.ai.ui.MuseUsageQuota
 import com.multimuse.ai.ui.MuseVaultTheme
 import com.multimuse.ai.ui.PermissionsOnboardingDialog
 import com.multimuse.ai.ui.CardStyleState
+import com.multimuse.ai.ui.GlassLabState
+import com.multimuse.ai.ui.MuseTheme
 import com.multimuse.ai.ui.PillState
 import com.multimuse.ai.ui.ThemeState
 import com.multimuse.ai.ui.WebViewWorkspaceScreen
@@ -427,6 +429,7 @@ class MainActivity : ComponentActivity() {
         // v1.9.52: terapkan tema tersimpan sebelum UI pertama digambar.
         // v1.9.169: startup defensif — data lama rusak tidak boleh FC.
         runCatching { ThemeState.loadAndApply(this) }
+        runCatching { GlassLabState.loadAndApply(this) }
         runCatching { PillState.loadAndApply(this) }
         runCatching { CardStyleState.loadAndApply(this) }
         runCatching { ProxyManager.applySaved(this) }
@@ -529,7 +532,11 @@ class MainActivity : ComponentActivity() {
 
                 // v1.9.77: warna bar sistem ikut tema — CanvasBg
                 // berubah tiap ganti tema, jadi terapkan ulang.
-                LaunchedEffect(MuseColors.CanvasBg) {
+                LaunchedEffect(
+                    MuseColors.CanvasBg,
+                    ThemeState.current,
+                    GlassLabState.wallpaper
+                ) {
                     configureSystemBars(isHome = activeAccountId == null)
                 }
 
@@ -876,7 +883,11 @@ class MainActivity : ComponentActivity() {
             window.statusBarColor = android.graphics.Color.TRANSPARENT
             window.navigationBarColor = android.graphics.Color.TRANSPARENT
             WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = false
+                // Velix Glass terang membutuhkan ikon bar gelap; wallpaper
+                // Gelap dan tema lama tetap memakai ikon terang.
+                val lightHome = ThemeState.current == MuseTheme.VELIX_GLASS &&
+                    !GlassLabState.wallpaper.isDark
+                isAppearanceLightStatusBars = lightHome
                 isAppearanceLightNavigationBars = true
             }
         } else {
