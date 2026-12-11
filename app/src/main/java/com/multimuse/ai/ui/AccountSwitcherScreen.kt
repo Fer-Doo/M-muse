@@ -1092,7 +1092,7 @@ private fun AccountsPage(
                 val isDragging = draggingId == account.id
                 Box(
                     modifier = Modifier
-                        .then(if (isDragging) Modifier else Modifier.animateItemPlacement())
+                        .then(if (reordering && !isDragging) Modifier.animateItemPlacement() else Modifier)
                         .zIndex(if (isDragging) 1f else 0f)
                         .graphicsLayer {
                             translationX = if (isDragging) dragOffset.x else 0f
