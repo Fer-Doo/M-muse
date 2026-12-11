@@ -18,6 +18,21 @@ jobs:
       # ditandatangani lokal dengan kunci tetap sebelum dibagikan;
       # artefak debug tidak disediakan lagi supaya tidak salah ambil.
       - run: gradle assembleRelease --no-daemon
+      # Cek otomatis ukuran APK release Velix: harus < 5 MB dan
+      # hanya 1 file dex, supaya build debug tidak terambil lagi.
+      - name: Cek ukuran APK Velix release
+        run: |
+          python3 - <<'PY'
+          import os, sys, zipfile
+          apk = 'app/build/outputs/apk/velix/release/app-velix-release-unsigned.apk'
+          size = os.path.getsize(apk)
+          dex = [n for n in zipfile.ZipFile(apk).namelist() if n.endswith('.dex')]
+          print(f'APK Velix release: {size} byte, dex: {dex}')
+          if size >= 5 * 1024 * 1024:
+              sys.exit('APK Velix release >= 5 MB')
+          if len(dex) != 1:
+              sys.exit(f'jumlah dex bukan 1: {dex}')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: muse-multi-release-unsigned
