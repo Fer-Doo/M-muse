@@ -19,6 +19,8 @@ membuat grup diskusi antar-akun.
 - Pencarian grup dan pencarian pesan di dalam grup.
 - Badge peran/status dan penanda pesan yang sudah dibalas.
 - Lampiran foto, video, audio, dan file pada mode WebView.
+- Tema Velix Glass dengan Lab Kaca: wallpaper Mint, Samudra, Senja,
+  Muse, dan Gelap, plus slider blur, kejernihan, dan kilau tepi.
 - Tema warna dan warna pil yang bisa dipilih.
 - Log percakapan dan log teknis untuk pemeriksaan masalah.
 
