@@ -14,7 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -542,6 +546,7 @@ object GlassLabState {
     private const val KEY_BLUR = "glass_blur_dp"
     private const val KEY_CLARITY = "glass_clarity"
     private const val KEY_SHINE = "glass_shine"
+    private const val KEY_FOLLOW_SYSTEM = "glass_follow_system"
 
     var wallpaper by mutableStateOf(GlassWallpaper.MINT)
         private set
@@ -551,6 +556,16 @@ object GlassLabState {
         private set
     var shine by mutableStateOf(0.75f)
         private set
+    // v1.9.213: gelap/terang + border ikut sistem (Material You).
+    var followSystem by mutableStateOf(false)
+        private set
+    var systemDark by mutableStateOf(false)
+    var systemAccent by mutableStateOf(Color.White)
+
+    val effectiveWallpaper: GlassWallpaper
+        get() = if (followSystem) {
+            if (systemDark) GlassWallpaper.GELAP else GlassWallpaper.MINT
+        } else wallpaper
 
     fun loadAndApply(context: Context) {
         val prefs = context.getSharedPreferences(ThemeState.PREFS_NAME, Context.MODE_PRIVATE)
@@ -560,6 +575,7 @@ object GlassLabState {
         blurDp = prefs.getFloat(KEY_BLUR, 18f).coerceIn(0f, 36f)
         clarity = prefs.getFloat(KEY_CLARITY, 0.55f).coerceIn(0.15f, 0.90f)
         shine = prefs.getFloat(KEY_SHINE, 0.75f).coerceIn(0f, 1f)
+        followSystem = prefs.getBoolean(KEY_FOLLOW_SYSTEM, false)
         apply()
     }
 
@@ -586,19 +602,26 @@ object GlassLabState {
         save(context)
     }
 
+    fun setFollowSystem(context: Context, value: Boolean) {
+        followSystem = value
+        apply()
+        save(context)
+    }
+
     private fun save(context: Context) {
         context.getSharedPreferences(ThemeState.PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_WALLPAPER, wallpaper.name)
             .putFloat(KEY_BLUR, blurDp)
             .putFloat(KEY_CLARITY, clarity)
             .putFloat(KEY_SHINE, shine)
+            .putBoolean(KEY_FOLLOW_SYSTEM, followSystem)
             .apply()
     }
 
     /** Terapkan material kaca di atas palet Velix Glass. */
     fun apply() {
         if (ThemeState.current != MuseTheme.VELIX_GLASS) return
-        val wp = wallpaper
+        val wp = effectiveWallpaper
         MuseColors.CanvasBg = wp.gradient[1]
         val glassBase = if (wp.isDark) Color(0xFF1E2A34) else Color.White
         // v1.9.212: kaca lebih tembus — wallpaper terlihat menembus kartu.
@@ -608,9 +631,13 @@ object GlassLabState {
         MuseColors.TextPrimary = wp.ink
         MuseColors.TextSecondary = wp.textSecondary
         MuseColors.TextMuted = wp.textMuted
-        MuseColors.BorderSubtle = Color.White.copy(
-            alpha = if (wp.isDark) shine * 0.42f else shine * 0.90f
-        )
+        MuseColors.BorderSubtle = if (followSystem) {
+            systemAccent.copy(alpha = 0.35f + shine * 0.55f)
+        } else {
+            Color.White.copy(
+                alpha = if (wp.isDark) shine * 0.42f else shine * 0.90f
+            )
+        }
         // v1.9.205: seluruh token background lama (soft/bg) menjadi
         // tint kaca tembus cahaya di Velix Glass, bukan pastel solid.
         MuseColors.TealSoft = Color(0x40D8F26E)
@@ -630,7 +657,9 @@ object GlassLabState {
             MuseColors.OrangeInk = Color(0xFFFFC79B)
             MuseColors.DangerInk = Color(0xFFFFB3C7)
         }
-        MuseColors.BorderStrong = if (wp.isDark) {
+        MuseColors.BorderStrong = if (followSystem) {
+            systemAccent.copy(alpha = 0.55f + shine * 0.45f)
+        } else if (wp.isDark) {
             Color.White.copy(alpha = 0.24f + shine * 0.36f)
         } else {
             wp.ink.copy(alpha = 0.14f + shine * 0.16f)
@@ -886,8 +915,23 @@ fun MuseVaultTheme(
     // tema yang dipilih (baca state = ikut recompose saat tema berubah).
     // v1.9.202: Velix Glass memakai skema terang, kecuali wallpaper
     // Gelap yang memang dirancang sebagai varian kaca gelap.
+    val systemDark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    if (GlassLabState.followSystem &&
+        (GlassLabState.systemDark != systemDark)
+    ) {
+        GlassLabState.systemDark = systemDark
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            GlassLabState.systemAccent = if (systemDark) {
+                dynamicDarkColorScheme(context).primary
+            } else {
+                dynamicLightColorScheme(context).primary
+            }
+        }
+        GlassLabState.apply()
+    }
     val useLightScheme = ThemeState.current == MuseTheme.VELIX_GLASS &&
-        !GlassLabState.wallpaper.isDark
+        !GlassLabState.effectiveWallpaper.isDark
     val colorScheme = if (useLightScheme) {
         lightColorScheme(
             primary = MuseColors.Teal,
@@ -974,7 +1018,7 @@ fun MonitorCanvasBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val isVelixGlass = ThemeState.current == MuseTheme.VELIX_GLASS
-    val wallpaper = GlassLabState.wallpaper
+    val wallpaper = GlassLabState.effectiveWallpaper
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -1041,13 +1085,7 @@ fun BentoCard(
         else -> containerColor
     }
     val effectiveBorder = if (isVelixGlass) {
-        Color.White.copy(
-            alpha = if (GlassLabState.wallpaper.isDark) {
-                GlassLabState.shine * 0.42f
-            } else {
-                GlassLabState.shine * 0.90f
-            }
-        )
+        MuseColors.BorderSubtle
     } else {
         borderColor
     }
@@ -1137,16 +1175,7 @@ fun GlassSurface(
         fallbackColor
     }
     val border = if (isVelixGlass) {
-        BorderStroke(
-            1.dp,
-            Color.White.copy(
-                alpha = if (GlassLabState.wallpaper.isDark) {
-                    GlassLabState.shine * 0.42f
-                } else {
-                    GlassLabState.shine * 0.90f
-                }
-            )
-        )
+        BorderStroke(1.dp, MuseColors.BorderSubtle)
     } else {
         null
     }
