@@ -320,11 +320,15 @@ fun AccountSwitcherScreen(
                     .fillMaxWidth()
                     .background(
                         brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                MuseColors.CanvasBg.copy(alpha = 0.88f),
-                                MuseColors.CanvasBg
-                            )
+                            colors = if (ThemeState.current == MuseTheme.VELIX_GLASS) {
+                                listOf(Color.Transparent, Color.Transparent, Color.Transparent)
+                            } else {
+                                listOf(
+                                    Color.Transparent,
+                                    MuseColors.CanvasBg.copy(alpha = 0.88f),
+                                    MuseColors.CanvasBg
+                                )
+                            }
                         )
                     )
                     .navigationBarsPadding()
@@ -747,7 +751,7 @@ private fun AccountsPage(
                     Surface(
                         onClick = onCreateBertigaGroup,
                         shape = RoundedCornerShape(18.dp),
-                        color = MuseColors.CanvasBg,
+                        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
                         border = BorderStroke(2.dp, MuseColors.Teal),
                         shadowElevation = 4.dp
                     ) {
@@ -871,7 +875,7 @@ private fun AccountsPage(
                                     }
                                     Surface(
                                         onClick = { exitPrivateSelect() },
-                                        shape = CircleShape, color = MuseColors.CanvasBg,
+                                        shape = CircleShape, color = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
                                         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                                     ) {
                                         Text("Batal", color = MuseColors.TealInk, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -891,7 +895,7 @@ private fun AccountsPage(
                                         }
                                     },
                                     shape = CircleShape,
-                                    color = if (anySelected) MuseColors.Teal else MuseColors.CanvasBg,
+                                    color = if (anySelected) MuseColors.Teal else if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
                                     border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                                 ) {
                                     Text("Pin", color = if (anySelected) MuseColors.OnTeal else MuseColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
@@ -912,7 +916,7 @@ private fun AccountsPage(
                                         exitPrivateSelect()
                                     },
                                     shape = CircleShape,
-                                    color = if (singleEntry != null) MuseColors.Teal else MuseColors.CanvasBg,
+                                    color = if (singleEntry != null) MuseColors.Teal else if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
                                     border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                                 ) {
                                     Text("Edit", color = if (singleEntry != null) MuseColors.OnTeal else MuseColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
@@ -920,14 +924,14 @@ private fun AccountsPage(
                                 Surface(
                                     onClick = { if (anySelected) confirmDeleteSelected = true },
                                     shape = CircleShape,
-                                    color = if (anySelected) MuseColors.DangerRed else MuseColors.CanvasBg,
+                                    color = if (anySelected) MuseColors.DangerRed else if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
                                     border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                                 ) {
                                     Text("Hapus", color = if (anySelected) Color.White else MuseColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
                                 }
                                 Surface(
                                     shape = CircleShape,
-                                    color = MuseColors.CanvasBg,
+                                    color = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
                                     border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                                 ) {
                                     Text("Pesan masal", color = MuseColors.TealInk, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
@@ -964,7 +968,7 @@ private fun AccountsPage(
                                         exitPrivateSelect()
                                     },
                                     shape = CircleShape,
-                                    color = if (canSend) MuseColors.Teal else MuseColors.CanvasBg,
+                                    color = if (canSend) MuseColors.Teal else if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
                                     border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                                 ) {
                                     Text("Kirim", color = if (canSend) MuseColors.OnTeal else MuseColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
@@ -2793,6 +2797,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
             shape = RoundedCornerShape(28.dp),
             fallbackColor = MuseColors.SurfaceWhite,
             shadowElevation = 12.dp,
+            // Dialog Pengaturan lebih pekat supaya isi di belakangnya
+            // tidak terlihat sebagai kotak sisa.
+            velixAlpha = 0.94f,
             // Ukuran tetap: buka/tutup pil tidak me-resize dialog.
             modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.9f)
         ) {

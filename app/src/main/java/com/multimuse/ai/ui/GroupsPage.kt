@@ -592,7 +592,7 @@ internal fun GroupCard(
                     // v1.9.39: warna menu disamakan dengan background
                     // utama (Yagi: "ubah sesuai background") — sebelumnya
                     // pakai warna default Material (abu-ungu #201D24).
-                    containerColor = MuseColors.CanvasBg
+                    containerColor = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg
                 ) {
                     DropdownMenuItem(
                         text = { Text(if (group.pinned) "Lepas sematan" else "Sematkan") },
@@ -1088,7 +1088,7 @@ private fun GroupChatView(
             DropdownMenu(
                 expanded = groupTitleMenu,
                 onDismissRequest = { groupTitleMenu = false },
-                containerColor = MuseColors.CanvasBg
+                containerColor = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg
             ) {
                 DropdownMenuItem(
                     text = { Text("Ganti PP") },
@@ -2123,7 +2123,7 @@ private fun GroupChatView(
                         DropdownMenu(
                             expanded = taskMenuFor?.id == message.id,
                             onDismissRequest = { taskMenuFor = null },
-                            containerColor = MuseColors.CanvasBg
+                            containerColor = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Hapus") },
@@ -2748,7 +2748,7 @@ private fun MessageActionMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        containerColor = MuseColors.CanvasBg
+        containerColor = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg
     ) {
         DropdownMenuItem(
             text = { Text("Balas", color = MuseColors.TextPrimary) },
@@ -3110,7 +3110,7 @@ private fun MemberProfileDialog(
         ?: member?.label ?: message.senderLabel
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MuseColors.CanvasBg,
+        containerColor = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
         titleContentColor = MuseColors.TextPrimary,
         textContentColor = MuseColors.TextPrimary,
         title = {
@@ -3499,7 +3499,7 @@ private fun PollBubble(poll: com.multimuse.ai.TeamPoll, onVote: (Int) -> Unit) {
                         }
                         Box(
                             modifier = Modifier.fillMaxWidth().height(6.dp)
-                                .clip(RoundedCornerShape(3.dp)).background(MuseColors.CanvasBg)
+                                .clip(RoundedCornerShape(3.dp)).background(if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.Ink.copy(alpha = 0.12f) else MuseColors.CanvasBg)
                         ) {
                             Box(
                                 modifier = Modifier.fillMaxWidth(percent / 100f).height(6.dp)
@@ -3635,7 +3635,7 @@ private fun GroupComposer(
                     onDismissRequest = { showAttachMenu = false },
                     // v1.9.39: sama seperti menu grup — samakan dengan
                     // background utama, bukan warna default Material.
-                    containerColor = MuseColors.CanvasBg
+                    containerColor = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg
                 ) {
                     DropdownMenuItem(
                         text = { Text("Kamera") },

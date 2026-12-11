@@ -241,7 +241,9 @@ fun GlassLabPanel(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         fallbackColor = MuseColors.SurfaceSand,
-        shadowElevation = 6.dp
+        shadowElevation = 6.dp,
+        // Panel Lab Kaca tanpa background sendiri di Velix Glass.
+        velixAlpha = 0f
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -265,8 +267,11 @@ fun GlassLabPanel(modifier: Modifier = Modifier) {
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(
-                                if (selected) MuseColors.Pill
-                                else MuseColors.SurfaceSand
+                                when {
+                                    selected -> MuseColors.Pill
+                                    ThemeState.current == MuseTheme.VELIX_GLASS -> Color.Transparent
+                                    else -> MuseColors.SurfaceSand
+                                }
                             )
                             .border(
                                 width = 1.dp,

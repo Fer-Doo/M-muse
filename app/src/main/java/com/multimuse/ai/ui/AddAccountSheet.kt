@@ -80,7 +80,7 @@ fun AddAccountSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MuseColors.CanvasBg,
+        containerColor = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
         contentColor = MuseColors.Ink,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
     ) {
@@ -245,7 +245,7 @@ fun AddAccountSheet(
                             DropdownMenu(
                                 expanded = menuGroup?.id == group.id,
                                 onDismissRequest = { menuGroup = null },
-                                containerColor = MuseColors.CanvasBg
+                                containerColor = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg
                             ) {
                                 DropdownMenuItem(
                                     text = { Text(if (group.pinned) "Lepas pin" else "Pin") },

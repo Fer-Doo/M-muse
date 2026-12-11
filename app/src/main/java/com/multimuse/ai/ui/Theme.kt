@@ -129,8 +129,8 @@ private val ThemePalettes = mapOf(
         surfaceSand = Color(0x66FFFFFF),
         teal = Color(0xFF14201A),
         tealDeep = Color(0xFF2E7D46),
-        tealSoft = Color(0xFFE4F3C7),
-        tealBg = Color(0xFFEFF8DF),
+        tealSoft = Color(0x40D8F26E),
+        tealBg = Color(0x33FFFFFF),
         tealInk = Color(0xFF14201A),
         onTeal = Color(0xFFD8F26E),
         pill = Color(0xFF14201A),
@@ -139,17 +139,17 @@ private val ThemePalettes = mapOf(
         textPrimary = Color(0xFF14201A),
         textSecondary = Color(0xFF52635A),
         textMuted = Color(0xFF728278),
-        yellowSoft = Color(0xFFFFF0C2),
-        yellowBg = Color(0xFFFFF8E1),
+        yellowSoft = Color(0x4DFFE9A8),
+        yellowBg = Color(0x38FFF3C4),
         yellowInk = Color(0xFF7A5200),
-        pinkSoft = Color(0xFFFCE4EC),
-        pinkBg = Color(0xFFFFF1F5),
+        pinkSoft = Color(0x40FFD6E0),
+        pinkBg = Color(0x33FFD6E0),
         pinkDeep = Color(0xFF9C2B4A),
-        lavenderSoft = Color(0xFFE9E5FF),
-        lavenderBg = Color(0xFFF3F0FF),
+        lavenderSoft = Color(0x40D9D2FF),
+        lavenderBg = Color(0x33D9D2FF),
         lavenderDeep = Color(0xFF5142A8),
-        orangeSoft = Color(0xFFFFE8D6),
-        orangeBg = Color(0xFFFFF4EA),
+        orangeSoft = Color(0x40FFD9B8),
+        orangeBg = Color(0x33FFD9B8),
         orangeInk = Color(0xFF8A4B12),
         borderSubtle = Color(0xB8FFFFFF),
         borderStrong = Color(0xFFC7D2C4),
@@ -607,6 +607,25 @@ object GlassLabState {
         MuseColors.BorderSubtle = Color.White.copy(
             alpha = if (wp.isDark) shine * 0.42f else shine * 0.90f
         )
+        // v1.9.205: seluruh token background lama (soft/bg) menjadi
+        // tint kaca tembus cahaya di Velix Glass, bukan pastel solid.
+        MuseColors.TealSoft = Color(0x40D8F26E)
+        MuseColors.TealBg = glassBase.copy(alpha = 0.20f)
+        MuseColors.YellowSoft = Color(0x4DFFE9A8)
+        MuseColors.YellowBg = Color(0x38FFF3C4)
+        MuseColors.PinkSoft = Color(0x40FFD6E0)
+        MuseColors.PinkBg = Color(0x33FFD6E0)
+        MuseColors.LavenderSoft = Color(0x40D9D2FF)
+        MuseColors.LavenderBg = Color(0x33D9D2FF)
+        MuseColors.OrangeSoft = Color(0x40FFD9B8)
+        MuseColors.OrangeBg = Color(0x33FFD9B8)
+        if (wp.isDark) {
+            MuseColors.YellowInk = Color(0xFFFFD97A)
+            MuseColors.PinkDeep = Color(0xFFFFB3C7)
+            MuseColors.LavenderDeep = Color(0xFFD9D2FF)
+            MuseColors.OrangeInk = Color(0xFFFFC79B)
+            MuseColors.DangerInk = Color(0xFFFFB3C7)
+        }
         MuseColors.BorderStrong = if (wp.isDark) {
             Color.White.copy(alpha = 0.24f + shine * 0.36f)
         } else {
@@ -1055,12 +1074,18 @@ fun GlassSurface(
     shape: Shape = RoundedCornerShape(28.dp),
     fallbackColor: Color = MuseColors.SurfaceWhite,
     shadowElevation: Dp = 8.dp,
+    velixAlpha: Float? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val isVelixGlass = ThemeState.current == MuseTheme.VELIX_GLASS
     val effectiveShape = if (isVelixGlass) RoundedCornerShape(28.dp) else shape
-    val color = if (isVelixGlass) MuseColors.SurfaceWhite else fallbackColor
+    val color = if (isVelixGlass) {
+        if (velixAlpha != null) MuseColors.SurfaceWhite.copy(alpha = velixAlpha)
+        else MuseColors.SurfaceWhite
+    } else {
+        fallbackColor
+    }
     val border = if (isVelixGlass) {
         BorderStroke(
             1.dp,
