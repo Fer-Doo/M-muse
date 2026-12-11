@@ -465,26 +465,52 @@ class MainActivity : ComponentActivity() {
         if (groups.any { it.pinned && it.privateAccountId == null }) {
             selectedHomeTab = HomeTab.GROUPS
         }
-        groupMessages = runCatching { groupRepository.loadMessages() }.getOrDefault(emptyList())
-        // v1.9.36: hapus gelembung info "Grup dibuat/diubah" yang
-        // sudah tersimpan (Yagi: "Ini APUS") — gelembung sistem lain
-        // (Rotasi dimulai/selesai, Mode Otomatis) tetap dipertahankan.
-        val privateGroupIds = groups.filter { it.privateAccountId != null }.mapTo(HashSet()) { it.id }
-        val purgedMessages = groupMessages.filterNot {
-            it.senderId == "system" &&
-                (it.text.startsWith("Grup dibuat") || it.text.startsWith("Grup diubah") ||
-                    // v1.9.174: gelembung sistem rotasi lama di chat pribadi dibuang.
-                    (it.groupId in privateGroupIds && it.text.startsWith("Rotasi")))
-        }
-        if (purgedMessages.size != groupMessages.size) {
-            groupMessages = purgedMessages
-            groupRepository.saveMessages(purgedMessages)
-            groups.forEach { saveTranscriptFile(it) }
+        // v1.9.206 (P3): cold start — hanya daftar grup yang dibaca
+        // sinkron (kecil, dan pilihan tab awal grup-pin v1.9.184 harus
+        // diketahui sebelum frame pertama supaya tidak berkedip pindah
+        // tab). Pesan (blob JSON raksasa), akun, dan aktivitas harian
+        // dimuat di IO; home render dulu (kosong/skeleton) lalu terisi
+        // saat muat selesai. Purge gelembung sistem lama ikut ke IO.
+        // Merge menjaga pesan lokal yang sempat masuk sebelum muat
+        // selesai (pola yang sama dengan scheduleReloadGroupMessages).
+        lifecycleScope.launch(Dispatchers.IO) {
+            val loadedMessages = runCatching { groupRepository.loadMessages() }
+                .getOrDefault(emptyList())
+            val loadedAccounts = runCatching { accountRepository.loadAccounts() }
+                .getOrDefault(emptyList())
+            val loadedDaily = runCatching { accountRepository.loadRecentDailyActivity() }
+                .getOrDefault(emptyList())
+            // v1.9.36: hapus gelembung info "Grup dibuat/diubah" yang
+            // sudah tersimpan (Yagi: "Ini APUS") — gelembung sistem lain
+            // (Rotasi dimulai/selesai, Mode Otomatis) tetap dipertahankan.
+            val privateGroupIds = groups.filter { it.privateAccountId != null }
+                .mapTo(HashSet()) { it.id }
+            val purgedMessages = loadedMessages.filterNot {
+                it.senderId == "system" &&
+                    (it.text.startsWith("Grup dibuat") || it.text.startsWith("Grup diubah") ||
+                        // v1.9.174: gelembung sistem rotasi lama di chat pribadi dibuang.
+                        (it.groupId in privateGroupIds && it.text.startsWith("Rotasi")))
+            }
+            val purged = purgedMessages.size != loadedMessages.size
+            withContext(Dispatchers.Main) {
+                val loadedIds = purgedMessages.mapTo(HashSet()) { it.id }
+                val localOnly = groupMessages.filter { it.id !in loadedIds }
+                groupMessages = if (localOnly.isEmpty()) purgedMessages
+                else purgedMessages + localOnly
+                if (accounts.isEmpty()) accounts = loadedAccounts
+                if (dailyActivity.isEmpty()) dailyActivity = loadedDaily
+            }
+            if (purged) {
+                groupRepository.saveMessages(purgedMessages)
+                groups.forEach { group ->
+                    GroupTranscript.saveTranscriptFile(
+                        this@MainActivity, group, purgedMessages, loadedAccounts
+                    )
+                }
+            }
         }
         telemetryCollector = TelemetryCollector(this)
         runCatching { BridgePollingService.startIfNeeded(this) }
-        accounts = runCatching { accountRepository.loadAccounts() }.getOrDefault(emptyList())
-        dailyActivity = runCatching { accountRepository.loadRecentDailyActivity() }.getOrDefault(emptyList())
         runCatching { MuseNotificationHelper.ensureChannels(this) }
         requestNotificationPermissionIfNeeded()
         runCatching { handleNotificationIntent(intent) }
@@ -2003,11 +2029,27 @@ class MainActivity : ComponentActivity() {
      *  login — sampai batas 10 WebView hangat (MAX_WARM_WEBVIEWS). */
     private fun warmGroupSessions() {
         lifecycleScope.launch {
+            // v1.9.206 (P2): pemanasan LAZY — jalan setelah frame pertama
+            // (bukan bersaing dengan render awal), dan hanya 3 akun.
+            // Sebelumnya sampai 10 WebView muse.ai penuh dibuat di launch
+            // + tiap akun di-poll checkComposer 1 dtk sampai 30 dtk:
+            // CPU/network/render latar bersaing dengan WebView foreground.
+            // Kini: buat WebView-nya saja dan muat URL-nya; kesiapan
+            // composer tidak lagi di-poll — giliran/wake-all mengeceknya
+            // sendiri saat dibutuhkan.
+            delay(1_500L)
+            if (relayRunningGroupId != null || autoRunningGroupId != null) return@launch
+            // v1.9.206 (P3): akun dimuat async di IO — tunggu sebentar
+            // (maks 5 dtk) supaya pemanasan tidak jalan dengan daftar kosong.
+            val waitStart = System.currentTimeMillis()
+            while (accounts.isEmpty() && System.currentTimeMillis() - waitStart < 5_000L) {
+                delay(250L)
+            }
             val memberIds = groups.flatMap { it.memberIds }.distinct()
             val orderedIds = (memberIds + accounts.map { it.id }).distinct()
             val warmable = orderedIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
                 .filter { webViewManager.peekWebView(it.id) == null }
-                .take(10)
+                .take(3)
             if (warmable.isEmpty()) return@launch
             RelayLog.add("ROTASI", "pemanasan sesi saat aplikasi dibuka: ${warmable.size} akun")
             val withCookies = webViewManager.accountsWithCookies(warmable.map { it.id })
@@ -2030,19 +2072,14 @@ class MainActivity : ComponentActivity() {
                     RelayLog.add("ROTASI", "pemanasan ${account.label} gagal")
                     continue
                 }
-                // Tunggu sampai kolom chat benar-benar terlihat — baru
-                // sesinya terhitung hangat; kalau tidak, pemanasan sia-sia.
-                val readyStart = System.currentTimeMillis()
-                var ready = false
-                while (System.currentTimeMillis() - readyStart < 30_000L) {
-                    if (GroupRelay.checkComposer(webView) == "ready") { ready = true; break }
-                    delay(1_000L)
+                // v1.9.206: obtainRelayWebView/getOrCreateWebView TIDAK
+                // memuat URL — pemanasan lama mem-poll composer 30 dtk
+                // di halaman about:blank yang tidak pernah siap. Muat
+                // di sini; kesiapan dicek giliran/wake-all saat dipakai.
+                if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
+                    webView.loadUrl(account.targetUrl)
                 }
-                if (ready) {
-                    RelayLog.add("ROTASI", "sesi ${account.label} hangat")
-                } else {
-                    RelayLog.add("ROTASI", "sesi ${account.label} belum siap setelah 30 detik")
-                }
+                RelayLog.add("ROTASI", "sesi ${account.label} dipanaskan (memuat di latar)")
                 delay(1_500L)
             }
         }
@@ -2375,11 +2412,25 @@ class MainActivity : ComponentActivity() {
             previous.additionalLeftText != normalized.additionalLeftText ||
             previous.additionalPermanent != normalized.additionalPermanent
 
+        // v1.9.206 (P6): kuota tidak berubah = jangan tulis ulang seluruh
+        // file akun di main thread. Sebelumnya saveAccounts jalan tanpa
+        // syarat tiap sync kuota, walau nilainya sama.
+        if (!valuesChanged) {
+            if (showToast) {
+                Toast.makeText(
+                    this,
+                    "Kuota ${target.label} sudah terbaru",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            return
+        }
+
         val updated = accounts.map { item ->
             if (item.id == accountId) item.copy(usageQuota = normalized) else item
         }
         accounts = updated
-        accountRepository.saveAccounts(updated)
+        scheduleSaveAccounts()
 
         if (showToast) {
             val parts = buildList {
@@ -2505,16 +2556,45 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // v1.9.206 (P6): simpan akun di-debounce 1 detik di IO — event
+    // JS-bridge (pesan masuk, status sesi, kuota) bisa datang
+    // bertubi-tubi; tiap event dulu menulis ulang seluruh file akun
+    // di main thread. State di layar diperbarui langsung, yang
+    // ditunda hanya tulis disknya; onDestroy mem-flush sisanya.
+    private var saveAccountsJob: Job? = null
+    private var accountsSavePending = false
+
+    private fun scheduleSaveAccounts() {
+        accountsSavePending = true
+        saveAccountsJob?.cancel()
+        saveAccountsJob = lifecycleScope.launch(Dispatchers.IO) {
+            delay(1_000L)
+            accountRepository.saveAccounts(accounts)
+            accountsSavePending = false
+        }
+    }
+
     private fun updateAccountField(accountId: String, transform: (MuseAccount) -> MuseAccount) {
-        val updated = accounts.map { if (it.id == accountId) transform(it) else it }
+        val target = accounts.firstOrNull { it.id == accountId } ?: return
+        // v1.9.206 (P6): hasil transform sama dengan akun lama (mis.
+        // approvals 0 -> 0, preview sama) = jangan recompose + simpan.
+        val changed = transform(target)
+        if (changed == target) return
+        val updated = accounts.map { if (it.id == accountId) changed else it }
         accounts = updated
-        accountRepository.saveAccounts(updated)
+        scheduleSaveAccounts()
     }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(stopAutoReceiver) }
         runCatching { unregisterReceiver(relayProgressReceiver) }
         runCatching { unregisterReceiver(bridgeMessagesReceiver) }
+        // v1.9.206 (P6): flush simpan akun yang masih ter-debounce.
+        saveAccountsJob?.cancel()
+        if (accountsSavePending) {
+            runCatching { accountRepository.saveAccounts(accounts) }
+            accountsSavePending = false
+        }
         flushActiveSessionDuration()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null

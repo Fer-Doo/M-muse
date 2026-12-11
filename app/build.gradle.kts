@@ -21,8 +21,8 @@ android {
         applicationId = "com.multimuse.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 252
-        versionName = "1.9.213"
+        versionCode = 254
+        versionName = "1.9.215"
     }
 
     signingConfigs {
@@ -84,8 +84,8 @@ android {
         // sudah ada, tanpa bentrok package/signature.
         create("velix") {
             dimension = "app"
-            applicationId = "com.ferdo.muse.velix"
-            resValue("string", "app_name", "M-muse Velix")
+            applicationId = "com.velix.app"
+            resValue("string", "app_name", "Velix")
         }
     }
 

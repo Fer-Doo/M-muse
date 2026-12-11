@@ -447,6 +447,12 @@ object MuseColors {
     var BorderStrong by mutableStateOf(Color(0xFFC7D2C4))
 
     // Dark workspace tokens for WebView screen (muse.ai)
+    // v1.9.202: header WebView seperti screenshot (Rio/REX) — bar gelap
+    // #1E2126 dengan pill akun dan % kuota biru.
+    val WebViewHeaderBg = Color(0xFF1E2126)
+    val WebViewHeaderSurface = Color(0xFF26292E)
+    val WebViewHeaderBorder = Color(0xFF2E3238)
+    val QuotaBlue = Color(0xFF4A9EFF)
     val ObsidianBg = Color(0xFF060A07)
     val SurfaceGlass = Color(0xEB1B1B1F)
     val SurfaceElevated = Color(0xFF141816)
@@ -561,6 +567,8 @@ object GlassLabState {
         private set
     var systemDark by mutableStateOf(false)
     var systemAccent by mutableStateOf(Color.White)
+    var systemOnSurface by mutableStateOf(Color.White)
+    var systemOnSurfaceVariant by mutableStateOf(Color.Gray)
 
     val effectiveWallpaper: GlassWallpaper
         get() = if (followSystem) {
@@ -627,10 +635,18 @@ object GlassLabState {
         // v1.9.212: kaca lebih tembus — wallpaper terlihat menembus kartu.
         MuseColors.SurfaceWhite = glassBase.copy(alpha = clarity * 0.58f)
         MuseColors.SurfaceSand = glassBase.copy(alpha = (clarity * 0.40f).coerceIn(0.05f, 0.45f))
-        MuseColors.Ink = wp.ink
-        MuseColors.TextPrimary = wp.ink
-        MuseColors.TextSecondary = wp.textSecondary
-        MuseColors.TextMuted = wp.textMuted
+        if (followSystem) {
+            // v1.9.215: teks ikut warna Dynamic juga.
+            MuseColors.Ink = systemOnSurface
+            MuseColors.TextPrimary = systemOnSurface
+            MuseColors.TextSecondary = systemOnSurfaceVariant
+            MuseColors.TextMuted = systemOnSurfaceVariant.copy(alpha = 0.75f)
+        } else {
+            MuseColors.Ink = wp.ink
+            MuseColors.TextPrimary = wp.ink
+            MuseColors.TextSecondary = wp.textSecondary
+            MuseColors.TextMuted = wp.textMuted
+        }
         MuseColors.BorderSubtle = if (followSystem) {
             systemAccent.copy(alpha = 0.35f + shine * 0.55f)
         } else {
@@ -922,11 +938,14 @@ fun MuseVaultTheme(
     ) {
         GlassLabState.systemDark = systemDark
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            GlassLabState.systemAccent = if (systemDark) {
-                dynamicDarkColorScheme(context).primary
+            val dynamic = if (systemDark) {
+                dynamicDarkColorScheme(context)
             } else {
-                dynamicLightColorScheme(context).primary
+                dynamicLightColorScheme(context)
             }
+            GlassLabState.systemAccent = dynamic.primary
+            GlassLabState.systemOnSurface = dynamic.onSurface
+            GlassLabState.systemOnSurfaceVariant = dynamic.onSurfaceVariant
         }
         GlassLabState.apply()
     }

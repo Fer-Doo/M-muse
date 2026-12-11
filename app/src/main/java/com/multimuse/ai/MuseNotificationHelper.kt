@@ -40,23 +40,48 @@ object MuseNotificationHelper {
     /** Cache avatar notifikasi per warna ring (maks. preset aksen + default). */
     private val avatarCache = mutableMapOf<Int, Bitmap>()
 
+    // v1.9.206 (P10): regex mention di-hoist — sebelumnya di-compile
+    // ulang tiap pesan yang dicek mentionsBos.
+    private val mentionRegex =
+        Regex("(?i)(?<![A-Za-z0-9_.-])@(bos|all)(?![A-Za-z0-9_.-])")
+
+    // v1.9.206 (P10): channel dibuat sekali per proses — sebelumnya
+    // createNotificationChannel × 3 jalan tiap notifikasi masuk.
+    @Volatile
+    private var channelsEnsured = false
+
     /**
      * Avatar pengirim seperti di chat (v1.9.161): logo M Muse dengan ring
      * warna aksen/border akun, bukan lingkaran putih inisial bawaan sistem.
      * Pengirim tak dikenal memakai ring warna default tema.
+     * v1.9.206 (P10): warna ring diambil dari peta yang dimuat SEKALI per
+     * notifikasi (dulu loadAccounts() per pengirim, sampai 7× per notif).
      */
-    private fun senderPerson(context: Context, sender: String): Person {
-        val account = runCatching {
-            AccountRepository(context).loadAccounts().firstOrNull {
-                it.label.equals(sender, ignoreCase = true) ||
-                    it.detectedName?.equals(sender, ignoreCase = true) == true
-            }
-        }.getOrNull()
-        val ringArgb = account?.accentColor?.toArgb() ?: MuseColors.Teal.toArgb()
+    private fun senderPerson(
+        context: Context,
+        sender: String,
+        ringByLabel: Map<String, Int> = emptyMap()
+    ): Person {
+        val ringArgb = ringByLabel[sender.lowercase()] ?: MuseColors.Teal.toArgb()
         return Person.Builder()
             .setName(sender)
             .setIcon(IconCompat.createWithBitmap(avatarBitmap(context, ringArgb)))
             .build()
+    }
+
+    /** Peta label/detectedName (lowercase) -> warna ring ARGB, sekali muat. */
+    private fun loadRingColors(context: Context): Map<String, Int> {
+        val accounts = runCatching { AccountRepository(context).loadAccounts() }
+            .getOrNull() ?: return emptyMap()
+        return buildMap {
+            accounts.forEach { account ->
+                val argb = account.accentColor?.toArgb() ?: MuseColors.Teal.toArgb()
+                put(account.label.lowercase(), argb)
+                account.detectedName?.takeIf { it.isNotBlank() }?.let { name ->
+                    put(name.lowercase(), argb)
+                }
+            }
+        }
     }
 
     private fun avatarBitmap(context: Context, ringArgb: Int): Bitmap =
@@ -93,6 +118,7 @@ object MuseNotificationHelper {
         }
 
     fun ensureChannels(context: Context) {
+        if (channelsEnsured) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
@@ -122,6 +148,7 @@ object MuseNotificationHelper {
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
         manager.createNotificationChannel(mentionChannel)
+        channelsEnsured = true
     }
 
 
@@ -242,6 +269,10 @@ object MuseNotificationHelper {
         if (messages.isEmpty() || !canPostNotifications(context)) return
         ensureChannels(context)
 
+        // v1.9.206 (P10): akun dimuat sekali per notifikasi, bukan per
+        // pengirim + sekali lagi untuk large icon.
+        val ringByLabel = loadRingColors(context)
+
         val history = relayHistories.getOrPut(groupId) { mutableListOf() }
         messages.forEach { (senderLabel, replyText) ->
             val text = replyText.trim().take(800).ifEmpty { "mengirim chat di grup $groupName" }
@@ -262,7 +293,7 @@ object MuseNotificationHelper {
                 NotificationCompat.MessagingStyle.Message(
                     turn.text,
                     turn.timeMs,
-                    senderPerson(context, turn.sender)
+                    senderPerson(context, turn.sender, ringByLabel)
                 )
             )
         }
@@ -289,16 +320,10 @@ object MuseNotificationHelper {
             .setSmallIcon(R.mipmap.ic_launcher)
             .apply {
                 if (lastSender != null) {
-                    val account = runCatching {
-                        AccountRepository(context).loadAccounts().firstOrNull {
-                            it.label.equals(lastSender, ignoreCase = true) ||
-                                it.detectedName?.equals(lastSender, ignoreCase = true) == true
-                        }
-                    }.getOrNull()
                     setLargeIcon(
                         avatarBitmap(
                             context,
-                            account?.accentColor?.toArgb() ?: MuseColors.Teal.toArgb()
+                            ringByLabel[lastSender.lowercase()] ?: MuseColors.Teal.toArgb()
                         )
                     )
                 }
@@ -322,8 +347,7 @@ object MuseNotificationHelper {
 
     /** v1.9.166: @bos/@all (case-insensitive) di teks pesan. */
     fun mentionsBos(text: String): Boolean = runCatching {
-        Regex("(?i)(?<![A-Za-z0-9_.-])@(bos|all)(?![A-Za-z0-9_.-])")
-            .containsMatchIn(text.take(4000))
+        mentionRegex.containsMatchIn(text.take(4000))
     }.getOrDefault(false)
 
     /** Notifikasi mention khusus; ketuk membuka grup + pesan mention. */

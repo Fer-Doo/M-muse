@@ -44,7 +44,14 @@ import kotlinx.coroutines.launch
  */
 class AutoRelayService : Service() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // v1.9.206 (P1): loop relay jalan di Default, BUKAN main thread.
+    // Sebelumnya Main.immediate: tiap giliran = burst load/save JSON +
+    // tulis transkrip + log di UI thread, persis saat WebView dirender.
+    // Semua interaksi WebView (evalJs, attach, loadUrl) sudah pindah ke
+    // Main sendiri lewat withContext di GroupRelay/RelayEngine, jadi
+    // loop aman jalan di sini; callback onMessage/onProgress/onStatus
+    // (notifikasi, broadcast, simpan pesan) thread-safe di Default/IO.
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var loopJob: Job? = null
 
     @Volatile
