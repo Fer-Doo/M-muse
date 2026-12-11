@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -214,6 +217,151 @@ private fun CardStyleOption(
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = MuseColors.Ink,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Panel Lab Kaca Velix: wallpaper + slider material. Mengubah salah
+ * satu kontrol otomatis mengaktifkan tema Velix Glass supaya hasilnya
+ * langsung terlihat di belakang dialog Pengaturan.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GlassLabPanel(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    fun ensureVelixGlass() {
+        if (ThemeState.current != MuseTheme.VELIX_GLASS) {
+            ThemeState.select(context, MuseTheme.VELIX_GLASS)
+        }
+    }
+
+    GlassSurface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        fallbackColor = MuseColors.SurfaceSand,
+        shadowElevation = 6.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PickerLabel("Lab Kaca")
+            Text(
+                text = "Ganti wallpaper dan geser slidernya — kartu, header, filter, dan navigasi ikut berubah.",
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = MuseColors.TextSecondary
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GlassWallpaper.entries.forEach { wallpaper ->
+                    val selected = ThemeState.current == MuseTheme.VELIX_GLASS &&
+                        GlassLabState.wallpaper == wallpaper
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (selected) MuseColors.Pill
+                                else MuseColors.SurfaceSand
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) MuseColors.Pill
+                                else MuseColors.BorderSubtle,
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clickable {
+                                ensureVelixGlass()
+                                GlassLabState.selectWallpaper(context, wallpaper)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = wallpaper.label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) MuseColors.OnPill else MuseColors.Ink,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            GlassLabSlider(
+                label = "Blur",
+                valueText = "${GlassLabState.blurDp.toInt()}dp",
+                value = GlassLabState.blurDp,
+                valueRange = 0f..36f,
+                onValueChange = {
+                    ensureVelixGlass()
+                    GlassLabState.setBlur(context, it)
+                }
+            )
+            GlassLabSlider(
+                label = "Kejernihan",
+                valueText = "${(GlassLabState.clarity * 100).toInt()}%",
+                value = GlassLabState.clarity,
+                valueRange = 0.15f..0.90f,
+                onValueChange = {
+                    ensureVelixGlass()
+                    GlassLabState.setClarity(context, it)
+                }
+            )
+            GlassLabSlider(
+                label = "Kilau tepi",
+                valueText = "${(GlassLabState.shine * 100).toInt()}%",
+                value = GlassLabState.shine,
+                valueRange = 0f..1f,
+                onValueChange = {
+                    ensureVelixGlass()
+                    GlassLabState.setShine(context, it)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlassLabSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = MuseColors.Ink,
+            modifier = Modifier.weight(0.9f),
+            maxLines = 1
+        )
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = Modifier.weight(2.2f),
+            colors = SliderDefaults.colors(
+                thumbColor = MuseColors.Teal,
+                activeTrackColor = MuseColors.Teal,
+                inactiveTrackColor = MuseColors.BorderStrong
+            )
+        )
+        Text(
+            text = valueText,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = MuseColors.TextSecondary,
+            modifier = Modifier.weight(0.55f),
             maxLines = 1
         )
     }

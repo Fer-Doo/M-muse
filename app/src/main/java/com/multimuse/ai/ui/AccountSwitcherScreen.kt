@@ -1221,12 +1221,13 @@ private fun MobileFloatingNavDock(
     onTabSelected: (HomeTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    GlassSurface(
         modifier = modifier,
         shape = RoundedCornerShape(30.dp),
-        // v1.9.160: bar bawah kembali aksen terang tema.
-        color = MuseColors.Teal,
-        shadowElevation = 6.dp
+        // Tema lama tetap memakai aksen terang; Velix Glass memakai
+        // kapsul kaca tembus cahaya dengan tab terpilih hitam/lime.
+        fallbackColor = MuseColors.Teal,
+        shadowElevation = 10.dp
     ) {
         Row(
             modifier = Modifier
@@ -1276,11 +1277,16 @@ private fun MobileNavDockItem(
     // v1.9.75: ikon+teks tab yang tidak dipilih ikut warna tema
     // (TealInk) — Yagi: "warna text dan icon mengikuti tema".
     val contentColor = if (selected) MuseColors.OnPill else MuseColors.TealInk
+    val itemBackground = when {
+        selected -> MuseColors.Pill
+        ThemeState.current == MuseTheme.VELIX_GLASS -> Color.White.copy(alpha = 0.28f)
+        else -> MuseColors.CanvasBg
+    }
     Box(
         modifier = modifier
             .height(42.dp)
             .clip(RoundedCornerShape(21.dp))
-            .background(if (selected) MuseColors.Pill else MuseColors.CanvasBg)
+            .background(itemBackground)
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
@@ -1398,11 +1404,12 @@ internal fun MonitorHeaderBlock(
             }
         }
 
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            // v1.9.160: header kembali aksen terang tema,
-            // ukuran ringkas v1.9.159 dipertahankan.
-            color = MuseColors.Teal,
+        GlassSurface(
+            shape = RoundedCornerShape(28.dp),
+            // Tema lama mempertahankan banner aksen; Velix Glass memakai
+            // panel kaca besar seperti simulasi Pusat Kendali.
+            fallbackColor = MuseColors.Teal,
+            shadowElevation = 10.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             // v1.9.22: isi header (logo + judul + refresh) diratakan ke
@@ -1413,7 +1420,7 @@ internal fun MonitorHeaderBlock(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp)),
+                    .clip(RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 // v1.9.78: motif header (gambar Yagi, putih transparan)
@@ -1421,7 +1428,12 @@ internal fun MonitorHeaderBlock(
                 Image(
                     painter = painterResource(R.drawable.header_motif),
                     contentDescription = null,
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier
+                        .matchParentSize()
+                        .alpha(
+                            if (ThemeState.current == MuseTheme.VELIX_GLASS) 0.16f
+                            else 1f
+                        ),
                     contentScale = ContentScale.Crop
                 )
 
@@ -1453,7 +1465,11 @@ internal fun MonitorHeaderBlock(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.headlineSmall,
-                            color = MuseColors.CanvasBg,
+                            color = if (ThemeState.current == MuseTheme.VELIX_GLASS) {
+                                MuseColors.Ink
+                            } else {
+                                MuseColors.CanvasBg
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1464,8 +1480,20 @@ internal fun MonitorHeaderBlock(
                             // (OnTeal) + teks terang (TealInk) — latar
                             // warna pil ngga keliatan di atas banner
                             // aksen (Ungu: pil lavender ≈ banner).
-                            telemetry.museOnline == true -> Triple(MuseColors.OnTeal, MuseColors.TealInk, "Online")
-                            telemetry.museOnline == false -> Triple(MuseColors.OnTeal, MuseColors.TealInk, "Offline")
+                            telemetry.museOnline == true -> if (
+                                ThemeState.current == MuseTheme.VELIX_GLASS
+                            ) {
+                                Triple(MuseColors.Teal, MuseColors.OnTeal, "Online")
+                            } else {
+                                Triple(MuseColors.OnTeal, MuseColors.TealInk, "Online")
+                            }
+                            telemetry.museOnline == false -> if (
+                                ThemeState.current == MuseTheme.VELIX_GLASS
+                            ) {
+                                Triple(MuseColors.Teal, MuseColors.OnTeal, "Offline")
+                            } else {
+                                Triple(MuseColors.OnTeal, MuseColors.TealInk, "Offline")
+                            }
                             else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
                         }
                         Surface(
@@ -1484,7 +1512,11 @@ internal fun MonitorHeaderBlock(
                     Surface(
                         onClick = onRefresh,
                         shape = CircleShape,
-                        color = MuseColors.OnTeal,
+                        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) {
+                            MuseColors.Teal
+                        } else {
+                            MuseColors.OnTeal
+                        },
                         border = BorderStroke(2.dp, MuseColors.Teal)
                     ) {
                         Box(
@@ -1494,7 +1526,11 @@ internal fun MonitorHeaderBlock(
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Segarkan telemetri",
-                                tint = MuseColors.Teal,
+                                tint = if (ThemeState.current == MuseTheme.VELIX_GLASS) {
+                                    MuseColors.OnTeal
+                                } else {
+                                    MuseColors.Teal
+                                },
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1513,10 +1549,11 @@ private fun DarkPillFilterDock(
     projectCount: Int,
     onFilterSelected: (AccountFilter) -> Unit
 ) {
-    Surface(
+    GlassSurface(
         shape = CircleShape,
-        // v1.9.160: bar filter kembali aksen terang tema.
-        color = MuseColors.Teal,
+        // Tema lama memakai bar aksen; Velix Glass memakai kapsul kaca.
+        fallbackColor = MuseColors.Teal,
+        shadowElevation = 8.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1538,10 +1575,17 @@ private fun DarkPillFilterDock(
                         .weight(1f)
                         .height(32.dp)
                         .clip(CircleShape)
-                        // v1.9.57: yang dipilih pil warna tema; yang tidak
-                        // dipilih pilnya warna background utama (CanvasBg
-                        // navy gelap) — bukan transparan/tosca.
-                        .background(if (selected) MuseColors.Pill else MuseColors.CanvasBg)
+                        // Yang dipilih selalu pil tema; yang tidak dipilih
+                        // menjadi kaca bening di Velix Glass dan CanvasBg
+                        // di tema lama.
+                        .background(
+                            when {
+                                selected -> MuseColors.Pill
+                                ThemeState.current == MuseTheme.VELIX_GLASS ->
+                                    Color.White.copy(alpha = 0.28f)
+                                else -> MuseColors.CanvasBg
+                            }
+                        )
                         .clickable { onFilterSelected(filter) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1623,7 +1667,7 @@ private fun AccountProfileCard(
 
     BentoCard(
         onClick = onOpen,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         containerColor = MuseColors.SurfaceWhite,
         borderColor = if (isWarmInRam) account.accentColor else MuseColors.BorderSubtle,
         borderWidth = if (isWarmInRam) 1.5.dp else 1.dp,
@@ -2742,10 +2786,10 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        GlassSurface(
             shape = RoundedCornerShape(28.dp),
-            color = MuseColors.SurfaceWhite,
-            shadowElevation = 8.dp,
+            fallbackColor = MuseColors.SurfaceWhite,
+            shadowElevation = 12.dp,
             // Ukuran tetap: buka/tutup pil tidak me-resize dialog.
             modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.9f)
         ) {
@@ -2769,6 +2813,9 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
                         PillState.select(context, color)
                     },
                     onCardStyleSelect = { style -> CardStyleState.select(context, style) }
+                )
+                GlassLabPanel(
+                    modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
