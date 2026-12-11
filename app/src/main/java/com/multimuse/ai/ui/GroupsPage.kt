@@ -362,7 +362,7 @@ private fun GroupListView(
                         shape = RoundedCornerShape(18.dp),
                         color = MuseColors.Teal,
                         border = BorderStroke(2.dp, MuseColors.OnTeal),
-                        shadowElevation = 4.dp
+                        shadowElevation = velixShadow(4.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -504,7 +504,7 @@ internal fun GroupCard(
         shape = RoundedCornerShape(20.dp),
         color = MuseColors.SurfaceWhite,
         border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-        shadowElevation = 2.dp
+        shadowElevation = velixShadow(2.dp)
     ) {
         Row(
             modifier = Modifier
@@ -527,7 +527,7 @@ internal fun GroupCard(
                     ringColor = MuseColors.Teal,
                     uriOverride = groupPhotoUri,
                     showRing = false,
-                    shadowElevation = 8.dp
+                    shadowElevation = velixShadow(8.dp)
                 )
             } else {
                 MemberAvatarStack(members = members)
@@ -1019,7 +1019,7 @@ private fun GroupChatView(
                     size = 42.dp,
                     ringColor = MuseColors.Teal,
                     showRing = false,
-                    shadowElevation = 10.dp,
+                    shadowElevation = velixShadow(10.dp),
                     onClick = {
                         groupPhotoPicker.launch(
                             PickVisualMediaRequest(
@@ -1600,7 +1600,7 @@ private fun GroupChatView(
                     val valid = parsed != null && parsed in 1..100
                     AlertDialog(
                         onDismissRequest = { editRounds = false },
-                        containerColor = MuseColors.SurfaceWhite,
+                        containerColor = velixDialogColor(),
                         title = {
                             Text(
                                 text = "Putaran",
@@ -1655,7 +1655,7 @@ private fun GroupChatView(
                     val valid = parsed != null && parsed in 1..100
                     AlertDialog(
                         onDismissRequest = { editTurns = false },
-                        containerColor = MuseColors.SurfaceWhite,
+                        containerColor = velixDialogColor(),
                         title = {
                             Text(
                                 text = "Rotasi",
@@ -1707,7 +1707,7 @@ private fun GroupChatView(
                     val valid = parsed != null && parsed in 0..120
                     AlertDialog(
                         onDismissRequest = { editDelay = false },
-                        containerColor = MuseColors.SurfaceWhite,
+                        containerColor = velixDialogColor(),
                         title = {
                             Text(
                                 text = "respon",
@@ -2075,7 +2075,7 @@ private fun GroupChatView(
             .sortedByDescending { it.epochMs }
         AlertDialog(
             onDismissRequest = { showTaskDialog = false },
-            containerColor = MuseColors.SurfaceWhite,
+            containerColor = velixDialogColor(),
             title = { Text("Tugas lagi dikerjakan", color = MuseColors.Ink) },
             text = {
                 Column(
@@ -2184,7 +2184,7 @@ private fun GroupChatView(
         val canSave = editText.isNotBlank() || target.attachmentUri != null
         AlertDialog(
             onDismissRequest = { editTarget = null },
-            containerColor = MuseColors.SurfaceWhite,
+            containerColor = velixDialogColor(),
             title = { Text("Edit pesan", color = MuseColors.Ink) },
             text = {
                 OutlinedTextField(

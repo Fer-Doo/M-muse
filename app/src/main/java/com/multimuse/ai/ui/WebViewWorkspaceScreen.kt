@@ -297,7 +297,7 @@ private fun CollapsedProfilePill(
         shape = CircleShape,
         color = MuseColors.SurfaceGlass,
         border = BorderStroke(1.dp, MuseColors.WorkspaceBorder),
-        shadowElevation = 6.dp,
+        shadowElevation = velixShadow(6.dp),
         modifier = Modifier.pointerInput(account.id) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -388,7 +388,7 @@ private fun ExpandedQuickBar(
         shape = RoundedCornerShape(24.dp),
         color = MuseColors.SurfaceGlass,
         border = BorderStroke(1.dp, MuseColors.WorkspaceBorder),
-        shadowElevation = 8.dp,
+        shadowElevation = velixShadow(8.dp),
         modifier = Modifier.pointerInput(activeAccount.id) {
             detectDragGestures(
                 onDragEnd = { latestOnDragEnd() },

@@ -894,7 +894,7 @@ fun MuseVaultTheme(
             onSecondary = MuseColors.OnYellow,
             background = MuseColors.CanvasBg,
             onBackground = MuseColors.TextPrimary,
-            surface = MuseColors.SurfaceWhite,
+            surface = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite.copy(alpha = 0.94f) else MuseColors.SurfaceWhite,
             onSurface = MuseColors.TextPrimary,
             surfaceVariant = MuseColors.SurfaceSand,
             onSurfaceVariant = MuseColors.TextSecondary,
@@ -912,7 +912,7 @@ fun MuseVaultTheme(
             onSecondary = MuseColors.OnYellow,
             background = MuseColors.CanvasBg,
             onBackground = MuseColors.TextPrimary,
-            surface = MuseColors.SurfaceWhite,
+            surface = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite.copy(alpha = 0.94f) else MuseColors.SurfaceWhite,
             onSurface = MuseColors.TextPrimary,
             surfaceVariant = MuseColors.SurfaceSand,
             onSurfaceVariant = MuseColors.TextSecondary,
@@ -1065,6 +1065,26 @@ fun BentoCard(
         )
     }
 }
+
+/**
+ * v1.9.207: bayangan elevasi Material menembus permukaan kaca Velix
+ * dan terlihat sebagai kotak terang di dalam kartu/dialog, jadi di
+ * Velix Glass elevasi selalu 0. Tema lama tidak berubah.
+ */
+fun velixShadow(elevation: Dp): Dp =
+    if (ThemeState.current == MuseTheme.VELIX_GLASS) 0.dp else elevation
+
+/**
+ * v1.9.207: warna permukaan dialog/menu di Velix Glass dibuat pekat
+ * (alpha 0,94) supaya kartu di belakangnya tidak tembus terlihat
+ * sebagai kotak sisa. Tema lama memakai SurfaceWhite apa adanya.
+ */
+fun velixDialogColor(): Color =
+    if (ThemeState.current == MuseTheme.VELIX_GLASS) {
+        MuseColors.SurfaceWhite.copy(alpha = 0.94f)
+    } else {
+        MuseColors.SurfaceWhite
+    }
 
 /**
  * Permukaan kaca Velix untuk navigasi, header, filter, dan dialog.

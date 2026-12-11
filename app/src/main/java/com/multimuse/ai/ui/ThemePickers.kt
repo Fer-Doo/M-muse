@@ -241,7 +241,7 @@ fun GlassLabPanel(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         fallbackColor = MuseColors.SurfaceSand,
-        shadowElevation = 6.dp,
+        shadowElevation = velixShadow(6.dp),
         // Panel Lab Kaca tanpa background sendiri di Velix Glass.
         velixAlpha = 0f
     ) {

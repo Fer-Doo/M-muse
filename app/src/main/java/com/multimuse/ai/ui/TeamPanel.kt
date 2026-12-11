@@ -131,8 +131,8 @@ fun TeamFeaturesDialog(
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MuseColors.SurfaceWhite,
-                shadowElevation = 8.dp,
+                color = velixDialogColor(),
+                shadowElevation = velixShadow(8.dp),
                 modifier = Modifier
                     .fillMaxWidth(0.94f)
                     .fillMaxHeight(0.88f)
@@ -533,8 +533,8 @@ private fun DivisionChatDialog(division: DivisionRoom, onDismiss: () -> Unit) {
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MuseColors.SurfaceWhite,
-                shadowElevation = 8.dp,
+                color = velixDialogColor(),
+                shadowElevation = velixShadow(8.dp),
                 modifier = Modifier
                     .fillMaxWidth(0.94f)
                     .clickable(

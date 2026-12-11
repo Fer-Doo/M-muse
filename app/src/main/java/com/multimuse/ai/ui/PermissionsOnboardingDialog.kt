@@ -41,8 +41,8 @@ fun PermissionsOnboardingDialog(
     Dialog(onDismissRequest = onContinue) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = MuseColors.SurfaceWhite,
-            shadowElevation = 8.dp
+            color = velixDialogColor(),
+            shadowElevation = velixShadow(8.dp)
         ) {
             Column(
                 modifier = Modifier

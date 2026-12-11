@@ -366,7 +366,7 @@ fun AccountSwitcherScreen(
                                 // seperti sebelum v1.9.159.
                                 color = MuseColors.Teal,
                                 border = BorderStroke(2.dp, MuseColors.OnTeal),
-                                shadowElevation = 4.dp,
+                                shadowElevation = velixShadow(4.dp),
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -386,7 +386,7 @@ fun AccountSwitcherScreen(
                                 shape = CircleShape,
                                 color = MuseColors.Teal,
                                 border = BorderStroke(2.dp, MuseColors.OnTeal),
-                                shadowElevation = 4.dp,
+                                shadowElevation = velixShadow(4.dp),
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -753,7 +753,7 @@ private fun AccountsPage(
                         shape = RoundedCornerShape(18.dp),
                         color = if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.SurfaceWhite else MuseColors.CanvasBg,
                         border = BorderStroke(2.dp, MuseColors.Teal),
-                        shadowElevation = 4.dp
+                        shadowElevation = velixShadow(4.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -779,7 +779,7 @@ private fun AccountsPage(
                         shape = RoundedCornerShape(18.dp),
                         color = MuseColors.Teal,
                         border = BorderStroke(2.dp, MuseColors.OnTeal),
-                        shadowElevation = 4.dp
+                        shadowElevation = velixShadow(4.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1232,7 +1232,7 @@ private fun MobileFloatingNavDock(
         // Tema lama tetap memakai aksen terang; Velix Glass memakai
         // kapsul kaca tembus cahaya dengan tab terpilih hitam/lime.
         fallbackColor = MuseColors.Teal,
-        shadowElevation = 10.dp
+        shadowElevation = velixShadow(10.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1414,7 +1414,7 @@ internal fun MonitorHeaderBlock(
             // Tema lama mempertahankan banner aksen; Velix Glass memakai
             // panel kaca besar seperti simulasi Pusat Kendali.
             fallbackColor = MuseColors.Teal,
-            shadowElevation = 10.dp,
+            shadowElevation = velixShadow(10.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             // v1.9.22: isi header (logo + judul + refresh) diratakan ke
@@ -1558,7 +1558,7 @@ private fun DarkPillFilterDock(
         shape = CircleShape,
         // Tema lama memakai bar aksen; Velix Glass memakai kapsul kaca.
         fallbackColor = MuseColors.Teal,
-        shadowElevation = 8.dp,
+        shadowElevation = velixShadow(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -2130,7 +2130,7 @@ private fun PrivateChatPhotoMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             shape = RoundedCornerShape(16.dp),
-            containerColor = MuseColors.SurfaceWhite
+            containerColor = velixDialogColor()
         ) {
             DropdownMenuItem(
                 text = {
@@ -2187,7 +2187,7 @@ private fun AccountCardMenu(
             expanded = expanded,
             onDismissRequest = onDismiss,
             shape = RoundedCornerShape(16.dp),
-            containerColor = MuseColors.SurfaceWhite
+            containerColor = velixDialogColor()
         ) {
             DropdownMenuItem(
                 text = {
@@ -2616,7 +2616,7 @@ private fun RenameAccountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MuseColors.SurfaceWhite,
+        containerColor = velixDialogColor(),
         title = {
             Text(
                 text = "Ubah Nama Profil",
@@ -2796,7 +2796,7 @@ private fun AppSettingsDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit
         GlassSurface(
             shape = RoundedCornerShape(28.dp),
             fallbackColor = MuseColors.SurfaceWhite,
-            shadowElevation = 12.dp,
+            shadowElevation = velixShadow(12.dp),
             // Dialog Pengaturan lebih pekat supaya isi di belakangnya
             // tidak terlihat sebagai kotak sisa.
             velixAlpha = 0.94f,
@@ -3115,7 +3115,7 @@ private fun ConfirmActionDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MuseColors.SurfaceWhite,
+        containerColor = velixDialogColor(),
         title = {
             Text(
                 text = title,
