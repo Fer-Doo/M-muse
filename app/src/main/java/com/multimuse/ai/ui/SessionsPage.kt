@@ -111,7 +111,7 @@ fun SessionsPage(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.12f)),
+                                    .background(if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else Color.White.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(

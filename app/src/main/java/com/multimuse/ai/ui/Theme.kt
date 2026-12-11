@@ -984,10 +984,15 @@ fun BentoCard(
     content: @Composable () -> Unit
 ) {
     val isVelixGlass = ThemeState.current == MuseTheme.VELIX_GLASS
-    val effectiveContainer = if (isVelixGlass && containerColor.alpha >= 0.99f) {
-        containerColor.copy(alpha = GlassLabState.clarity.coerceAtLeast(0.42f))
-    } else {
-        containerColor
+    // v1.9.204: di Velix Glass semua kartu memakai material kaca yang
+    // sama. Warna container lama (kuning/teal/pink solid) tidak lagi
+    // menjadi background kotak besar di atas wallpaper; kartu gelap
+    // aktivitas tetap gelap tembus cahaya agar teks putih terbaca.
+    val effectiveShape = if (isVelixGlass) RoundedCornerShape(28.dp) else shape
+    val effectiveContainer = when {
+        isVelixGlass && containerColor == MuseColors.Teal -> Color(0xD914201A)
+        isVelixGlass -> MuseColors.SurfaceWhite
+        else -> containerColor
     }
     val effectiveBorder = if (isVelixGlass) {
         Color.White.copy(
@@ -1000,9 +1005,9 @@ fun BentoCard(
     } else {
         borderColor
     }
-    val effectiveShadow = if (isVelixGlass) 12.dp else shadowElevation
+    val effectiveShadow = if (isVelixGlass) 8.dp else shadowElevation
     val glassContent: @Composable () -> Unit = {
-        Box(modifier = Modifier.clip(shape)) {
+        Box(modifier = Modifier.clip(effectiveShape)) {
             content()
             if (isVelixGlass) {
                 Box(
@@ -1021,7 +1026,7 @@ fun BentoCard(
         Surface(
             onClick = onClick,
             modifier = modifier,
-            shape = shape,
+            shape = effectiveShape,
             color = effectiveContainer,
             border = BorderStroke(borderWidth, effectiveBorder),
             shadowElevation = effectiveShadow,
@@ -1030,7 +1035,7 @@ fun BentoCard(
     } else {
         Surface(
             modifier = modifier,
-            shape = shape,
+            shape = effectiveShape,
             color = effectiveContainer,
             border = BorderStroke(borderWidth, effectiveBorder),
             shadowElevation = effectiveShadow,
@@ -1054,6 +1059,7 @@ fun GlassSurface(
     content: @Composable () -> Unit
 ) {
     val isVelixGlass = ThemeState.current == MuseTheme.VELIX_GLASS
+    val effectiveShape = if (isVelixGlass) RoundedCornerShape(28.dp) else shape
     val color = if (isVelixGlass) MuseColors.SurfaceWhite else fallbackColor
     val border = if (isVelixGlass) {
         BorderStroke(
@@ -1070,7 +1076,7 @@ fun GlassSurface(
         null
     }
     val glassContent: @Composable () -> Unit = {
-        Box(modifier = Modifier.clip(shape)) {
+        Box(modifier = Modifier.clip(effectiveShape)) {
             content()
             if (isVelixGlass) {
                 Box(
@@ -1089,7 +1095,7 @@ fun GlassSurface(
         Surface(
             onClick = onClick,
             modifier = modifier,
-            shape = shape,
+            shape = effectiveShape,
             color = color,
             border = border,
             shadowElevation = shadowElevation,
@@ -1098,7 +1104,7 @@ fun GlassSurface(
     } else {
         Surface(
             modifier = modifier,
-            shape = shape,
+            shape = effectiveShape,
             color = color,
             border = border,
             shadowElevation = shadowElevation,

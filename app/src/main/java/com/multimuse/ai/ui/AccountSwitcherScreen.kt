@@ -1825,7 +1825,7 @@ private fun AccountProfileCard(
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MuseColors.CanvasBg.copy(alpha = 0.65f),
+                color = if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else MuseColors.CanvasBg.copy(alpha = 0.65f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -1916,7 +1916,7 @@ private fun AccountProfileCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(4.dp)
-                    .background(MuseColors.SurfaceSand)
+                    .background(if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else MuseColors.SurfaceSand)
             ) {
                 Box(
                     modifier = Modifier
@@ -2274,8 +2274,10 @@ private fun AccountUsageQuotaSection(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(if (compact) 10.dp else 16.dp),
-        color = MuseColors.TealBg.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+        // v1.9.204: panel kuota tidak lagi punya background kotak
+        // sendiri di Velix Glass; cukup isi kartu kaca luarnya.
+        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else MuseColors.TealBg.copy(alpha = 0.55f),
+        border = if (ThemeState.current == MuseTheme.VELIX_GLASS) null else BorderStroke(1.dp, MuseColors.BorderSubtle)
     ) {
         Column(
             modifier = Modifier
@@ -2418,7 +2420,7 @@ private fun QuotaBarRow(
                 .fillMaxWidth()
                 .height(if (compact) 3.dp else 6.dp)
                 .clip(CircleShape)
-                .background(MuseColors.SurfaceWhite)
+                .background(if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.Ink.copy(alpha = 0.10f) else MuseColors.SurfaceWhite)
         ) {
             Box(
                 modifier = Modifier

@@ -2646,7 +2646,7 @@ private fun QuoteBlock(label: String, text: String, onClick: () -> Unit = {}) {
             .fillMaxWidth()
             .clickable { onClick() }
             .padding(bottom = 4.dp)
-            .background(MuseColors.SurfaceSand, RoundedCornerShape(18.dp))
+            .background(if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else MuseColors.SurfaceSand, RoundedCornerShape(18.dp))
             .border(1.dp, MuseColors.Teal, RoundedCornerShape(18.dp))
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,

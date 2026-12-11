@@ -194,8 +194,8 @@ private fun HeaderMetaPill(
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = MuseColors.SurfaceWhite,
-        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else MuseColors.SurfaceWhite,
+        border = if (ThemeState.current == MuseTheme.VELIX_GLASS) null else BorderStroke(1.dp, MuseColors.BorderSubtle)
     ) {
         Row(
             modifier = Modifier
@@ -256,14 +256,16 @@ private fun HeroSessionSummaryCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
         ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 34.dp, y = (-42).dp)
-                    .size(135.dp)
-                    .clip(CircleShape)
-                    .background(MuseColors.YellowSoft.copy(alpha = 0.72f))
-            )
+            if (ThemeState.current != MuseTheme.VELIX_GLASS) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 34.dp, y = (-42).dp)
+                        .size(135.dp)
+                        .clip(CircleShape)
+                        .background(MuseColors.YellowSoft.copy(alpha = 0.72f))
+                )
+            }
 
             Column(
                 modifier = Modifier
@@ -440,8 +442,8 @@ private fun HeroMiniPillCard(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor)
+        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else containerColor,
+        border = if (ThemeState.current == MuseTheme.VELIX_GLASS) null else BorderStroke(1.dp, borderColor)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -603,8 +605,8 @@ private fun ActivitySparklineBars(dailyActivity: List<DailyActivityPoint>) {
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MuseColors.SurfaceWhite,
-        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else MuseColors.SurfaceWhite,
+        border = if (ThemeState.current == MuseTheme.VELIX_GLASS) null else BorderStroke(1.dp, MuseColors.BorderSubtle)
     ) {
         Row(
             modifier = Modifier
@@ -622,7 +624,7 @@ private fun ActivitySparklineBars(dailyActivity: List<DailyActivityPoint>) {
                     label = "bar_height_$index"
                 )
                 val activeColor = if (isToday) MuseColors.Teal else barPalette[index % barPalette.size]
-                val barColor = if (point.count == 0) MuseColors.SurfaceSand else activeColor
+                val barColor = if (point.count == 0) { if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.White.copy(alpha = 0.18f) else MuseColors.SurfaceSand } else activeColor
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -632,7 +634,7 @@ private fun ActivitySparklineBars(dailyActivity: List<DailyActivityPoint>) {
                     Text(
                         text = if (point.count > 0) "${point.count}" else "·",
                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                        color = if (point.count > 0) MuseColors.Ink else MuseColors.TextMuted
+                        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.White.copy(alpha = if (point.count > 0) 0.92f else 0.45f) else if (point.count > 0) MuseColors.Ink else MuseColors.TextMuted
                     )
                     Box(
                         modifier = Modifier
@@ -654,7 +656,7 @@ private fun ActivitySparklineBars(dailyActivity: List<DailyActivityPoint>) {
                             fontSize = 10.sp,
                             fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold
                         ),
-                        color = if (isToday) MuseColors.TealInk else MuseColors.TextSecondary,
+                        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.White.copy(alpha = if (isToday) 0.95f else 0.62f) else if (isToday) MuseColors.TealInk else MuseColors.TextSecondary,
                         maxLines = 1
                     )
                 }
@@ -832,7 +834,7 @@ private fun TelemetryTile(
                     modifier = Modifier
                         .size(26.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .background(Color.White.copy(alpha = 0.12f)),
+                        .background(if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else Color.White.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -860,7 +862,7 @@ private fun TelemetryTile(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
+                    .background(if (ThemeState.current == MuseTheme.VELIX_GLASS) MuseColors.Ink.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f))
             ) {
                 Box(
                     modifier = Modifier
@@ -979,7 +981,7 @@ private fun AccountOpsSummaryCard(
                 accountsWithTasks.forEach { account ->
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MuseColors.CanvasBg.copy(alpha = 0.7f),
+                        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else MuseColors.CanvasBg.copy(alpha = 0.7f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1102,7 +1104,7 @@ private fun AccountQuotaSummaryCard(
                     val quota = account.usageQuota ?: return@forEach
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MuseColors.CanvasBg.copy(alpha = 0.7f),
+                        color = if (ThemeState.current == MuseTheme.VELIX_GLASS) Color.Transparent else MuseColors.CanvasBg.copy(alpha = 0.7f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
